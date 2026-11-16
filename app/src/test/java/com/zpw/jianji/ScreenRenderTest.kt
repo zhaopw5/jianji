@@ -1,0 +1,70 @@
+package com.zpw.jianji
+
+import android.graphics.Bitmap
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ScreenRenderTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    private fun screenshot(name: String) {
+        compose.waitForIdle()
+        compose.runOnIdle {
+            val view = compose.activity.window.decorView
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bitmap))
+            File("build/screenshots/$name.png").apply { parentFile?.mkdirs() }.outputStream().use {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            bitmap.recycle()
+        }
+    }
+    @Test fun browseAllPagesAndRestoreDraftAcrossActivityRecreation() {
+        screenshot("01-diary")
+        compose.onNodeWithContentDescription("上个月").performClick()
+        compose.onNodeWithText("这个月还没有记录").assertExists()
+        screenshot("02-empty")
+        compose.onNodeWithContentDescription("下个月").performClick()
+        compose.onNodeWithText("把日子过得慢一点").performClick()
+        screenshot("03-reading")
+        compose.onNodeWithText("编辑").performClick()
+        compose.onNodeWithTag("editor-body").performTextReplacement("旋转后仍在的试用文字")
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("旋转后仍在的试用文字").assertExists()
+        screenshot("04-editor")
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithText("这篇日记已加密").performClick()
+        screenshot("05-locked")
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithText("随手记").performClick()
+        screenshot("06-quicknotes")
+        compose.onNodeWithText("AI 助手").performClick()
+        screenshot("07-ai")
+        compose.onNodeWithText("配置").performClick()
+        screenshot("08-config")
+        compose.onNodeWithText("API Key").assertExists()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithText("想聊些什么").performTextInput("测试")
+        compose.onNodeWithText("发送").performClick()
+        compose.onNodeWithText("原型尚未连接 AI 服务，不会发送内容").assertExists()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithContentDescription("更多选项").performClick()
+        compose.onNodeWithText("设置").performClick()
+        screenshot("09-settings")
+        compose.onNodeWithText("数据管理").performClick()
+        screenshot("10-data")
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithText("隐私与安全").performClick()
+        screenshot("11-privacy")
+    }
+}

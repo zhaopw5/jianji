@@ -1,0 +1,85 @@
+package com.zpw.jianji.prototype
+
+import androidx.compose.runtime.*
+import androidx.lifecycle.ViewModel
+import java.time.LocalDate
+import java.time.YearMonth
+import java.util.UUID
+import java.time.Clock
+
+enum class Section { DIARY, QUICKNOTE }
+enum class Page { HOME, READ, EDIT, AI, AI_CONFIG, AI_HISTORY, SETTINGS, DATA, PRIVACY }
+
+// These are deliberately memory-only samples, not database entities or encrypted payloads.
+data class PreviewEntry(
+    val id: String,
+    val date: LocalDate?,
+    val title: String = "",
+    val body: String = "",
+    val locked: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+class PrototypeState(private val clock: Clock = Clock.systemDefaultZone()) : ViewModel() {
+    var today by mutableStateOf(LocalDate.now(clock))
+        private set
+    var section by mutableStateOf(Section.DIARY)
+    var page by mutableStateOf(Page.HOME)
+    var month by mutableStateOf(YearMonth.from(today))
+    val entries = mutableStateListOf(
+        PreviewEntry(today.toString(), today, "把日子过得慢一点", "今天把手机放在一旁，认真喝完了一杯茶。\n\n窗外的树影一点点挪动，才发现，平常的一天也有许多值得记住的小事。\n\n不必每一天都有答案，先把此刻写下来。"),
+        PreviewEntry(today.minusDays(1).toString(), today.minusDays(1), locked = true),
+        PreviewEntry(today.minusDays(2).toString(), today.minusDays(2), "散步的时候", "傍晚和朋友沿着河边走了很久。风有些凉，聊起了最近读过的书。"),
+        PreviewEntry("sample-note-1", null, "一个小小的想法", "下次读论文时，先用自己的话写出它试图回答的问题。", createdAt = 2000),
+        PreviewEntry("sample-note-2", null, body = "路过的那家旧书店，周末想再去坐一会儿。", createdAt = 1000)
+    )
+    var active by mutableStateOf<PreviewEntry?>(null)
+    var draftTitle by mutableStateOf("")
+    var draftBody by mutableStateOf("")
+    private var returnToRead = false
+
+    fun open(entry: PreviewEntry) { active = entry; page = Page.READ }
+    fun newEntry() {
+        refreshToday()
+        newEntry(if (section == Section.DIARY) today else null)
+    }
+    fun refreshToday() { today = LocalDate.now(clock) }
+    fun newEntry(date: LocalDate?) {
+        val existing = if (date != null) entries.firstOrNull { it.date == date } else null
+        if (existing?.locked == true) { open(existing); return }
+        active = existing ?: PreviewEntry(date?.toString() ?: UUID.randomUUID().toString(), date)
+        draftTitle = active!!.title
+        draftBody = active!!.body
+        returnToRead = false
+        page = Page.EDIT
+    }
+    fun edit() {
+        val entry = active ?: return
+        if (entry.locked) return
+        draftTitle = entry.title; draftBody = entry.body
+        returnToRead = true; page = Page.EDIT
+    }
+    fun finishEditing() {
+        val entry = active ?: return
+        val index = entries.indexOfFirst { it.id == entry.id }
+        if (index >= 0 || draftTitle.isNotBlank() || draftBody.isNotBlank()) {
+            val updated = entry.copy(title = draftTitle, body = draftBody)
+            if (index >= 0) entries[index] = updated else entries.add(updated)
+            active = updated
+            if (!returnToRead && updated.date != null) month = YearMonth.from(updated.date)
+        }
+        page = if (returnToRead) Page.READ else Page.HOME
+    }
+    fun deleteActive() {
+        entries.removeAll { it.id == active?.id }
+        active = null; page = Page.HOME
+    }
+    fun back() {
+        when (page) {
+            Page.EDIT -> finishEditing()
+            Page.AI_CONFIG, Page.AI_HISTORY -> page = Page.AI
+            Page.DATA, Page.PRIVACY -> page = Page.SETTINGS
+            else -> page = Page.HOME
+        }
+    }
+}

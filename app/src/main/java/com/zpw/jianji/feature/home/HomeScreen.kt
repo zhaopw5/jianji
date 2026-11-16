@@ -1,0 +1,116 @@
+package com.zpw.jianji.feature.home
+
+import android.app.DatePickerDialog
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.zpw.jianji.prototype.*
+import com.zpw.jianji.ui.*
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@Composable
+fun HomeScreen(state: PrototypeState) {
+    var menu by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val diary = state.section == Section.DIARY
+    val visible = if (diary) state.entries.filter { it.date != null && YearMonth.from(it.date) == state.month }.sortedByDescending { it.date }
+        else state.entries.filter { it.date == null }.sortedByDescending { it.createdAt }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("简记", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+                TextButton(onClick = { state.page = Page.AI }) { Text("AI 助手") }
+                Box {
+                    TextButton(onClick = { menu = true }, modifier = Modifier.semantics { contentDescription = "更多选项" }) { Text("⋯", fontSize = 24.sp) }
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(text = { Text("设置") }, onClick = { menu = false; state.page = Page.SETTINGS })
+                    }
+                }
+            }
+            TabRow(selectedTabIndex = if (diary) 0 else 1, containerColor = Paper, divider = { HorizontalDivider(color = Line) }) {
+                Tab(selected = diary, onClick = { state.section = Section.DIARY }, text = { Text("日记", style = MaterialTheme.typography.titleMedium) })
+                Tab(selected = !diary, onClick = { state.section = Section.QUICKNOTE }, text = { Text("随手记", style = MaterialTheme.typography.titleMedium) })
+            }
+            LazyColumn(modifier = Modifier.testTag("entry-list"), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item { InfoNote("界面原型 · 示例与输入仅本次保留") }
+                item {
+                    if (diary) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(state.month.format(DateTimeFormatter.ofPattern("yyyy年 M月")), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { state.month = state.month.minusMonths(1) }, modifier = Modifier.semantics { contentDescription = "上个月" }) { Text("‹", fontSize = 24.sp) }
+                            TextButton(onClick = { state.month = state.month.plusMonths(1) }, enabled = state.month < YearMonth.from(state.today), modifier = Modifier.semantics { contentDescription = "下个月" }) { Text("›", fontSize = 24.sp) }
+                        }
+                    } else Text("留住一闪而过的念头", style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(vertical = 12.dp))
+                }
+                if (visible.isEmpty()) item {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (diary) "这一页，留给生活" else "把念头留在这里", style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(12.dp))
+                        Text(if (diary) "这个月还没有记录" else "想到什么，就写下来吧", color = Muted)
+                    }
+                }
+                items(visible, key = { it.id }) { entry -> EntryCard(entry, state.today) { state.open(entry) } }
+                if (diary) item {
+                    TextButton(onClick = {
+                        val initial = if (state.month == YearMonth.from(state.today)) state.today else state.month.atDay(1)
+                        DatePickerDialog(context, { _, y, m, d -> state.newEntry(LocalDate.of(y, m + 1, d)) }, initial.year, initial.monthValue - 1, initial.dayOfMonth).apply {
+                            datePicker.maxDate = System.currentTimeMillis()
+                        }.show()
+                    }, modifier = Modifier.fillMaxWidth()) { Text("选择日期 · 补写日记") }
+                }
+                item { Text("不必写得完整，记下一点就好。", style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = 12.dp)) }
+            }
+        }
+        FloatingActionButton(onClick = { state.newEntry() }, containerColor = Pine, contentColor = Color.White,
+            shape = RoundedCornerShape(20.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp).semantics { contentDescription = if (diary) "写今天的日记" else "新建随手记" }) {
+            Text("＋", fontSize = 28.sp)
+        }
+    }
+}
+
+@Composable
+private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit) {
+    Card(onClick = onOpen, colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (entry.date != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(entry.date.format(DateTimeFormatter.ofPattern("MM月dd日 · EEEE", Locale.CHINA)), style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.weight(1f))
+                if (entry.date == today) Text("今天", style = MaterialTheme.typography.bodySmall, color = Pine)
+            }
+            if (entry.locked) Row(verticalAlignment = Alignment.CenterVertically) {
+                LockMark(); Spacer(Modifier.width(10.dp)); Text("这篇日记已加密", color = Muted, style = MaterialTheme.typography.bodyMedium)
+            } else {
+                if (entry.title.isNotBlank()) Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(entry.body.ifBlank { "暂无正文" }, style = MaterialTheme.typography.bodyMedium, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+fun LockMark(modifier: Modifier = Modifier) {
+    Canvas(modifier.size(20.dp)) {
+        val stroke = Stroke(1.5.dp.toPx())
+        drawRoundRect(Muted, Offset(size.width * .2f, size.height * .45f), Size(size.width * .6f, size.height * .45f), style = stroke)
+        drawArc(Muted, 180f, 180f, false, Offset(size.width * .3f, size.height * .12f), Size(size.width * .4f, size.height * .6f), style = stroke)
+    }
+}

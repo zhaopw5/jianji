@@ -1,0 +1,45 @@
+package com.zpw.jianji.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.zpw.jianji.prototype.*
+import com.zpw.jianji.feature.home.HomeScreen
+import com.zpw.jianji.feature.editor.*
+import com.zpw.jianji.feature.ai.*
+import com.zpw.jianji.feature.settings.*
+
+@Composable
+fun JianjiApp(state: PrototypeState = viewModel()) {
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner, state) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) state.refreshToday()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    BackHandler(enabled = state.page != Page.HOME) { state.back() }
+    Surface(Modifier.fillMaxSize(), color = Paper) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+            when (state.page) {
+                Page.HOME -> HomeScreen(state)
+                Page.READ -> ReadScreen(state)
+                Page.EDIT -> EditorScreen(state)
+                Page.AI -> AiScreen(state::back, { state.page = Page.AI_CONFIG }, { state.page = Page.AI_HISTORY })
+                Page.AI_CONFIG -> AiConfigScreen(state::back)
+                Page.AI_HISTORY -> AiHistoryScreen(state::back)
+                Page.SETTINGS -> SettingsScreen(state::back, { state.page = Page.DATA }, { state.page = Page.PRIVACY })
+                Page.DATA -> DataScreen(state::back)
+                Page.PRIVACY -> PrivacyScreen(state::back)
+            }
+        }
+    }
+}

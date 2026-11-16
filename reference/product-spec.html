@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>简记 Android 应用｜产品设计与开发规格</title>
+<style>
+:root{
+  --bg:#f5f4ef;--paper:#fffefa;--ink:#292d29;--muted:#737a72;
+  --line:#e5e4dc;--green:#557a60;--green-soft:#edf2ec;
+  --blue:#6d879c;--blue-soft:#eef2f5;--amber:#9b7440;--amber-soft:#f7f0e5;
+  --red:#a6534b;--red-soft:#f8eeec;--shadow:0 8px 28px rgba(35,43,35,.06);
+  --radius:16px;--max:1120px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:82px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.72 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+a{color:var(--green);text-decoration:none}a:hover{text-decoration:underline}
+button{font:inherit}
+.topbar{position:sticky;top:0;z-index:20;background:rgba(245,244,239,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.topbar-inner{max-width:var(--max);margin:auto;padding:12px 22px;display:flex;align-items:center;justify-content:space-between;gap:16px}
+.brand{font-weight:750;letter-spacing:.02em}.brand small{display:block;color:var(--muted);font-size:11px;font-weight:500;letter-spacing:.08em}
+.top-actions{display:flex;gap:8px;align-items:center}
+.btn{border:1px solid var(--line);background:var(--paper);color:var(--ink);padding:7px 12px;border-radius:10px;cursor:pointer;font-size:13px}
+.btn:hover{border-color:var(--green);color:var(--green)}
+.layout{max-width:var(--max);margin:28px auto;padding:0 22px;display:grid;grid-template-columns:245px minmax(0,1fr);gap:26px}
+nav{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow)}
+nav .nav-title{font-size:11px;color:var(--muted);font-weight:700;letter-spacing:.12em;margin:4px 8px 10px}
+nav a{display:block;color:#596159;font-size:13px;padding:6px 9px;border-radius:8px}
+nav a:hover,nav a.active{background:var(--green-soft);color:var(--green);text-decoration:none}
+main{min-width:0}
+.hero{background:var(--paper);border:1px solid var(--line);border-radius:22px;padding:34px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;width:220px;height:220px;border-radius:50%;background:var(--green-soft);right:-80px;top:-90px}
+.eyebrow{font-size:12px;color:var(--green);font-weight:750;letter-spacing:.12em;text-transform:uppercase}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.2;letter-spacing:-.035em;margin:10px 0 12px;position:relative;z-index:1}
+.hero p{max-width:720px;color:var(--muted);margin:0;position:relative;z-index:1}
+.hero-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px;position:relative;z-index:1}
+.pill{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;padding:4px 10px;color:var(--muted);font-size:12px;background:#fff}
+.notice{border-left:3px solid var(--green);background:var(--green-soft);padding:13px 16px;border-radius:0 10px 10px 0;margin:18px 0;color:#46594a}
+section{margin-top:26px;background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:26px;box-shadow:var(--shadow)}
+h2{font-size:24px;line-height:1.3;margin:0 0 16px;letter-spacing:-.02em}
+h3{font-size:18px;margin:24px 0 9px;line-height:1.4}
+h4{font-size:15px;margin:18px 0 7px}
+p{margin:8px 0 12px}
+.lead{font-size:17px;color:#4e574f}
+.muted,small,.sub{color:var(--muted)}
+ul,ol{padding-left:1.35em;margin:8px 0 14px}
+li{margin:5px 0}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.card{border:1px solid var(--line);border-radius:13px;padding:16px;background:#fff}
+.card h3,.card h4{margin:0 0 7px}
+.card p:last-child{margin-bottom:0}
+.card.green{background:var(--green-soft);border-color:#dce7dc}
+.card.blue{background:var(--blue-soft);border-color:#dce4ea}
+.card.amber{background:var(--amber-soft);border-color:#eee2cf}
+.card.red{background:var(--red-soft);border-color:#efdcd9}
+.kicker{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);font-weight:750}
+table{width:100%;border-collapse:collapse;margin:12px 0 18px;font-size:14px}
+th,td{text-align:left;vertical-align:top;border-bottom:1px solid var(--line);padding:10px 11px}
+th{background:#f6f6f1;color:#505950;font-weight:700}
+tr:last-child td{border-bottom:0}
+code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.9em;background:#f0f1ec;padding:2px 5px;border-radius:5px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#282e2a;color:#e8eee8;padding:16px;border-radius:12px;font-size:13px;line-height:1.6;overflow:auto}
+.flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0}
+.flow span{background:#f5f7f3;border:1px solid #dfe7dc;padding:9px 12px;border-radius:10px;font-size:13px}
+.flow b{color:var(--green)}
+.tag{display:inline-block;font-size:11px;border-radius:6px;padding:2px 7px;background:#eef0eb;color:#5d665d;margin-right:4px}
+.tag.must{background:#f8eeec;color:var(--red)}
+.tag.should{background:#edf2ec;color:var(--green)}
+.tag.later{background:#f7f0e5;color:var(--amber)}
+.mock{background:#f7f6f2;border:1px solid #e7e5de;border-radius:18px;padding:18px;color:#292d29}
+.mock-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.mock-title{font-size:25px;font-weight:750}
+.mock-tabs{display:flex;gap:24px;border-bottom:1px solid #e5e4dc;margin-bottom:14px}
+.mock-tabs span{padding:0 0 8px;color:#888e85;font-size:14px}
+.mock-tabs .selected{color:var(--green);font-weight:700;border-bottom:2px solid var(--green)}
+.mock-entry{background:white;border-radius:11px;padding:13px 14px;margin:9px 0}
+.mock-entry strong{display:block;font-size:14px}
+.mock-entry p{font-size:13px;color:#737a72;margin:5px 0}
+.mock-entry small{font-size:11px}
+.mock-fab{margin:12px 0 0 auto;background:var(--green);color:white;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:25px}
+.checklist label{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer}
+.checklist label:last-child{border:0}
+.checklist input{margin-top:5px;accent-color:var(--green);width:16px;height:16px;flex:0 0 auto}
+.checklist label.done span{text-decoration:line-through;color:#92988f}
+.progress{height:7px;background:#e9ebe5;border-radius:99px;overflow:hidden;margin:10px 0 14px}
+.progress>i{display:block;height:100%;width:0;background:var(--green);transition:width .2s}
+.callout{padding:14px 16px;border-radius:11px;background:var(--amber-soft);color:#705b3d;margin:14px 0}
+.danger{padding:14px 16px;border-radius:11px;background:var(--red-soft);color:#784740;margin:14px 0}
+footer{max-width:var(--max);margin:20px auto 50px;padding:0 22px;color:var(--muted);font-size:12px}
+@media(max-width:850px){.layout{grid-template-columns:1fr;margin-top:16px}nav{position:relative;top:auto;max-height:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}nav .nav-title{grid-column:1/-1}.grid3{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
+@media(max-width:560px){.topbar-inner{padding:10px 14px}.layout{padding:0 12px}.hero,section{padding:20px}.hero{border-radius:16px}.top-actions .btn{padding:6px 8px}.grid2{grid-template-columns:1fr}table{font-size:12px}th,td{padding:8px 6px}}
+@media print{body{background:white}.topbar,nav,.top-actions,.btn{display:none!important}.layout{display:block;margin:0;max-width:none;padding:0}section,.hero{box-shadow:none;break-inside:avoid;margin:12px 0}footer{margin:10px 0}.mock{break-inside:avoid}a{color:inherit;text-decoration:none}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand">简记 <small>PRODUCT DESIGN & DEVELOPMENT SPEC</small></div>
+    <div class="top-actions">
+      <button class="btn" onclick="window.print()">打印 / 保存 PDF</button>
+      <button class="btn" onclick="document.querySelectorAll('nav a').forEach(a=>a.classList.remove('active'));document.getElementById('acceptance').scrollIntoView()">验收清单</button>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+<nav aria-label="文档目录">
+  <div class="nav-title">文档目录 / CONTENTS</div>
+  <a href="#overview">01 · 产品定位</a>
+  <a href="#principles">02 · 设计原则与范围</a>
+  <a href="#architecture">03 · 信息架构</a>
+  <a href="#visual">04 · 视觉设计规范</a>
+  <a href="#screens">05 · 页面与交互</a>
+  <a href="#diary">06 · 日记规则</a>
+  <a href="#quicknotes">07 · 随手记规则</a>
+  <a href="#editor">08 · 编辑与保存</a>
+  <a href="#ai">09 · AI 助手</a>
+  <a href="#privacy">10 · 隐私与日记加密</a>
+  <a href="#export">11 · 导出、备份与恢复</a>
+  <a href="#technical">12 · 技术架构建议</a>
+  <a href="#data">13 · 数据模型建议</a>
+  <a href="#workflow">14 · 设计与开发流程</a>
+  <a href="#testing">15 · 测试与风险</a>
+  <a href="#acceptance">16 · V1.0 验收清单</a>
+  <a href="#codex">17 · 给 Codex 的执行要求</a>
+</nav>
+
+<main>
+<div class="hero">
+  <div class="eyebrow">Android · Kotlin · Jetpack Compose</div>
+  <h1>简记<br>产品设计与开发规格</h1>
+  <p>一款以「日记」和「随手记」为核心的极简文字记录应用。支持完整数据导出、可配置的 AI 助手，以及逐篇日记加密。本文件是交付给本地 Codex 的独立产品与工程说明。</p>
+  <div class="hero-meta">
+    <span class="pill">版本：V1.0 设计基线</span>
+    <span class="pill">平台：Android</span>
+    <span class="pill">离线优先</span>
+    <span class="pill">单文件 HTML</span>
+  </div>
+</div>
+
+<div class="notice"><strong>实现总原则：</strong>先确保记录可靠、数据可带走、加密可信，再实现 AI。AI 不能成为日记和随手记正常工作的前提。不要擅自扩展成待办、知识库或复杂笔记软件。</div>
+
+<section id="overview">
+<h2>01. 产品定位</h2>
+<p class="lead">一个打开就能写字、写完就能离开的个人文字记录工具。界面安静、操作直接，用户拥有自己的全部数据。</p>
+<div class="grid3">
+  <div class="card green"><div class="kicker">栏目 A</div><h3>日记</h3><p>每天最多一篇，以自然日期为单位，记录当天生活、感受和思考。</p></div>
+  <div class="card blue"><div class="kicker">栏目 B</div><h3>随手记</h3><p>每条都是独立记录，随时捕捉灵感、临时信息和短想法。</p></div>
+  <div class="card"><div class="kicker">辅助能力</div><h3>AI 助手</h3><p>通过聊天方式检索、理解和分析用户授权的日记与随手记。</p></div>
+</div>
+<h3>产品成功标准</h3>
+<ul>
+<li>打开应用后，用户可以快速进入日记或随手记并开始输入。</li>
+<li>应用意外退出、重启或离线，不会导致已保存内容丢失。</li>
+<li>用户能将全部记录导出为普通可读文件，并能从备份恢复。</li>
+<li>用户可选择单篇日记加密；数据库中不留下该篇日记的明文。</li>
+<li>AI 不绕过加密边界；未解锁的加密日记不会被检索或发送给模型。</li>
+</ul>
+</section>
+
+<section id="principles">
+<h2>02. 设计原则与功能边界</h2>
+<h3>必须遵守的原则</h3>
+<ol>
+<li><strong>记录优先：</strong>首页的主要空间属于日记和随手记，不让 AI、统计或设置抢占视觉中心。</li>
+<li><strong>极简而非简陋：</strong>减少功能入口，但输入、保存、导出、恢复和隐私保护必须可靠。</li>
+<li><strong>本地优先：</strong>核心记录功能不需要账号和网络。只有 AI 调用需要网络。</li>
+<li><strong>数据可迁移：</strong>不能把用户锁在专有格式中。TXT 用于阅读，JSON 用于完整备份和恢复。</li>
+<li><strong>安全边界真实：</strong>加密必须是实际密码学加密，不是只用密码挡住一个页面。</li>
+<li><strong>AI 最小必要访问：</strong>AI 可以在用户授权范围内检索全部记录，但每次请求只发送回答问题所需的相关内容。</li>
+</ol>
+<h3>V1.0 明确不做</h3>
+<div class="grid2">
+ <div class="card"><h4>不做内容管理膨胀</h4><p>不做待办、标签、文件夹、知识图谱、复杂分类、富文本、Markdown 编辑器。</p></div>
+ <div class="card"><h4>不做社交与云平台</h4><p>不做账号体系、社交分享社区、多人协作、应用自有云同步。</p></div>
+ <div class="card"><h4>不做无关统计</h4><p>不做连续打卡、写作排行榜、字数目标、情绪评分或复杂数据看板。</p></div>
+ <div class="card"><h4>不做 AI 过度包装</h4><p>不做首页 AI 信息流、AI 自动改写所有日记或未经用户发起的后台上传。</p></div>
+</div>
+</section>
+
+<section id="architecture">
+<h2>03. 信息架构</h2>
+<p>应用主结构尽量扁平。首页是中心；AI 助手是独立页面；数据管理和安全设置放在普通设置入口中。</p>
+<div class="flow"><span><b>首页</b><br>日记 / 随手记</span><b>→</b><span>日记列表与阅读</span><b>／</b><span>随手记列表与阅读</span></div>
+<div class="flow"><span>首页右上角</span><b>→</b><span><b>AI 助手</b><br>聊天 / 历史会话 / 配置</span></div>
+<div class="flow"><span>首页更多菜单</span><b>→</b><span>设置</span><b>→</b><span>数据管理 / 隐私与安全 / 关于</span></div>
+<h3>页面清单</h3>
+<table><thead><tr><th>页面</th><th>主要内容</th><th>核心操作</th></tr></thead><tbody>
+<tr><td>首页</td><td>顶部栏目切换、当前栏目记录列表、右上角 AI 入口与更多菜单</td><td>切换栏目、新建记录、进入记录、打开 AI</td></tr>
+<tr><td>日记栏目</td><td>月份标题、月份切换、按日期排列的日记摘要</td><td>查看某日、创建当天日记、浏览历史日期</td></tr>
+<tr><td>随手记栏目</td><td>按创建时间倒序排列的独立记录</td><td>新建、阅读、编辑、删除</td></tr>
+<tr><td>记录编辑/阅读</td><td>标题（可选）、纯文本正文、保存状态、更多操作</td><td>编辑、加密/解密、导出、删除</td></tr>
+<tr><td>AI 助手</td><td>主要区域用于多轮聊天，底部输入框</td><td>提问、发送、停止、开始新对话、查看历史</td></tr>
+<tr><td>AI 配置</td><td>Endpoint、API Key、模型名称、连接测试、数据访问说明</td><td>保存配置、测试连接、清除密钥</td></tr>
+<tr><td>设置/数据管理</td><td>导出、导入恢复、隐私与安全、关于</td><td>备份、恢复、设置日记加密密码</td></tr>
+</tbody></table>
+</section>
+
+<section id="visual">
+<h2>04. 视觉设计规范</h2>
+<p>视觉方向沿用用户提到的「师说」应用风格：现代、克制、温和、有留白。当前规格只保留已讨论的视觉基线；实施前应尽量从「师说」实际截图或源项目提取真实组件、字体、间距和色值，不要假称已经完全复刻。</p>
+<div class="grid2">
+ <div class="card"><div class="kicker">页面背景</div><h3>#F7F6F2</h3><div style="height:28px;border-radius:7px;background:#F7F6F2;border:1px solid #ddd"></div></div>
+ <div class="card"><div class="kicker">卡片背景</div><h3>#FFFFFF</h3><div style="height:28px;border-radius:7px;background:#fff;border:1px solid #ddd"></div></div>
+ <div class="card"><div class="kicker">主文字</div><h3>#252923</h3><div style="height:28px;border-radius:7px;background:#252923"></div></div>
+ <div class="card"><div class="kicker">辅助文字</div><h3>#73786F</h3><div style="height:28px;border-radius:7px;background:#73786F"></div></div>
+ <div class="card"><div class="kicker">强调色</div><h3>#557A60</h3><div style="height:28px;border-radius:7px;background:#557A60"></div></div>
+ <div class="card"><div class="kicker">分割线</div><h3>#E7E5DE</h3><div style="height:28px;border-radius:7px;background:#E7E5DE;border:1px solid #ddd"></div></div>
+</div>
+<table><thead><tr><th>元素</th><th>建议值</th><th>注意事项</th></tr></thead><tbody>
+<tr><td>页面边距</td><td>约 20dp</td><td>小屏幕可适当收缩，保持呼吸感</td></tr>
+<tr><td>卡片圆角</td><td>12–16dp</td><td>避免每个元素都套卡片</td></tr>
+<tr><td>正文</td><td>16sp 左右</td><td>阅读舒适，支持系统字体缩放</td></tr>
+<tr><td>辅助信息</td><td>12–13sp</td><td>时间、日期、状态，不应过浅而难读</td></tr>
+<tr><td>页面标题</td><td>24–28sp</td><td>标题层级清楚，不用过多粗体</td></tr>
+<tr><td>图标</td><td>简洁线性图标</td><td>统一图标风格和笔画，不用装饰性图标填满页面</td></tr>
+<tr><td>动画</td><td>短、轻、可忽略</td><td>不影响输入和返回，不做炫技动画</td></tr>
+</tbody></table>
+<div class="callout"><strong>设计警戒线：</strong>不要把列表做成一堆厚重彩色卡片；不要给每条记录配不同颜色图标；不要堆叠渐变、阴影和装饰插画。视觉重点应是文字本身。</div>
+</section>
+
+<section id="screens">
+<h2>05. 页面与交互规格</h2>
+<h3>5.1 首页</h3>
+<div class="mock">
+ <div class="mock-head"><div class="mock-title">简记</div><div style="font-size:13px;color:#557a60">✧ AI 助手　···</div></div>
+ <div class="mock-tabs"><span class="selected">日记</span><span>随手记</span></div>
+ <div style="font-size:12px;color:#8a9088;margin:12px 0">2026年11月</div>
+ <div class="mock-entry"><strong>11月16日 · 星期一</strong><p>最近在思考如何更好地安排科研和生活……</p><small>今天 20:35</small></div>
+ <div class="mock-entry"><strong>11月15日 · 星期日</strong><p>今天和朋友出去走了走……</p><small>昨天</small></div>
+ <div class="mock-fab">＋</div>
+</div>
+<ul>
+<li>首页顶部只显示应用名称、低调的 AI 助手入口和普通更多菜单。</li>
+<li>日记/随手记使用顶部栏目切换，不需要额外底部导航栏。</li>
+<li>记住上次退出时所在栏目（若后续用户另行决定，可调整）。</li>
+<li>新建按钮应明显但不夸张；点击后直接进入对应栏目编辑状态。</li>
+<li>AI 助手入口不应比记录栏目更醒目。</li>
+</ul>
+<h3>5.2 日记列表</h3>
+<ul>
+<li>按月份浏览，提供上个月/下个月切换。</li>
+<li>每个自然日期最多一篇日记；没有记录的日期可以显示为未记录，也可以在日历/日期列表中留空，但不要生成空日记实体。</li>
+<li>列表摘要来自正文开头或用户标题；加密日记不得显示正文摘要。</li>
+<li>加密日记显示锁图标和固定提示「这篇日记已加密」，不得在通知、搜索索引或小组件中泄露正文。</li>
+<li>点击某日进入阅读；当天无记录时可创建；过去日期允许补写。</li>
+</ul>
+<h3>5.3 随手记列表</h3>
+<ul>
+<li>每条随手记是一条独立记录，按创建时间倒序排列。</li>
+<li>标题可选；无标题时直接显示正文摘要。</li>
+<li>修改内容不改变 createdAt，只更新 updatedAt。</li>
+<li>V1.0 不需要标签、文件夹、置顶、复杂筛选等管理功能。</li>
+</ul>
+<h3>5.4 记录阅读页面</h3>
+<ul>
+<li>阅读体验优先；标题可选，正文纯文本。</li>
+<li>右上角使用低调的更多菜单，放置编辑、导出、加密/解密、删除等操作。</li>
+<li>加密日记在未验证密码前，不显示正文、标题（如标题也需保密则一并加密）或内容摘要。</li>
+<li>删除操作需确认，或采用可撤销的软删除交互；不可静默永久删除。</li>
+</ul>
+</section>
+
+<section id="diary">
+<h2>06. 日记栏目规则</h2>
+<div class="card green"><h3>已确定的产品决定</h3><p><strong>每天一篇日记。</strong>以用户本地自然日期作为唯一业务键。允许补写历史日期。标题可选，正文可为空编辑态，但不得把未写内容的空白草稿当作有效日记保存。</p></div>
+<h3>日期规则</h3>
+<ul>
+<li>日期采用明确的本地日历日期，例如 <code>2026-11-16</code>，不要仅用 UTC 时间戳推导日记归属日期。</li>
+<li>跨午夜编辑时，要明确记录归属日期：默认创建时确定；若用户通过日期浏览器新建，则归属所选日期。</li>
+<li>同一日期创建时执行唯一约束，避免重复日记。</li>
+<li>修改日期应通过明确的移动/改日期操作完成，不应因时区变化而自动漂移。</li>
+</ul>
+<h3>加密日记列表表现</h3>
+<p>加密记录在列表中只显示日期、锁状态及固定提示。标题和摘要是否加密，默认应当一并保护，以免通过标题泄露隐私。</p>
+</section>
+
+<section id="quicknotes">
+<h2>07. 随手记栏目规则</h2>
+<div class="card blue"><h3>已确定的产品决定</h3><p><strong>随手记是独立记录。</strong>每次新建生成唯一 ID，按创建时间倒序排列；标题可选，正文为纯文本。</p></div>
+<ul>
+<li>记录创建时生成 createdAt，更新时更新 updatedAt。</li>
+<li>不强制标题；空标题合法。</li>
+<li>若标题和正文均为空，退出时丢弃空白草稿。</li>
+<li>V1.0 暂不提供随手记加密；加密能力先针对日记实现。</li>
+<li>随手记仍可被 AI 检索，但要受 AI 数据访问开关和用户隐私设置约束。</li>
+</ul>
+</section>
+
+<section id="editor">
+<h2>08. 编辑与保存</h2>
+<p>编辑器是整个应用最重要的基础页面。采用系统原生文本编辑体验，不开发富文本工具栏。</p>
+<h3>交互要求</h3>
+<ul>
+<li>进入新建页面后，正文输入框获得焦点；键盘是否自动弹出需考虑用户体验，建议新建时自动聚焦并弹出。</li>
+<li>标题输入框可选；可通过空标题直接开始写正文。</li>
+<li>自动保存，显示轻量状态，例如「保存中」「已保存」；不要要求用户手动点击保存。</li>
+<li>输入变化应防抖写入，但在离开页面、应用进入后台或生命周期结束前要确保提交最后一次变更。</li>
+<li>支持系统复制、粘贴、全选、撤销（以 Android 输入组件实际支持为准）。</li>
+<li>系统字体缩放、软键盘遮挡、横屏和屏幕旋转都要处理。</li>
+<li>空白草稿退出后不创建记录；已有记录清空正文是否允许保存为空，应允许用户明确清空并保存。</li>
+</ul>
+<div class="callout">不要为了自动保存而频繁重建页面或丢失光标。输入框状态、数据库状态和加密状态必须清晰分离。</div>
+</section>
+
+<section id="ai">
+<h2>09. AI 助手</h2>
+<p class="lead">AI 是独立聊天页面。页面主要区域用于对话，不把它做成 AI 功能菜单或统计仪表盘。</p>
+<h3>9.1 页面布局</h3>
+<div class="mock">
+ <div class="mock-head"><strong>‹　AI 助手</strong><span style="font-size:13px;color:#737a72">配置</span></div>
+ <div style="text-align:center;padding:42px 8px 24px"><div style="font-size:28px;color:#557a60">✧</div><strong>有什么想聊的？</strong><p style="font-size:12px;color:#737a72">我可以根据你的日记和随手记与你交流</p></div>
+ <div class="mock-entry"><p>我最近一个月记录了哪些科研想法？</p></div>
+ <div class="mock-entry"><strong style="color:#557a60">AI 助手</strong><p>我可以整理近期记录，归纳其中反复出现的研究问题和思考。</p></div>
+ <div class="mock-entry" style="color:#92988f">输入你想讨论的问题……　　↑</div>
+</div>
+<ul>
+<li>顶部：返回、标题「AI 助手」、右上角普通文字入口「配置」。配置入口低调，不做大按钮。</li>
+<li>主体：聊天消息列表，占据绝大部分可用空间。</li>
+<li>底部：多行输入框、发送按钮；请求过程中可停止生成。</li>
+<li>支持新建对话和查看历史对话；历史入口可放在次级菜单，避免挤占主聊天区域。</li>
+<li>显示加载、网络错误、模型错误、超时、无配置等状态。</li>
+<li>不得在没有真实 API 响应时伪造 AI 回答。</li>
+</ul>
+<h3>9.2 AI 配置</h3>
+<table><thead><tr><th>配置项</th><th>要求</th></tr></thead><tbody>
+<tr><td>API Endpoint</td><td>用户可填写兼容接口地址；校验 URL 格式，避免把密钥发送到非预期域名。</td></tr>
+<tr><td>API Key</td><td>输入时遮蔽；安全存储；支持修改和清除；日志中绝不打印。</td></tr>
+<tr><td>Model</td><td>用户填写模型标识，不假设固定模型名称。</td></tr>
+<tr><td>测试连接</td><td>真实发起轻量请求并清晰反馈成功或失败原因。</td></tr>
+<tr><td>数据访问</td><td>分别控制 AI 是否可读取日记、随手记；加密日记始终受独立加密边界保护。</td></tr>
+</tbody></table>
+<p>V1.0 可先支持 OpenAI API 兼容的 Chat Completions 或明确选定的一种接口协议。实现时要固定协议、请求体和流式响应解析方式，不要假设所有厂商完全兼容。</p>
+<h3>9.3 AI 如何读取记录</h3>
+<p>采用本地检索 + 按需发送，而不是每次对话都把全部数据库内容塞进 prompt。</p>
+<div class="flow"><span>用户提问</span><b>→</b><span>检查权限</span><b>→</b><span>本地检索日记/随手记</span><b>→</b><span>筛选相关记录</span><b>→</b><span>提示用户数据将发送给配置的服务商</span><b>→</b><span>调用模型</span></div>
+<ul>
+<li>AI 可以在已授权范围内检索全部普通日记和随手记，但每次只发送回答问题所需的相关片段。</li>
+<li>先实现关键词/时间范围检索和结果排序；后续再考虑本地全文检索或向量检索。不要把向量数据库作为 V1.0 前置条件。</li>
+<li>记录片段应附带来源信息（日期或记录 ID），AI 回答时尽可能指出依据来自哪条记录。</li>
+<li>限制单次发送的记录数量和总字符数，处理上下文长度和 API 成本。</li>
+<li>AI 对话历史单独存储，不混入日记/随手记，也不能在导出日记时意外混入。</li>
+<li>用户可删除 AI 会话；删除会话不删除原始记录。</li>
+</ul>
+<div class="danger"><strong>隐私边界：</strong>外部 AI API 会收到发送过去的记录内容。必须在首次启用 AI、配置数据访问权限或首次发送个人记录前，清楚告知用户。不得声称数据只在本地处理。</div>
+</section>
+
+<section id="privacy">
+<h2>10. 隐私与逐篇日记加密</h2>
+<div class="card green"><h3>已确定的产品决定</h3><p>用户设置一个日记加密密码，然后可以选择对某一篇日记加密。V1.0 暂不加密随手记。加密日记必须是真正的静态数据加密，不是单纯的界面密码锁。</p></div>
+<h3>10.1 用户体验</h3>
+<ol>
+<li>在「设置 → 隐私与安全」中设置加密密码，并要求重复输入确认。</li>
+<li>明确提示：忘记密码无法恢复内容；应用开发者也无法替用户找回。</li>
+<li>日记阅读页面的更多菜单增加「加密这篇日记」。</li>
+<li>加密成功后，列表显示锁图标；正文、标题和摘要不再以明文展示。</li>
+<li>点击加密日记，要求输入密码；验证成功后在内存中解密并允许阅读/编辑。</li>
+<li>提供「解除加密」操作，验证密码后将内容解密回普通日记。</li>
+<li>修改加密密码时，需要旧密码解锁并重新加密所有加密日记。</li>
+</ol>
+<h3>10.2 密码学实现要求</h3>
+<table><thead><tr><th>项目</th><th>建议与要求</th></tr></thead><tbody>
+<tr><td>内容加密</td><td>AES-256-GCM 等认证加密模式；每篇记录使用独立随机 nonce/IV，严禁同一密钥下重复使用 nonce。</td></tr>
+<tr><td>密码派生</td><td>优先使用 Argon2id；若 Android 依赖/平台条件不合适，使用 PBKDF2-HMAC-SHA-256 并采用足够高的迭代次数，参数应可升级。</td></tr>
+<tr><td>随机盐</td><td>使用密码学安全随机数生成器生成 salt；每个密钥派生上下文存储 salt 和 KDF 参数。</td></tr>
+<tr><td>认证标签</td><td>使用 GCM 认证标签检测错误密码和密文篡改；认证失败时绝不能返回部分明文。</td></tr>
+<tr><td>密钥验证</td><td>可通过加密一个随机验证块来验证密码，不要保存密码明文或直接保存密码哈希作为解密替代品。</td></tr>
+<tr><td>密钥生命周期</td><td>解密密钥只在需要时驻留内存；锁屏、退出记录页面或超时后清理可行范围内的敏感缓存。</td></tr>
+</tbody></table>
+<div class="danger"><strong>安全实现禁止事项：</strong>禁止自创加密算法；禁止固定 IV/nonce；禁止把密码或派生密钥明文写入 Room、日志、崩溃报告或 SharedPreferences；禁止只加密正文却把标题/摘要/搜索索引明文留在数据库中。</div>
+<h3>10.3 密码遗忘与备份</h3>
+<ul>
+<li>忘记密码时，不能提供后台万能解锁、隐藏主密钥或开发者恢复入口。</li>
+<li>可以提供「删除并重建加密设置」流程，但必须明确说明这会使原有加密日记永久无法解密；不得暗中清除密文。</li>
+<li>若未来支持恢复密钥，应由用户主动生成并自行保存，且恢复密钥本身不能由服务端掌握。V1.0 可暂不实现。</li>
+<li>JSON 备份保留密文、salt、nonce、KDF 参数、算法版本等必要元数据，使用户在记得密码时可以在恢复后解密。</li>
+<li>不要把加密日记导出成明文 TXT，除非用户已解锁并明确选择明文导出。</li>
+</ul>
+<h3>10.4 AI 与加密日记</h3>
+<ul>
+<li>AI 检索层默认排除所有加密日记，不得通过标题、摘要、全文索引或缓存间接读取。</li>
+<li>即使用户开启「AI 可读取日记」，也不代表允许 AI 自动读取加密日记。</li>
+<li>若未来提供「将已解锁日记提供给本次 AI 对话」，必须再次明确告知内容会发送到用户配置的外部服务，并要求本次明确授权。</li>
+<li>授权只对当前会话或当前请求有效，默认不永久改变日记的加密状态。</li>
+</ul>
+</section>
+
+<section id="export">
+<h2>11. 数据导出、备份与恢复</h2>
+<p class="lead">用户的数据必须能脱离本应用独立阅读，并能在应用重装或换机后恢复。</p>
+<h3>11.1 单条记录</h3>
+<ul>
+<li>日记和随手记均可从阅读页面复制全文、导出 TXT、调用 Android 系统分享面板。</li>
+<li>导出加密日记时默认只允许导出加密备份或密文文件；解锁后用户可以主动选择明文 TXT，并显示隐私提醒。</li>
+</ul>
+<h3>11.2 全量导出格式</h3>
+<table><thead><tr><th>格式</th><th>内容</th><th>目的</th></tr></thead><tbody>
+<tr><td>TXT ZIP</td><td>按年份/日期组织的日记 TXT 文件，以及按记录 ID 或时间命名的随手记 TXT 文件</td><td>人类阅读、迁移到其他文本工具</td></tr>
+<tr><td>JSON</td><td>全部记录字段、时间、ID、加密元数据、版本信息</td><td>完整备份、恢复和未来迁移</td></tr>
+</tbody></table>
+<p>建议 TXT ZIP 目录结构：</p>
+<pre>简记_备份/
+├── 日记/
+│   └── 2026/
+│       ├── 2026-11-14.txt
+│       ├── 2026-11-15.txt
+│       └── 2026-11-16.txt
+└── 随手记/
+    ├── 20261116_203500_记录ID.txt
+    └── 20261116_164500_记录ID.txt</pre>
+<p>TXT 文件应使用 UTF-8 编码。文件名要避免重名；内容中可以包含标题、日期和正文。普通 TXT ZIP 不应意外包含加密日记明文。</p>
+<h3>11.3 JSON 备份</h3>
+<ul>
+<li>包含 schemaVersion、appVersion、exportedAt、diaries、quickNotes、encryptionMetadata 等字段。</li>
+<li>加密记录保留密文和必要元数据，不在 JSON 中写入密码或明文派生密钥。</li>
+<li>JSON 格式应有版本号，未来结构升级时可迁移旧版本。</li>
+<li>导出使用 Android Storage Access Framework，让用户选择保存位置；不要硬编码公共存储路径。</li>
+</ul>
+<h3>11.4 导入与恢复</h3>
+<ul>
+<li>恢复前先解析并校验 JSON 结构、版本、必需字段和记录 ID。</li>
+<li>默认采用合并导入，而不是直接覆盖本机数据。</li>
+<li>冲突处理规则必须明确：相同日记日期、相同随手记 ID 时提示跳过/保留本机/使用备份版本，或提供预览；不得静默覆盖。</li>
+<li>导入加密记录时保留原始密文及加密元数据；密码由用户在本机输入后验证。</li>
+<li>导入失败必须回滚，不能留下半套数据。</li>
+</ul>
+<div class="callout"><strong>重要：</strong>TXT 是可读导出，不是完整备份。只有 JSON 才承担完整恢复用途。界面必须把两者用途解释清楚。</div>
+</section>
+
+<section id="technical">
+<h2>12. 技术架构建议</h2>
+<p>推荐 Kotlin + Jetpack Compose + Room。应用必须在没有网络、没有 AI 配置时正常记录、编辑、查看和导出。</p>
+<div class="flow"><span>Compose UI</span><b>→</b><span>ViewModel</span><b>→</b><span>Repository</span><b>→</b><span>Room Database</span></div>
+<div class="flow"><span>AI Chat UI</span><b>→</b><span>AI Repository</span><b>→</b><span>Local Retrieval</span><b>→</b><span>Configured API</span></div>
+<div class="flow"><span>Diary Repository</span><b>→</b><span>Encryption Service</span><b>→</b><span>Encrypted payload in Room</span></div>
+<table><thead><tr><th>模块</th><th>建议技术/职责</th></tr></thead><tbody>
+<tr><td>UI</td><td>Jetpack Compose；页面状态由 ViewModel 管理；统一主题和组件。</td></tr>
+<tr><td>本地数据库</td><td>Room；日记和随手记分表存储；数据库迁移有版本管理。</td></tr>
+<tr><td>异步任务</td><td>Kotlin Coroutines / Flow；自动保存和数据库观察。</td></tr>
+<tr><td>AI 网络</td><td>OkHttp/Retrofit 等；明确接口协议、超时、错误处理、流式输出。</td></tr>
+<tr><td>加密</td><td>Android Keystore 可保护本地设备密钥/密钥包装材料；用户密码派生密钥负责真正加密日记数据。</td></tr>
+<tr><td>导出</td><td>Android Storage Access Framework；ZIP 与 JSON 序列化；UTF-8 TXT。</td></tr>
+<tr><td>设置</td><td>DataStore 存储非秘密偏好；API Key 使用安全存储方案。</td></tr>
+</tbody></table>
+<h3>建议模块边界</h3>
+<ul>
+<li><code>feature/home</code>：首页与栏目切换。</li>
+<li><code>feature/diary</code>：日记列表、阅读、编辑。</li>
+<li><code>feature/quicknote</code>：随手记列表、阅读、编辑。</li>
+<li><code>feature/ai</code>：聊天、会话历史、AI 配置。</li>
+<li><code>feature/settings</code>：设置、隐私与安全、数据管理。</li>
+<li><code>core/database</code>：Room、DAO、实体和迁移。</li>
+<li><code>core/security</code>：密码派生、加密/解密、敏感数据处理。</li>
+<li><code>core/export</code>：TXT、ZIP、JSON 导出与恢复。</li>
+<li><code>core/ai</code>：检索、上下文构建、API 客户端。</li>
+</ul>
+<p>这是逻辑拆分建议，不要求为了拆模块而过度工程化。若项目规模小，可以先使用单个 Gradle module，但代码包边界必须清楚。</p>
+</section>
+
+<section id="data">
+<h2>13. 数据模型建议</h2>
+<h3>Diary（日记）</h3>
+<table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody>
+<tr><td>date</td><td>LocalDate / ISO String</td><td>本地自然日期，唯一键</td></tr>
+<tr><td>title</td><td>String?</td><td>可选标题；加密日记时应加密或不存明文</td></tr>
+<tr><td>content</td><td>String? / encrypted payload</td><td>普通日记为明文；加密日记为密文结构</td></tr>
+<tr><td>updatedAt</td><td>Long</td><td>最后修改时间</td></tr>
+<tr><td>isEncrypted</td><td>Boolean</td><td>是否加密</td></tr>
+<tr><td>encryptionVersion</td><td>Int?</td><td>加密格式版本，便于算法升级</td></tr>
+<tr><td>salt / nonce / ciphertext</td><td>Blob?</td><td>加密元数据与密文；具体可合并为序列化 payload</td></tr>
+</tbody></table>
+<h3>QuickNote（随手记）</h3>
+<table><thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead><tbody>
+<tr><td>id</td><td>String / UUID</td><td>稳定唯一 ID，利于备份合并</td></tr>
+<tr><td>title</td><td>String?</td><td>可选标题</td></tr>
+<tr><td>content</td><td>String</td><td>纯文本正文</td></tr>
+<tr><td>createdAt</td><td>Long</td><td>创建时间，不因编辑改变</td></tr>
+<tr><td>updatedAt</td><td>Long</td><td>修改时间</td></tr>
+</tbody></table>
+<h3>AI 会话（与原始记录分离）</h3>
+<ul>
+<li>Conversation：会话 ID、标题、创建时间、更新时间。</li>
+<li>Message：消息 ID、会话 ID、角色、内容、时间、可选来源记录引用。</li>
+<li>不要把检索到的原始日记全文永久复制进消息记录；如需保留上下文，优先保存必要摘要或来源 ID，并考虑隐私设置。</li>
+</ul>
+<h3>数据设计注意事项</h3>
+<ul>
+<li>日记唯一约束应建立在 date 字段上。</li>
+<li>随手记使用稳定 ID，避免只用时间戳造成同一毫秒冲突。</li>
+<li>统一时间存储策略：业务日期使用 LocalDate；事件时间使用 UTC epoch millis，并在展示时转换为本地时区。</li>
+<li>数据库 schema 必须有版本号和迁移测试。</li>
+<li>加密字段不要建立可泄露内容的全文索引。</li>
+</ul>
+</section>
+
+<section id="workflow">
+<h2>14. 设计与开发流程</h2>
+<p>不要一次性让 Codex 同时做完整 UI、数据库、AI、加密和导出。按阶段交付，每阶段运行、检查并提交代码。</p>
+<div class="card green"><div class="kicker">阶段 0 · 开始前</div><h3>审查现有项目与「师说」参考</h3><ul><li>检查仓库、Gradle、Android SDK、minSdk/targetSdk、现有架构和构建状态。</li><li>若能访问「师说」项目或截图，提取其真实设计令牌、字体、组件、间距和交互风格。</li><li>先输出项目审查报告和实施计划，不要未经确认就覆盖现有文件。</li></ul></div>
+<div class="card"><div class="kicker">阶段 1 · 视觉原型</div><h3>先做静态 UI</h3><ul><li>完成首页（日记/随手记）、日记列表、随手记列表、记录阅读/编辑页。</li><li>完成 AI 聊天页、AI 配置页、设置页、隐私与安全页、数据管理页。</li><li>用假数据展示正常、空状态、加密状态、加载状态、错误状态。</li><li>在真机或模拟器上检查小屏、长文本、键盘、系统字体缩放。</li></ul></div>
+<div class="card"><div class="kicker">阶段 2 · 本地记录基础</div><h3>实现 Room 与记录流程</h3><ul><li>创建 Diary / QuickNote 实体和 DAO。</li><li>实现每天一篇日记的唯一约束和历史日期补写。</li><li>实现独立随手记、自动保存、阅读、编辑、删除。</li><li>测试杀进程、重启、旋转屏幕、快速输入和连续切换页面。</li></ul></div>
+<div class="card"><div class="kicker">阶段 3 · 导出与恢复</div><h3>先确保用户拥有数据</h3><ul><li>实现单条 TXT 导出和系统分享。</li><li>实现全量 TXT ZIP 与 JSON 备份。</li><li>实现 JSON 校验、合并导入、冲突处理和失败回滚。</li><li>进行导出后删除应用数据，再从 JSON 恢复的完整演练。</li></ul></div>
+<div class="card"><div class="kicker">阶段 4 · 日记加密</div><h3>先设计威胁边界，再写代码</h3><ul><li>确定密码派生算法、参数、密文格式和版本策略。</li><li>实现单篇加密、解锁、编辑、重新加密、解除加密。</li><li>验证数据库、日志、缓存、通知和导出文件不泄露明文。</li><li>测试错误密码、篡改密文、忘记密码、换机恢复、改密码。</li></ul></div>
+<div class="card"><div class="kicker">阶段 5 · AI 助手</div><h3>最后接入外部模型</h3><ul><li>先实现纯聊天和 API 配置，不读取个人记录。</li><li>加入数据访问开关和清晰的隐私告知。</li><li>实现本地记录检索，默认排除加密日记。</li><li>实现相关记录上下文组装、来源提示、长度限制、流式响应和错误处理。</li><li>确认用户理解记录会发送给配置的外部 AI 服务后再启用。</li></ul></div>
+<div class="card"><div class="kicker">阶段 6 · 发布准备</div><h3>稳定性、可访问性和交付</h3><ul><li>完善无数据、无网络、无 API 配置、错误密码、导入冲突等状态。</li><li>检查权限最小化、隐私说明、日志脱敏和应用图标。</li><li>输出 APK、版本说明、数据格式说明和测试报告。</li></ul></div>
+</section>
+
+<section id="testing">
+<h2>15. 测试与风险清单</h2>
+<h3>记录可靠性</h3>
+<ul>
+<li>新建日记后立即强制停止应用，重新打开，内容仍在。</li>
+<li>编辑长文本时旋转屏幕、切后台、切换栏目，不丢失内容。</li>
+<li>同一天快速重复点击新建，不产生两篇日记。</li>
+<li>跨午夜、修改系统时区、补写历史日期时，日期归属正确。</li>
+<li>空白草稿退出后不生成空记录；用户明确清空已保存记录时行为符合设计。</li>
+</ul>
+<h3>导出与恢复</h3>
+<ul>
+<li>中文、英文、换行、emoji 和特殊字符在 TXT/JSON 中完整保留。</li>
+<li>ZIP 中文件名无冲突，TXT 使用 UTF-8。</li>
+<li>JSON 导出后可以重新导入，记录数、内容、日期、加密状态一致。</li>
+<li>导入同一备份两次不会无提示地产生重复记录或覆盖本机数据。</li>
+<li>损坏或不支持的备份应给出错误并回滚。</li>
+</ul>
+<h3>加密安全</h3>
+<ul>
+<li>错误密码不能解密；密文任何字节被篡改后认证失败。</li>
+<li>数据库中找不到加密日记的明文标题、正文或摘要。</li>
+<li>崩溃日志、调试日志、通知、最近任务预览不泄露内容。</li>
+<li>解锁后离开页面、超时或锁屏时，按策略清理敏感状态。</li>
+<li>修改密码后旧密码不能解锁，新密码能解锁全部原有加密日记。</li>
+<li>JSON 备份恢复后，在正确密码下可解密；错误密码仍失败。</li>
+</ul>
+<h3>AI 隐私</h3>
+<ul>
+<li>关闭日记读取权限时，AI 请求上下文不包含日记。</li>
+<li>关闭随手记读取权限时，AI 请求上下文不包含随手记。</li>
+<li>所有加密日记在默认检索中被排除。</li>
+<li>AI 对话记录删除不影响原始日记和随手记。</li>
+<li>API Key 不出现在日志、崩溃报告和 UI 明文中。</li>
+<li>断网、超时、401、429、500、流式中断均有可理解的错误提示。</li>
+</ul>
+<h3>常见失败模式</h3>
+<table><thead><tr><th>风险</th><th>预防措施</th></tr></thead><tbody>
+<tr><td>自动保存只在离开页面时执行，意外退出丢字</td><td>输入防抖 + 生命周期提交 + 数据层测试</td></tr>
+<tr><td>日记日期用 UTC 时间戳推导，跨时区错日</td><td>业务日期存 LocalDate/ISO 日期字符串</td></tr>
+<tr><td>只加密正文，标题和摘要仍泄露</td><td>标题、摘要、搜索索引、缓存统一纳入安全审查</td></tr>
+<tr><td>每次 AI 请求发送全部日记</td><td>本地检索、按需发送、限制上下文、明确告知</td></tr>
+<tr><td>JSON 导入直接覆盖本地数据</td><td>默认合并、冲突预览、事务回滚</td></tr>
+<tr><td>加密算法自行拼装</td><td>使用经过审查的标准密码学库和认证加密模式</td></tr>
+</tbody></table>
+</section>
+
+<section id="acceptance">
+<h2>16. V1.0 验收清单</h2>
+<p>可在此页面勾选进度。勾选状态只保存在当前页面内存中，刷新后会重置；它不是项目管理数据库。</p>
+<div class="progress"><i id="progressBar"></i></div>
+<p class="muted" id="progressText">已完成 0 / 28 项</p>
+<div class="checklist" id="checklist">
+<label><input type="checkbox"><span>视觉风格与「师说」参考一致，已核对真实参考而非凭空猜测</span></label>
+<label><input type="checkbox"><span>首页有日记、随手记两个栏目和低调 AI 入口</span></label>
+<label><input type="checkbox"><span>默认记住上次退出时所在栏目</span></label>
+<label><input type="checkbox"><span>日记每天最多一篇，支持历史日期补写</span></label>
+<label><input type="checkbox"><span>随手记每条独立，按创建时间倒序排列</span></label>
+<label><input type="checkbox"><span>标题可选，正文支持纯文本输入</span></label>
+<label><input type="checkbox"><span>自动保存、空白草稿处理正确</span></label>
+<label><input type="checkbox"><span>阅读、编辑、删除流程完整</span></label>
+<label><input type="checkbox"><span>单条日记和随手记可导出 TXT</span></label>
+<label><input type="checkbox"><span>全量 TXT ZIP 导出可正常阅读</span></label>
+<label><input type="checkbox"><span>JSON 备份包含全部必要字段与版本信息</span></label>
+<label><input type="checkbox"><span>JSON 恢复支持校验、冲突处理和失败回滚</span></label>
+<label><input type="checkbox"><span>设置日记加密密码时有不可恢复警告</span></label>
+<label><input type="checkbox"><span>可以逐篇加密、解锁、编辑、重新加密和解除加密</span></label>
+<label><input type="checkbox"><span>数据库和日志中不泄露加密日记明文</span></label>
+<label><input type="checkbox"><span>加密日记默认不进入 AI 检索上下文</span></label>
+<label><input type="checkbox"><span>AI 聊天页面以对话为主体</span></label>
+<label><input type="checkbox"><span>AI 配置入口位于页面右上角且不显眼</span></label>
+<label><input type="checkbox"><span>Endpoint、API Key、Model 可配置并可测试连接</span></label>
+<label><input type="checkbox"><span>API Key 安全存储，日志不打印密钥</span></label>
+<label><input type="checkbox"><span>AI 可分别受控读取日记和随手记</span></label>
+<label><input type="checkbox"><span>AI 只按需发送相关记录，并告知外部数据传输</span></label>
+<label><input type="checkbox"><span>AI 对话历史与原始记录分开存储</span></label>
+<label><input type="checkbox"><span>没有网络或 AI 配置时记录功能完全可用</span></label>
+<label><input type="checkbox"><span>完成小屏、键盘、字体缩放和旋转测试</span></label>
+<label><input type="checkbox"><span>完成杀进程、重启、日期边界测试</span></label>
+<label><input type="checkbox"><span>完成导出后恢复的端到端测试</span></label>
+<label><input type="checkbox"><span>完成错误密码、密文篡改和加密备份恢复测试</span></label>
+</div>
+</section>
+
+<section id="codex">
+<h2>17. 给本地 Codex 的执行要求</h2>
+<p>把本 HTML 文件交给 Codex 后，要求它先阅读全文并审查现有项目，再分阶段实现。不要让它一次性盲目生成整个应用。</p>
+<h3>建议直接交给 Codex 的任务说明</h3>
+<pre>请完整阅读这份《简记 Android 应用｜产品设计与开发规格》HTML 文档。
+它是本项目的产品需求和设计基线。
+
+第一步：审查当前仓库
+1. 检查项目结构、Gradle 配置、Android SDK、minSdk/targetSdk、现有 UI 和构建状态。
+2. 如果仓库中有“师说”项目、设计稿或截图，先分析并提取真实视觉规范。
+3. 列出当前项目与本规格的差异、技术风险和需要我确认的问题。
+4. 不要直接覆盖或删除现有文件。
+
+第二步：制定实施计划
+1. 按文档第 14 节的阶段划分任务。
+2. 每个阶段列出文件变更、实现内容、测试方法和验收条件。
+3. 明确日记日期唯一约束、自动保存、数据导出/恢复、逐篇日记加密、AI 数据权限边界。
+4. 加密和 AI 隐私部分必须先设计安全边界，不得用假的 UI 代替实际实现。
+
+第三步：分阶段开发
+1. 先实现 UI 原型并在模拟器/真机检查。
+2. 再实现 Room、本地记录和自动保存。
+3. 再实现 TXT ZIP、JSON 备份与恢复。
+4. 再实现逐篇日记加密。
+5. 最后实现 AI 聊天、配置和本地记录检索。
+6. 每阶段完成后运行构建和相关测试，报告结果，再进入下一阶段。
+
+工程要求：
+- Kotlin + Jetpack Compose + Room，除非审查后发现明确理由需要调整。
+- 核心记录功能必须离线可用。
+- 不得擅自增加待办、标签、文件夹、Markdown、富文本或社交功能。
+- 不得将加密日记明文发送给 AI。
+- 不得将 API Key、密码或解密密钥写入日志。
+- 不得自行设计加密算法；使用标准、经过审查的密码学实现。
+- 所有导入操作必须校验，冲突处理明确，失败可回滚。
+- 每个阶段都提供修改文件列表、构建结果、测试结果和未解决问题。
+
+现在只执行第一步：审查仓库并给出报告与计划。暂时不要开始大规模修改代码。</pre>
+<div class="notice"><strong>推荐协作方式：</strong>先让 Codex 做仓库审查和计划；确认后让它只做 UI 原型。你检查界面后，再逐阶段实现数据、加密、导出和 AI。这样更容易控制质量，也更容易定位问题。</div>
+</section>
+
+</main>
+</div>
+<footer>简记 · 产品设计与开发规格 · 独立 HTML 文档。所有样式、页面结构和交互脚本均内嵌，不依赖外部 CSS、JavaScript、字体或图片资源。</footer>
+<script>
+(function(){
+  const boxes=[...document.querySelectorAll('#checklist input')];
+  const bar=document.getElementById('progressBar');
+  const text=document.getElementById('progressText');
+  function update(){
+    const n=boxes.filter(x=>x.checked).length;
+    bar.style.width=(n/boxes.length*100)+'%';
+    text.textContent=`已完成 ${n} / ${boxes.length} 项`;
+    boxes.forEach(x=>x.parentElement.classList.toggle('done',x.checked));
+  }
+  boxes.forEach(x=>x.addEventListener('change',update));
+  const links=[...document.querySelectorAll('nav a')];
+  const sections=links.map(a=>document.querySelector(a.getAttribute('href'))).filter(Boolean);
+  const observer=new IntersectionObserver(entries=>{
+    entries.forEach(e=>{
+      if(e.isIntersecting){
+        links.forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+e.target.id));
+      }
+    });
+  },{rootMargin:'-18% 0px -72% 0px'});
+  sections.forEach(s=>observer.observe(s));
+})();
+</script>
+</body>
+</html>
