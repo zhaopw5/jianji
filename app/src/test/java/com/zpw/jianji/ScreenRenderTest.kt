@@ -33,7 +33,15 @@ class ScreenRenderTest {
         compose.onNodeWithText("更多").performClick()
         compose.onNodeWithText("转成日记").performClick()
         compose.onNodeWithText("追加到当天日记").assertIsDisplayed()
-        screenshot("12-convert")
+        compose.runOnIdle {
+            val view = org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bitmap))
+            File("build/screenshots/12-convert.png").apply { parentFile?.mkdirs() }.outputStream().use {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            bitmap.recycle()
+        }
     }
     @Test fun browseAllPagesAndRestoreDraftAcrossActivityRecreation() {
         compose.onNodeWithText("随手记").assertIsSelected()
