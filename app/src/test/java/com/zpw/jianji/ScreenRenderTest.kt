@@ -31,6 +31,16 @@ class ScreenRenderTest {
     @Test fun conversionDialogPreview() {
         compose.onNodeWithText("一个小小的想法").performClick()
         compose.onNodeWithText("更多").performClick()
+        compose.onNodeWithText("转成日记").assertIsDisplayed()
+        compose.runOnIdle {
+            val view = android.view.inspector.WindowInspector.getGlobalWindowViews().last()
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bitmap))
+            File("build/screenshots/13-more-menu.png").apply { parentFile?.mkdirs() }.outputStream().use {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            bitmap.recycle()
+        }
         compose.onNodeWithText("转成日记").performClick()
         compose.onNodeWithText("追加到当天日记").assertIsDisplayed()
         compose.runOnIdle {

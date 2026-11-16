@@ -23,6 +23,9 @@ fun JianjiTheme(content: @Composable () -> Unit) {
         colorScheme = lightColorScheme(primary = Pine, onPrimary = Color.White,
             background = Paper, surface = Paper, onSurface = Ink, onBackground = Ink,
             primaryContainer = Mist, onPrimaryContainer = Ink, surfaceVariant = Mist,
+            surfaceTint = Pine, surfaceBright = Paper, surfaceDim = Line,
+            surfaceContainerLowest = Color.White, surfaceContainerLow = Paper,
+            surfaceContainer = Paper, surfaceContainerHigh = Mist, surfaceContainerHighest = Line,
             outline = Muted, outlineVariant = Line, error = Color(0xFFA6534B), secondary = Pine),
         typography = Typography(
             headlineLarge = TextStyle(fontFamily = ReadingSerif, fontSize = 32.sp, lineHeight = 42.sp),

@@ -58,14 +58,15 @@ fun ReadScreen(state: PrototypeState) {
             if (!entry.locked) TextButton(onClick = state::edit) { Text("编辑") }
             Box {
                 TextButton(onClick = { menu = true }) { Text("更多") }
-                DropdownMenu(menu, { menu = false }) {
+                QuietMenu(menu, { menu = false }) {
                     if (!entry.locked) {
-                        if (entry.date == null) DropdownMenuItem(text = { Text("转成日记") }, onClick = { menu = false; state.refreshToday(); converting = true })
-                        DropdownMenuItem(text = { Text("复制全文") }, onClick = { clipboard.setPrimaryClip(ClipData.newPlainText("简记试用文字", listOf(entry.title, entry.body).filter { it.isNotBlank() }.joinToString("\n\n"))); menu = false; notice = "已复制试用文字" })
-                        DropdownMenuItem(text = { Text("导出 TXT") }, onClick = { menu = false; notice = "导出将在本地保存功能完成后提供。" })
-                        if (entry.date != null) DropdownMenuItem(text = { Text("加密这篇日记") }, onClick = { menu = false; notice = "加密尚未接入，这篇日记没有被加密。" })
+                        if (entry.date == null) QuietMenuItem(text = { Text("转成日记") }, onClick = { menu = false; state.refreshToday(); converting = true })
+                        QuietMenuItem(text = { Text("复制全文") }, onClick = { clipboard.setPrimaryClip(ClipData.newPlainText("简记试用文字", listOf(entry.title, entry.body).filter { it.isNotBlank() }.joinToString("\n\n"))); menu = false; notice = "已复制试用文字" })
+                        QuietMenuItem(text = { Text("导出 TXT") }, onClick = { menu = false; notice = "导出将在本地保存功能完成后提供。" })
+                        if (entry.date != null) QuietMenuItem(text = { Text("加密这篇日记") }, onClick = { menu = false; notice = "加密尚未接入，这篇日记没有被加密。" })
                     }
-                    DropdownMenuItem(text = { Text("删除记录") }, onClick = { menu = false; deleting = true })
+                    if (!entry.locked) HorizontalDivider(color = Line, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                    QuietMenuItem(destructive = true, text = { Text("删除记录") }, onClick = { menu = false; deleting = true })
                 }
             }
         }

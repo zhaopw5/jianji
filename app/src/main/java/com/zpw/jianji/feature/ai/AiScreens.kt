@@ -23,11 +23,11 @@ fun AiScreen(onBack: () -> Unit, onConfig: () -> Unit, onHistory: () -> Unit) {
             TextButton(onClick = onConfig) { Text("配置") }
             Box {
                 IconButton(onClick = { menu = true }, modifier = Modifier.semantics { contentDescription = "对话菜单" }) { Text("⋯") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text("查看加载状态") }, onClick = { menu = false; preview = "加载状态预览：正在思考…\n仅模拟界面状态，未发起网络请求。" })
-                    DropdownMenuItem(text = { Text("查看错误状态") }, onClick = { menu = false; preview = "错误状态预览：服务暂不可用。\n仅模拟界面状态，未发起网络请求。" })
-                    DropdownMenuItem(text = { Text("对话历史") }, onClick = { menu = false; onHistory() })
-                    DropdownMenuItem(text = { Text("新建对话") }, onClick = { menu = false; prompt = ""; notice = false })
+                QuietMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    QuietMenuItem(text = { Text("查看加载状态") }, onClick = { menu = false; preview = "加载状态预览：正在思考…\n仅模拟界面状态，未发起网络请求。" })
+                    QuietMenuItem(text = { Text("查看错误状态") }, onClick = { menu = false; preview = "错误状态预览：服务暂不可用。\n仅模拟界面状态，未发起网络请求。" })
+                    QuietMenuItem(text = { Text("对话历史") }, onClick = { menu = false; onHistory() })
+                    QuietMenuItem(text = { Text("新建对话") }, onClick = { menu = false; prompt = ""; notice = false })
                 }
             }
         }
