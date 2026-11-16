@@ -2,6 +2,7 @@ package com.zpw.jianji.feature.home
 
 import android.app.DatePickerDialog
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import kotlinx.coroutines.launch
@@ -19,6 +20,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import com.zpw.jianji.R
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -33,12 +36,11 @@ import java.util.Locale
 
 @Composable
 fun HomeScreen(state: PrototypeState) {
-    var menu by remember { mutableStateOf(false) }
-    val diary = state.section == Section.DIARY
-    val pager = rememberPagerState(initialPage = if (diary) 1 else 0) { 2 }
+    val pager = rememberPagerState(initialPage = if (state.section == Section.DIARY) 1 else 0) { 2 }
+    val diary = pager.currentPage == 1
     val scope = rememberCoroutineScope()
     LaunchedEffect(pager) {
-        snapshotFlow { pager.settledPage }.collect { page ->
+        snapshotFlow { pager.currentPage }.collect { page ->
             state.section = if (page == 0) Section.QUICKNOTE else Section.DIARY
         }
     }
@@ -47,14 +49,19 @@ fun HomeScreen(state: PrototypeState) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("简记", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
                 TextButton(onClick = { state.page = Page.AI }) { Text("AI 助手") }
-                Box {
-                    TextButton(onClick = { menu = true }, modifier = Modifier.semantics { contentDescription = "更多选项" }) { Text("⋯", fontSize = 24.sp) }
-                    DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(text = { Text("设置") }, onClick = { menu = false; state.page = Page.SETTINGS })
-                    }
+                IconButton(onClick = { state.page = Page.SETTINGS }) {
+                    Icon(painterResource(R.drawable.ic_settings), contentDescription = "设置", tint = Pine)
                 }
             }
-            TabRow(selectedTabIndex = if (diary) 1 else 0, containerColor = Paper, divider = { HorizontalDivider(color = Line) }) {
+            TabRow(selectedTabIndex = if (diary) 1 else 0, containerColor = Paper, divider = { HorizontalDivider(color = Line) },
+                indicator = { positions ->
+                    // Follow the same drag/animation as the pages; never animate a second time.
+                    val progress = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, 1f)
+                    val left = positions[0].left + (positions[1].left - positions[0].left) * progress
+                    Box(Modifier.fillMaxWidth().wrapContentSize(Alignment.BottomStart)
+                        .offset(x = left).width(positions[0].width).height(3.dp)
+                        .background(Pine).testTag("tab-indicator"))
+                }) {
                 Tab(selected = !diary, onClick = { scope.launch { pager.animateScrollToPage(0) } }, text = { Text("随手记", style = MaterialTheme.typography.titleMedium) })
                 Tab(selected = diary, onClick = { scope.launch { pager.animateScrollToPage(1) } }, text = { Text("日记", style = MaterialTheme.typography.titleMedium) })
             }
@@ -62,7 +69,10 @@ fun HomeScreen(state: PrototypeState) {
                 EntryList(state, diary = page == 1, activePage = pager.currentPage == page)
             }
         }
-        FloatingActionButton(onClick = { state.newEntry() }, containerColor = Pine, contentColor = Color.White,
+        FloatingActionButton(onClick = {
+            state.section = if (diary) Section.DIARY else Section.QUICKNOTE
+            state.newEntry()
+        }, containerColor = Pine, contentColor = Color.White,
             shape = RoundedCornerShape(20.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp).semantics { contentDescription = if (diary) "写今天的日记" else "新建随手记" }) {
             Text("＋", fontSize = 28.sp)
         }

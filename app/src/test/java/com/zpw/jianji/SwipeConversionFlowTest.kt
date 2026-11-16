@@ -1,6 +1,7 @@
 package com.zpw.jianji
 
 import androidx.compose.ui.test.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.zpw.jianji.ui.*
 import com.zpw.jianji.prototype.*
@@ -15,6 +16,18 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
 class SwipeConversionFlowTest {
     @get:Rule val compose = createComposeRule()
+    @Test fun underlineMovesBeforeFingerIsReleased() {
+        compose.setContent { JianjiTheme { JianjiApp() } }
+        val initial = compose.onNodeWithTag("tab-indicator").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag("home-pager").performTouchInput {
+            down(Offset(width * .8f, height * .65f))
+            moveBy(Offset(-width * .3f, 0f), delayMillis = 200)
+        }
+        val dragged = compose.onNodeWithTag("tab-indicator").fetchSemanticsNode().boundsInRoot
+        assertTrue("下划线必须在手指仍按住时跟随移动", dragged.left > initial.left + 20f)
+        assertTrue("尚未滑完整页时不能直接跳到终点", dragged.left < initial.left + initial.width * .6f)
+        compose.onNodeWithTag("home-pager").performTouchInput { up() }
+    }
     @Test fun swipesAndTabClicksStayInSync() {
         compose.setContent { JianjiTheme { JianjiApp() } }
         compose.onNodeWithText("随手记").assertIsSelected()
