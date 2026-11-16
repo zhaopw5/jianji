@@ -4,22 +4,24 @@
 
 原生 Android 项目，Kotlin + Jetpack Compose。产品需求保存在 [原始规格](reference/product-spec.html)，已参考本机「师说」源码与截图。
 
-## 当前交付：0.1.0 界面原型
+## 当前交付：0.1.1 界面原型
 
 包含日记/随手记首页、月份浏览、历史日期补写入口、阅读与试写、删除确认、锁定状态，以及 AI 对话、配置、历史、设置、数据管理、隐私说明。
 
 **这是可安装的界面原型，不能作为正式记录工具。** 内容仅在本次进程中保留。关闭进程后，试用文字消失、示例重置；不会显示持久化成功。加密、API 调用、导出和恢复尚未接入，密码和 API Key 输入禁用。
 
+新增：主页左右滑动切换随手记/日记；随手记 → 更多 → 转成日记，可选日期，已有日记时确认追加，成功后移走原随手记。
+
 ## 查看与试用
 
-- 安装包：`dist/jianji-0.1.0-prototype-debug.apk`，最低 Android 8。
+- 安装包：`dist/jianji-0.1.1-prototype-debug.apk`，最低 Android 8。
 - 界面截图：`docs/screenshots/overview.png`（电脑上 Android 渲染，不是真机截图）。
 - Android Studio 打开整个 `jianji` 目录。
 - 包名 `com.zpw.jianji`，与师说独立，可同时安装。
 
 ## 学着继续做
 
-先读 [学习说明](docs/learning.md)，再读 [审查报告](docs/audit.md) 与 [分阶段计划](docs/superpowers/plans/2026-11-16-prototype.md)。当前设计决策见 [design.md](docs/design.md)，实际检查结果见 [验证报告](docs/verification-0.1.0.md)。
+先读 [学习说明](docs/learning.md)，再读 [审查报告](docs/audit.md) 与 [分阶段计划](docs/superpowers/plans/2026-11-16-prototype.md)。当前设计决策见 [design.md](docs/design.md)，实际检查结果见 [验证报告](docs/verification-0.1.1.md)。
 
 下一阶段接入 Room 数据库、自动保存、退出重启恢复与栏目偏好；随后实现导出恢复、逐篇加密，最后接真实 AI。
 

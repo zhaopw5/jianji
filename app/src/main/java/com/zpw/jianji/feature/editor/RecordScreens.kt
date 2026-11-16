@@ -50,6 +50,7 @@ fun ReadScreen(state: PrototypeState) {
     val entry = state.active ?: return
     var menu by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    var converting by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
     Column(Modifier.fillMaxSize()) {
@@ -59,6 +60,7 @@ fun ReadScreen(state: PrototypeState) {
                 TextButton(onClick = { menu = true }) { Text("更多") }
                 DropdownMenu(menu, { menu = false }) {
                     if (!entry.locked) {
+                        if (entry.date == null) DropdownMenuItem(text = { Text("转成日记") }, onClick = { menu = false; state.refreshToday(); converting = true })
                         DropdownMenuItem(text = { Text("复制全文") }, onClick = { clipboard.setPrimaryClip(ClipData.newPlainText("简记试用文字", listOf(entry.title, entry.body).filter { it.isNotBlank() }.joinToString("\n\n"))); menu = false; notice = "已复制试用文字" })
                         DropdownMenuItem(text = { Text("导出 TXT") }, onClick = { menu = false; notice = "导出将在本地保存功能完成后提供。" })
                         if (entry.date != null) DropdownMenuItem(text = { Text("加密这篇日记") }, onClick = { menu = false; notice = "加密尚未接入，这篇日记没有被加密。" })
@@ -84,6 +86,7 @@ fun ReadScreen(state: PrototypeState) {
             }
         }
     }
+    if (converting) ConvertToDiaryDialog(state) { converting = false }
     if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("删除这条记录？") },
         text = { Text("将从本次原型会话中移除，重新启动后示例会重置。") },
         confirmButton = { TextButton(onClick = { deleting = false; state.deleteActive() }) { Text("确认删除") } },

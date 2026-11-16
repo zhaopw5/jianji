@@ -28,7 +28,16 @@ class ScreenRenderTest {
             bitmap.recycle()
         }
     }
+    @Test fun conversionDialogPreview() {
+        compose.onNodeWithText("一个小小的想法").performClick()
+        compose.onNodeWithText("更多").performClick()
+        compose.onNodeWithText("转成日记").performClick()
+        compose.onNodeWithText("追加到当天日记").assertIsDisplayed()
+        screenshot("12-convert")
+    }
     @Test fun browseAllPagesAndRestoreDraftAcrossActivityRecreation() {
+        compose.onNodeWithText("随手记").assertIsSelected()
+        compose.onNodeWithText("日记").performClick()
         screenshot("01-diary")
         compose.onNodeWithContentDescription("上个月").performClick()
         compose.onNodeWithText("这个月还没有记录").assertExists()

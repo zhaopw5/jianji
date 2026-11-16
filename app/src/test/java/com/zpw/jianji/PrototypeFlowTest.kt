@@ -27,6 +27,7 @@ class PrototypeFlowTest {
 
     @Test fun encryptedSampleCannotExposeOrUnlockContent() {
         compose.setContent { JianjiTheme { JianjiApp() } }
+        compose.onNodeWithText("日记").performClick()
         compose.onNodeWithTag("entry-list").performScrollToNode(hasText("这篇日记已加密"))
         compose.onNodeWithText("这篇日记已加密").performClick()
         compose.onNodeWithText("锁定状态预览").assertExists()

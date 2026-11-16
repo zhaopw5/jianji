@@ -9,6 +9,7 @@ import java.time.Clock
 
 enum class Section { DIARY, QUICKNOTE }
 enum class Page { HOME, READ, EDIT, AI, AI_CONFIG, AI_HISTORY, SETTINGS, DATA, PRIVACY }
+enum class ConversionResult { SUCCESS, CONFLICT, LOCKED, FUTURE_DATE, NOT_A_NOTE }
 
 // These are deliberately memory-only samples, not database entities or encrypted payloads.
 data class PreviewEntry(
@@ -23,7 +24,7 @@ data class PreviewEntry(
 class PrototypeState(private val clock: Clock = Clock.systemDefaultZone()) : ViewModel() {
     var today by mutableStateOf(LocalDate.now(clock))
         private set
-    var section by mutableStateOf(Section.DIARY)
+    var section by mutableStateOf(Section.QUICKNOTE)
     var page by mutableStateOf(Page.HOME)
     var month by mutableStateOf(YearMonth.from(today))
     val entries = mutableStateListOf(
@@ -73,6 +74,28 @@ class PrototypeState(private val clock: Clock = Clock.systemDefaultZone()) : Vie
     fun deleteActive() {
         entries.removeAll { it.id == active?.id }
         active = null; page = Page.HOME
+    }
+    fun convertNoteToDiary(date: LocalDate, append: Boolean = false): ConversionResult {
+        val note = entries.firstOrNull { it.id == active?.id && it.date == null && !it.locked }
+            ?: return ConversionResult.NOT_A_NOTE
+        refreshToday()
+        if (date > today) return ConversionResult.FUTURE_DATE
+        val existing = entries.firstOrNull { it.date == date }
+        if (existing?.locked == true) return ConversionResult.LOCKED
+        if (existing != null && !append) return ConversionResult.CONFLICT
+        val target = if (existing == null) note.copy(id = date.toString(), date = date) else {
+            val addition = listOf(note.title, note.body).filter { it.isNotEmpty() }.joinToString("\n\n")
+            existing.copy(body = listOf(existing.body, addition).filter { it.isNotEmpty() }.joinToString("\n\n"))
+        }
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            entries.removeAll { it.id == note.id || it.id == existing?.id }
+            entries.add(target)
+            active = target
+            section = Section.DIARY
+            month = YearMonth.from(date)
+            page = Page.READ
+        }
+        return ConversionResult.SUCCESS
     }
     fun back() {
         when (page) {

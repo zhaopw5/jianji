@@ -13,6 +13,7 @@ class PrototypeStateTest {
     @Test fun writingTodayFromPastMonthReturnsToTheWrittenMonth() {
         val state = PrototypeState()
         state.month = YearMonth.from(state.today).minusMonths(2)
+        state.section = Section.DIARY
         state.newEntry(); state.draftBody = "今天"; state.finishEditing()
         assertEquals(YearMonth.from(state.today), state.month)
     }
@@ -24,6 +25,7 @@ class PrototypeStateTest {
             override fun instant() = instant
         }
         val state = PrototypeState(clock)
+        state.section = Section.DIARY
         state.newEntry()
         instant = Instant.parse("2026-11-16T16:01:00Z")
         state.refreshToday()

@@ -2,6 +2,9 @@ package com.zpw.jianji.feature.home
 
 import android.app.DatePickerDialog
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,10 +34,14 @@ import java.util.Locale
 @Composable
 fun HomeScreen(state: PrototypeState) {
     var menu by remember { mutableStateOf(false) }
-    val context = LocalContext.current
     val diary = state.section == Section.DIARY
-    val visible = if (diary) state.entries.filter { it.date != null && YearMonth.from(it.date) == state.month }.sortedByDescending { it.date }
-        else state.entries.filter { it.date == null }.sortedByDescending { it.createdAt }
+    val pager = rememberPagerState(initialPage = if (diary) 1 else 0) { 2 }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.settledPage }.collect { page ->
+            state.section = if (page == 0) Section.QUICKNOTE else Section.DIARY
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -47,11 +54,27 @@ fun HomeScreen(state: PrototypeState) {
                     }
                 }
             }
-            TabRow(selectedTabIndex = if (diary) 0 else 1, containerColor = Paper, divider = { HorizontalDivider(color = Line) }) {
-                Tab(selected = diary, onClick = { state.section = Section.DIARY }, text = { Text("日记", style = MaterialTheme.typography.titleMedium) })
-                Tab(selected = !diary, onClick = { state.section = Section.QUICKNOTE }, text = { Text("随手记", style = MaterialTheme.typography.titleMedium) })
+            TabRow(selectedTabIndex = if (diary) 1 else 0, containerColor = Paper, divider = { HorizontalDivider(color = Line) }) {
+                Tab(selected = !diary, onClick = { scope.launch { pager.animateScrollToPage(0) } }, text = { Text("随手记", style = MaterialTheme.typography.titleMedium) })
+                Tab(selected = diary, onClick = { scope.launch { pager.animateScrollToPage(1) } }, text = { Text("日记", style = MaterialTheme.typography.titleMedium) })
             }
-            LazyColumn(modifier = Modifier.testTag("entry-list"), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            HorizontalPager(state = pager, modifier = Modifier.weight(1f).testTag("home-pager")) { page ->
+                EntryList(state, diary = page == 1, activePage = pager.currentPage == page)
+            }
+        }
+        FloatingActionButton(onClick = { state.newEntry() }, containerColor = Pine, contentColor = Color.White,
+            shape = RoundedCornerShape(20.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp).semantics { contentDescription = if (diary) "写今天的日记" else "新建随手记" }) {
+            Text("＋", fontSize = 28.sp)
+        }
+    }
+}
+
+@Composable
+private fun EntryList(state: PrototypeState, diary: Boolean, activePage: Boolean) {
+    val context = LocalContext.current
+    val visible = if (diary) state.entries.filter { it.date != null && YearMonth.from(it.date) == state.month }.sortedByDescending { it.date }
+        else state.entries.filter { it.date == null }.sortedByDescending { it.createdAt }
+            LazyColumn(modifier = Modifier.fillMaxSize().testTag(if (activePage) "entry-list" else "inactive-entry-list"), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { InfoNote("界面原型 · 示例与输入仅本次保留") }
                 item {
                     if (diary) {
@@ -80,12 +103,6 @@ fun HomeScreen(state: PrototypeState) {
                 }
                 item { Text("不必写得完整，记下一点就好。", style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = 12.dp)) }
             }
-        }
-        FloatingActionButton(onClick = { state.newEntry() }, containerColor = Pine, contentColor = Color.White,
-            shape = RoundedCornerShape(20.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp).semantics { contentDescription = if (diary) "写今天的日记" else "新建随手记" }) {
-            Text("＋", fontSize = 28.sp)
-        }
-    }
 }
 
 @Composable
