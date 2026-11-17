@@ -14,23 +14,6 @@ import android.content.Context
 import android.net.Uri
 import com.zpw.jianji.core.images.LocalImages
 
-enum class Section { DIARY, QUICKNOTE }
-enum class Page { HOME, READ, EDIT, AI, AI_CONFIG, AI_HISTORY, SETTINGS, DATA, PRIVACY }
-enum class ConversionResult { SUCCESS, CONFLICT, LOCKED, FUTURE_DATE, NOT_A_NOTE, TOO_MANY_IMAGES }
-
-// These are deliberately memory-only samples, not database entities or encrypted payloads.
-data class PreviewEntry(
-    val id: String,
-    val date: LocalDate?,
-    val title: String = "",
-    val body: String = "",
-    val locked: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis(),
-    val blocks: List<DocumentBlock> = emptyList()
-) {
-    fun document(): List<DocumentBlock> = blocks.ifEmpty { listOf(DocumentBlock.Text(body, id + "-body")) }
-}
-
 class PrototypeState(private val clock: Clock = Clock.systemDefaultZone()) : ViewModel() {
     var today by mutableStateOf(LocalDate.now(clock))
         private set

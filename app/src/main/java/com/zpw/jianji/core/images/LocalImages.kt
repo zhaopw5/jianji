@@ -9,23 +9,49 @@ import android.net.Uri
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.io.FileOutputStream
 
-/** Private, process-lifetime previews. Call import/decode on a worker thread. */
+/** Durable private attachments. Call import/decode/recovery on a worker thread. */
 class LocalImages(context: Context) {
     private val resolver = context.applicationContext.contentResolver
-    private val directory: File
+    private val directory = File(context.noBackupFilesDir, "record-images")
+    private val legacyRoot = File(context.noBackupFilesDir, "preview-images")
     init {
         synchronized(lock) {
-            val root = File(context.noBackupFilesDir, "preview-images")
-            if (!root.mkdirs() && !root.isDirectory) throw IOException("无法创建图片目录")
-            val canonicalRoot = root.canonicalFile
-            root.listFiles()?.forEach { old ->
-                if (old.name != session && uuid.matches(old.name) && old.canonicalFile.parentFile == canonicalRoot && old.absoluteFile == old.canonicalFile) old.deleteRecursively()
-            }
-            directory = File(root, session)
             if (!directory.mkdirs() && !directory.isDirectory) throw IOException("无法创建图片目录")
-            if (directory.canonicalFile.parentFile != canonicalRoot) throw IOException("图片目录无效")
+            if (directory.canonicalFile.parentFile != context.noBackupFilesDir.canonicalFile) throw IOException("图片目录无效")
         }
+    }
+    /** Only unreferenced files in our permanent directory, older than 7 days. Legacy images are never deleted. */
+    fun recover(referenced: Set<String>, now: Long = System.currentTimeMillis()) {
+        synchronized(lock) {
+            directory.listFiles()?.filter { it.isFile && it.canonicalFile.parentFile == directory.canonicalFile }?.forEach {
+                if (it.name !in referenced && it.name !in protectedDrafts && now - it.lastModified() > 7L * 86400000 &&
+                    (filename.matches(it.name) || it.name.startsWith("import-") || it.name.endsWith(".pending"))) it.delete()
+            }
+        }
+    }
+    fun legacyNames(): List<String> = legacyRoot.listFiles().orEmpty().filter {
+        uuid.matches(it.name) && it.isDirectory && it.canonicalFile.parentFile == legacyRoot.canonicalFile
+    }.flatMap { folder -> folder.listFiles().orEmpty().filter { filename.matches(it.name) && it.isFile && it.canonicalFile.parentFile == folder.canonicalFile }.map { it.name } }.distinct()
+    fun copyLegacy(name: String): String {
+        require(filename.matches(name))
+        val source = legacyRoot.listFiles().orEmpty().filter { uuid.matches(it.name) && it.isDirectory && it.canonicalFile.parentFile == legacyRoot.canonicalFile }
+            .map { File(it, name) }.firstOrNull { it.isFile && it.canonicalFile.parentFile == it.parentFile?.canonicalFile }
+            ?: throw IOException("旧图片不存在")
+        if (source.length() > 20L * 1024 * 1024) throw IOException("旧图片过大")
+        val target = file(name)
+        if (!target.exists()) {
+            val pending = File(directory, "$name.pending")
+            try {
+                source.inputStream().use { input -> FileOutputStream(pending).use { out -> input.copyTo(out); out.fd.sync() } }
+                load(pending, 512)?.recycle() ?: throw IOException("旧图片无效")
+                Files.move(pending.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            } finally { pending.delete() }
+        }
+        return name
     }
     fun file(name: String): File {
         require(filename.matches(name)) { "无效的图片名称" }
@@ -41,6 +67,7 @@ class LocalImages(context: Context) {
         val temporary = File.createTempFile("import-", ".tmp", directory)
         var output: File? = null
         var bitmap: Bitmap? = null
+        var pending: File? = null
         try {
             (resolver.openInputStream(uri) ?: throw IOException("无法读取图片")).use { input ->
                 temporary.outputStream().use { destination ->
@@ -76,10 +103,13 @@ class LocalImages(context: Context) {
             val alpha = bitmap.hasAlpha()
             val name = UUID.randomUUID().toString() + if (alpha) ".png" else ".jpg"
             output = file(name)
-            output.outputStream().use {
+            pending = File(directory, "$name.pending")
+            FileOutputStream(pending).use {
                 checkCancelled()
                 if (!bitmap.compress(if (alpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 90, it)) throw IOException("无法保存图片")
+                it.fd.sync()
             }
+            Files.move(pending.toPath(), output.toPath(), StandardCopyOption.ATOMIC_MOVE)
             checkCancelled()
             return name
         } catch (error: OutOfMemoryError) {
@@ -88,7 +118,7 @@ class LocalImages(context: Context) {
         } catch (error: Exception) {
             output?.delete()
             throw error
-        } finally { bitmap?.recycle(); temporary.delete() }
+        } finally { bitmap?.recycle(); temporary.delete(); pending?.delete() }
     }
     fun decode(name: String, maxSide: Int = 1200): Bitmap? {
         require(maxSide > 0)
@@ -111,7 +141,8 @@ class LocalImages(context: Context) {
     }
     companion object {
         private val lock = Any()
-        private val session = UUID.randomUUID().toString()
+        private val protectedDrafts = mutableSetOf<String>()
+        fun protectDraft(files: Collection<String>) = synchronized(lock) { protectedDrafts.addAll(files) }
         private val uuid = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
         private val filename = Regex("${uuid.pattern}\\.(jpg|png)")
     }

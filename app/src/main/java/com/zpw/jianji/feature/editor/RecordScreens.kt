@@ -28,16 +28,16 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.focus.onFocusChanged
 
 @Composable
-fun EditorScreen(state: PrototypeState) {
+fun EditorScreen(state: RecordState) {
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> state.importPicture(context, uri) }
     Column(Modifier.fillMaxSize()) {
         PageHeader(if (state.active?.date != null) "写日记" else "写随手记", state::back) {
-            Text("仅本次保留", style = MaterialTheme.typography.bodySmall, color = Pine, modifier = Modifier.padding(end = 16.dp))
+            Text(state.saveStatus, style = MaterialTheme.typography.bodySmall, color = Pine, modifier = Modifier.padding(end = 16.dp))
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             state.active?.date?.let { Text(it.format(DateTimeFormatter.ofPattern("yyyy年M月d日 · EEEE", Locale.CHINA)), color = Muted, style = MaterialTheme.typography.bodySmall) }
-            BasicTextField(value = state.draftTitle, onValueChange = { state.draftTitle = it },
+            BasicTextField(value = state.draftTitle, onValueChange = { state.draftTitle = it }, enabled = !state.busy,
                 modifier = Modifier.fillMaxWidth().testTag("editor-title"), textStyle = MaterialTheme.typography.titleLarge.copy(color = Ink), cursorBrush = SolidColor(Pine),
                 decorationBox = { inner -> Box { if (state.draftTitle.isEmpty()) Text("标题（可选）", style = MaterialTheme.typography.titleLarge, color = Muted); inner() } })
             HorizontalDivider(color = Line)
@@ -47,7 +47,7 @@ fun EditorScreen(state: PrototypeState) {
                         is DocumentBlock.Text -> {
                             val focus = remember { FocusRequester() }
                             val value = state.draftValues[block.id] ?: TextFieldValue(block.text)
-                            BasicTextField(value = value, onValueChange = { state.updateText(block.id, it) }, enabled = !state.imageBusy,
+                            BasicTextField(value = value, onValueChange = { state.updateText(block.id, it) }, enabled = !state.imageBusy && !state.busy,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = if (state.draftBlocks.size == 1) 220.dp else 64.dp)
                                     .focusRequester(focus).onFocusChanged { if (it.isFocused) state.focusedTextId = block.id }
                                     .testTag(if (block.id == state.draftBlocks.first().id) "editor-body" else "editor-text-${block.id}"),
@@ -59,12 +59,14 @@ fun EditorScreen(state: PrototypeState) {
                                 }
                             }
                         }
-                        is DocumentBlock.Picture -> RecordPicture(block, if (state.imageBusy) null else { { state.removeDraftPicture(block.id) } })
+                        is DocumentBlock.Picture -> RecordPicture(block, if (state.imageBusy || state.busy) null else { { state.removeDraftPicture(block.id) } })
                     }
                 }
             }
             state.imageStatus?.let { InfoNote(it) }
-            InfoNote("图文内容仅本次运行保留。图片不会发送给 AI。")
+            state.saveError?.let { InfoNote(it); TextButton(onClick = state::retrySave, enabled = !state.saveBusy) { Text("重试保存") } }
+            if (state.saveConflict) TextButton(onClick = state::saveConflictAsNote, enabled = !state.saveBusy && !state.busy) { Text("另存为随手记") }
+            InfoNote("自动保存到本机。图片不会发送给 AI。")
         }
         HorizontalDivider(color = Line)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -76,7 +78,7 @@ fun EditorScreen(state: PrototypeState) {
 }
 
 @Composable
-fun ReadScreen(state: PrototypeState) {
+fun ReadScreen(state: RecordState) {
     val entry = state.active ?: return
     var menu by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -91,7 +93,7 @@ fun ReadScreen(state: PrototypeState) {
                 QuietMenu(menu, { menu = false }) {
                     if (!entry.locked) {
                         if (entry.date == null) QuietMenuItem(text = { Text("转成日记") }, onClick = { menu = false; state.refreshToday(); converting = true })
-                        QuietMenuItem(text = { Text("复制全文") }, onClick = { clipboard.setPrimaryClip(ClipData.newPlainText("简记试用文字", listOf(entry.title, entry.body).filter { it.isNotBlank() }.joinToString("\n\n"))); menu = false; notice = if (entry.document().pictureCount() > 0) "已复制文字，图片不包含在剪贴板中。" else "已复制试用文字" })
+                        QuietMenuItem(text = { Text("复制全文") }, onClick = { clipboard.setPrimaryClip(ClipData.newPlainText("简记试用文字", listOf(entry.title, entry.body).filter { it.isNotBlank() }.joinToString("\n\n"))); menu = false; notice = if (entry.document().pictureCount() > 0) "已复制文字，图片不包含在剪贴板中。" else "已复制文字" })
                         QuietMenuItem(text = { Text("导出 TXT") }, onClick = { menu = false; notice = "导出将在本地保存功能完成后提供。" })
                         QuietMenuItem(text = { Text("加密记录") }, onClick = { menu = false; notice = "加密尚未接入，这条记录没有被加密。" })
                     }
@@ -119,13 +121,14 @@ fun ReadScreen(state: PrototypeState) {
                 }
                 if (entry.body.isBlank() && entry.document().pictureCount() == 0) Text("暂无正文", color = Muted)
                 HorizontalDivider(color = Line)
-                Text("界面原型 · 内容仅本次保留", style = MaterialTheme.typography.bodySmall, color = Muted)
+                Text("已保存到本机", style = MaterialTheme.typography.bodySmall, color = Muted)
             }
         }
     }
+    state.lastError?.let { error -> AlertDialog(onDismissRequest = { state.lastError = null }, title = { Text("操作未完成") }, text = { Text(error) }, confirmButton = { TextButton(onClick = { state.lastError = null }) { Text("知道了") } }) }
     if (converting) ConvertToDiaryDialog(state) { converting = false }
     if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("删除这条记录？") },
-        text = { Text("将从本次原型会话中移除，重新启动后示例会重置。") },
+        text = { Text("删除后无法撤销。备份功能尚未提供，请确认不再需要这条记录。") },
         confirmButton = { TextButton(onClick = { deleting = false; state.deleteActive() }) { Text("确认删除") } },
         dismissButton = { TextButton(onClick = { deleting = false }) { Text("取消") } })
     notice?.let { message -> AlertDialog(onDismissRequest = { notice = null }, title = { Text("提示") }, text = { Text(message) }, confirmButton = { TextButton(onClick = { notice = null }) { Text("知道了") } }) }

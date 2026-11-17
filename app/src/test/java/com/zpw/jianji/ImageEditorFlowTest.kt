@@ -12,6 +12,9 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.ViewModelProvider
 import com.zpw.jianji.prototype.*
+import org.junit.rules.RuleChain
+import org.junit.Before
+import com.zpw.jianji.feature.editor.RecordState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.*
@@ -28,9 +31,11 @@ import java.io.File
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ImageEditorFlowTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(FreshRecordStorage()).around(compose)
+    @Before fun awaitRecords() { compose.awaitRecordCondition { ViewModelProvider(compose.activity)[RecordState::class.java].ready } }
     @Test fun importedImageStaysBetweenTextAndSurvivesRecreationAndConversion() {
-        val state = ViewModelProvider(compose.activity)[PrototypeState::class.java]
+        val state = ViewModelProvider(compose.activity)[RecordState::class.java]
         compose.onNodeWithContentDescription("新建随手记").performClick()
         compose.onNodeWithTag("editor-body").performTextInput("散步时看到的树影。回家后继续写。")
         compose.runOnIdle {
@@ -54,6 +59,7 @@ class ImageEditorFlowTest {
         compose.runOnIdle { assertEquals(1, state.draftBlocks.pictureCount()) }
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithContentDescription("记录图片，点击查看大图").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithContentDescription("记录图片，点击查看大图").performScrollTo().assertIsDisplayed()
+        compose.awaitRecordCondition { state.saveStatus == "已保存" }
         compose.activityRule.scenario.recreate()
         compose.runOnIdle { assertEquals(1, state.draftBlocks.pictureCount()) }
         compose.onNodeWithContentDescription("返回").performClick()
@@ -74,6 +80,7 @@ class ImageEditorFlowTest {
         compose.onNodeWithText("更多").performClick()
         compose.onNodeWithText("转成日记").performClick()
         compose.onNodeWithText("追加到当天日记").performClick()
+        compose.awaitRecordCondition { !state.busy && state.active?.date != null }
         compose.runOnIdle { assertEquals(1, state.active!!.document().pictureCount()) }
         compose.onNodeWithText("编辑").performClick()
         compose.onNodeWithText("移除图片").performScrollTo().performClick()

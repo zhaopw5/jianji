@@ -28,6 +28,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zpw.jianji.prototype.*
+import com.zpw.jianji.feature.editor.RecordState
 import com.zpw.jianji.ui.*
 import java.time.LocalDate
 import java.time.YearMonth
@@ -35,7 +36,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
-fun HomeScreen(state: PrototypeState) {
+fun HomeScreen(state: RecordState) {
     val pager = rememberPagerState(initialPage = if (state.section == Section.DIARY) 1 else 0) { 2 }
     val diary = pager.currentPage == 1
     val scope = rememberCoroutineScope()
@@ -80,12 +81,14 @@ fun HomeScreen(state: PrototypeState) {
 }
 
 @Composable
-private fun EntryList(state: PrototypeState, diary: Boolean, activePage: Boolean) {
+private fun EntryList(state: RecordState, diary: Boolean, activePage: Boolean) {
     val context = LocalContext.current
     val visible = if (diary) state.entries.filter { it.date != null && YearMonth.from(it.date) == state.month }.sortedByDescending { it.date }
         else state.entries.filter { it.date == null }.sortedByDescending { it.createdAt }
             LazyColumn(modifier = Modifier.fillMaxSize().testTag(if (activePage) "entry-list" else "inactive-entry-list"), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { InfoNote("界面原型 · 示例与输入仅本次保留") }
+                item { InfoNote(if (!state.ready) "正在读取本地记录…" else "离线可用 · 记录保存在这台手机")
+                    state.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (!state.ready && !state.busy) TextButton(onClick = state::load) { Text("重新读取") } }
                 item {
                     if (diary) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

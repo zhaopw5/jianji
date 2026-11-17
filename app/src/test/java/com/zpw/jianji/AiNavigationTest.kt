@@ -2,6 +2,10 @@ package com.zpw.jianji
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import org.junit.rules.RuleChain
+import org.junit.Before
+import com.zpw.jianji.feature.editor.RecordState
+import androidx.lifecycle.ViewModelProvider
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -11,7 +15,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
 class AiNavigationTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(FreshRecordStorage()).around(compose)
+    @Before fun awaitRecords() { compose.awaitRecordCondition { ViewModelProvider(compose.activity)[RecordState::class.java].ready } }
     @Test fun visibleNavigationAndRelayPresetHaveNoDebugMenu() {
         compose.onNodeWithText("AI 助手").performClick()
         compose.onNodeWithText("查看加载状态").assertDoesNotExist()

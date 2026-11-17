@@ -7,6 +7,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import com.zpw.jianji.ui.*
 import com.zpw.jianji.prototype.*
+import org.junit.rules.RuleChain
+import org.junit.Before
+import com.zpw.jianji.feature.editor.RecordState
+import androidx.lifecycle.ViewModelProvider
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.*
@@ -17,11 +21,13 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w320dp-h640dp-mdpi")
 class SmallScreenTest {
-    @get:Rule val compose = createComposeRule()
+    val compose = createComposeRule()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(FreshRecordStorage()).around(compose)
     @Test fun mainActionsFitAtLargeFontAndDeleteRequiresConfirmation() {
+        val state = compose.freshRecordState()
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
-                JianjiTheme { JianjiApp() }
+                JianjiTheme { JianjiApp(state) }
             }
         }
         listOf("简记", "AI 助手", "日记", "随手记").forEach {
@@ -37,6 +43,7 @@ class SmallScreenTest {
         compose.onNodeWithText("更多").performClick()
         compose.onNodeWithText("删除记录").performClick()
         compose.onNodeWithText("确认删除").performClick()
+        compose.awaitRecordCondition { !state.busy && state.entries.none { it.title == "一个小小的想法" } }
         compose.onNodeWithText("一个小小的想法").assertDoesNotExist()
     }
 }

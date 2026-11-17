@@ -1,0 +1,327 @@
+package com.zpw.jianji.feature.editor
+
+import android.content.Context
+import android.net.Uri
+import androidx.compose.runtime.*
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.room.Room
+import com.zpw.jianji.core.database.JianjiDatabase
+import com.zpw.jianji.core.repository.*
+import com.zpw.jianji.core.images.LocalImages
+import com.zpw.jianji.core.settings.UserPreferences
+import com.zpw.jianji.prototype.*
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.flow.catch
+import java.time.Clock
+import java.time.LocalDate
+import java.time.YearMonth
+import java.util.UUID
+
+class RecordState(context: Context, val repository: RecordRepository, private val clock: Clock = Clock.systemDefaultZone(), private val closeDatabaseOnClear: Boolean = false) : ViewModel() {
+    private val app = context.applicationContext
+    private val preferences = UserPreferences(app)
+    private val writes = Mutex()
+    private var debounce: Job? = null
+    private var localVersion = 0L
+    private var committedVersion = 0L
+    private var returnToRead = false
+    private var imageJob: Job? = null
+    private var importToken = 0
+    private var editorToken = 0
+    private var observer: Job? = null
+    var legacyCount by mutableStateOf(0); private set
+    var ready by mutableStateOf(false); private set
+    var busy by mutableStateOf(false); private set
+    var saveBusy by mutableStateOf(false); private set
+    var saveError by mutableStateOf<String?>(null); private set
+    var saveConflict by mutableStateOf(false); private set
+    var lastError by mutableStateOf<String?>(null)
+    var today by mutableStateOf(LocalDate.now(clock)); private set
+    var section by mutableStateOf(Section.QUICKNOTE)
+    var month by mutableStateOf(YearMonth.from(today))
+    var page by mutableStateOf(Page.HOME)
+    val entries = mutableStateListOf<PreviewEntry>()
+    var active by mutableStateOf<PreviewEntry?>(null); private set
+    private var titleState by mutableStateOf("")
+    var draftTitle: String
+        get() = titleState
+        set(value) { if (!busy && titleState != value) { titleState = value; changed() } }
+    var draftBlocks by mutableStateOf<List<DocumentBlock>>(listOf(DocumentBlock.Text())); private set
+    var draftBody: String
+        get() = draftBlocks.plainText()
+        set(value) { if (!busy) { draftBlocks = listOf(DocumentBlock.Text(value)); draftValues.clear(); changed() } }
+    val draftValues = mutableStateMapOf<String, TextFieldValue>()
+    var focusedTextId by mutableStateOf<String?>(null)
+    var focusRequestId by mutableStateOf<String?>(null)
+    var imageBusy by mutableStateOf(false); private set
+    var imageStatus by mutableStateOf<String?>(null)
+    private var savedVersionState by mutableStateOf(0L)
+    private var localVersionState by mutableStateOf(0L)
+    val saveStatus: String get() = when {
+        saveError != null -> "保存失败"
+        imageBusy -> "图片导入中"
+        saveBusy || localVersionState != savedVersionState -> "保存中"
+        (active?.revision ?: 0) > 0 -> "已保存"
+        else -> "空白草稿"
+    }
+
+    init { load() }
+    fun load() {
+        if (busy || ready) return
+        busy = true; lastError = null
+        viewModelScope.launch {
+            try {
+                val loaded = withContext(Dispatchers.IO) { repository.list() }
+                val pref = withContext(Dispatchers.IO) { preferences.read() }
+                entries.clear(); entries.addAll(loaded)
+                section = runCatching { Section.valueOf(pref.section.orEmpty()) }.getOrDefault(Section.QUICKNOTE)
+                month = runCatching { YearMonth.parse(pref.month) }.getOrDefault(YearMonth.from(today))
+                loaded.firstOrNull { it.id == pref.editorId && !it.locked }?.let { entry ->
+                    beginDraft(entry, false)
+                    val block = draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.id == pref.blockId }
+                    if (block != null) {
+                        draftValues[block.id] = TextFieldValue(block.text, TextRange(pref.cursor.coerceIn(0, block.text.length)))
+                        focusedTextId = block.id; focusRequestId = block.id
+                    }
+                    imageStatus = "已恢复上次写到的位置"
+                }
+                withContext(Dispatchers.IO) { LocalImages(app).recover(repository.referencedAttachments()) }
+                legacyCount = withContext(Dispatchers.IO) { (LocalImages(app).legacyNames().toSet() - repository.referencedAttachments()).size }
+                ready = true
+                observer?.cancel()
+                observer = viewModelScope.launch {
+                    repository.observe().catch { lastError = "记录列表刷新失败，请重新打开应用；原数据未被清空。" }.collect { rows ->
+                        entries.clear(); entries.addAll(rows)
+                        if (page == Page.READ && !busy) active?.let { record ->
+                            rows.firstOrNull { it.id == record.id }?.let { active = it }
+                        }
+                    }
+                }
+            } catch (_: Exception) { lastError = "本地记录未能读取，请重试；不会清空原数据。" }
+            finally { busy = false }
+        }
+    }
+    private fun changed() {
+        if (page != Page.EDIT || !ready || active?.locked == true) return
+        localVersion++; localVersionState = localVersion; saveError = null
+        debounce?.cancel()
+        debounce = viewModelScope.launch { delay(300); launchSave() }
+    }
+    private fun launchSave() { viewModelScope.launch { persistNow() } }
+    fun retrySave() { saveError = null; launchSave() }
+    suspend fun persistNow(): Boolean = writes.withLock {
+        val entry = active ?: return@withLock true
+        if (page != Page.EDIT) return@withLock true
+        if (committedVersion == localVersion && saveError == null) return@withLock true
+        val version = localVersion
+        val token = editorToken
+        val snapshot = entry.copy(title = draftTitle, body = draftBody, blocks = draftBlocks.toList())
+        saveBusy = true
+        try {
+            val saved = withContext(Dispatchers.IO) { repository.save(snapshot, entry.revision) }
+            if (token != editorToken) return@withLock false
+            active = saved
+            if (saved.revision > 0) {
+                val i = entries.indexOfFirst { it.id == saved.id }
+                if (i < 0) entries.add(saved) else entries[i] = saved
+            }
+            committedVersion = version; savedVersionState = version; saveError = null; saveConflict = false
+            persistPreferences(saved.takeIf { it.revision > 0 }?.id)
+            true
+        } catch (_: RecordConflictException) {
+            saveConflict = true
+            saveError = "原记录或同日日记已变化，未覆盖原内容。可将当前编辑另存为随手记。"; false
+        } catch (_: Exception) {
+            saveError = "保存失败，请检查手机存储空间后重试。当前编辑内容仍保留。"; false
+        } finally { saveBusy = false }
+    }
+    private suspend fun persistPreferences(editorId: String? = if (page == Page.EDIT) active?.takeIf { it.revision > 0 }?.id else null) {
+        val blockId = focusedTextId
+        val cursor = draftValues[blockId]?.selection?.end ?: 0
+        val currentSection = section.name; val currentMonth = month.toString()
+        withContext(Dispatchers.IO) { preferences.write(currentSection, currentMonth, editorId, blockId, cursor) }
+    }
+    fun rememberNavigation() {
+        if (!ready) return
+        viewModelScope.launch { writes.withLock { runCatching { persistPreferences() } } }
+    }
+    fun onBackground() {
+        if (!ready) return
+        debounce?.cancel()
+        viewModelScope.launch { if (persistNow()) writes.withLock { runCatching { persistPreferences() } } }
+    }
+    fun refreshToday() { today = LocalDate.now(clock) }
+    fun open(entry: PreviewEntry) { if (!ready || busy) return; active = entry; page = Page.READ }
+    fun newEntry() { refreshToday(); newEntry(if (section == Section.DIARY) today else null) }
+    fun newEntry(date: LocalDate?) {
+        if (!ready || busy || imageBusy) return
+        val found = date?.let { d -> entries.firstOrNull { it.date == d } }
+        if (found?.locked == true) { open(found); return }
+        beginDraft(found ?: PreviewEntry(UUID.randomUUID().toString(), date), false)
+    }
+    fun edit() { val entry = active ?: return; if (!entry.locked && !busy) beginDraft(entry, true) }
+    private fun beginDraft(entry: PreviewEntry, reading: Boolean) {
+        editorToken++; active = entry; titleState = entry.title; draftBlocks = entry.document(); draftValues.clear()
+        LocalImages.protectDraft(draftBlocks.filterIsInstance<DocumentBlock.Picture>().map { it.fileName })
+        localVersion = 0; committedVersion = 0; savedVersionState = 0; localVersionState = 0
+        saveError = null; saveConflict = false; imageStatus = null; returnToRead = reading
+        focusedTextId = draftBlocks.filterIsInstance<DocumentBlock.Text>().lastOrNull()?.id
+        focusRequestId = focusedTextId; page = Page.EDIT
+    }
+    fun finishEditing() {
+        if (busy) return
+        if (imageBusy) { imageStatus = "图片正在导入，请稍候或取消导入。"; return }
+        busy = true; debounce?.cancel()
+        viewModelScope.launch {
+            try {
+                do { if (!persistNow()) return@launch } while (committedVersion != localVersion)
+                writes.withLock {
+                    if (!returnToRead) active?.date?.let { month = YearMonth.from(it) }
+                    persistPreferences(null)
+                    page = if (returnToRead) Page.READ else Page.HOME
+                }
+            } catch (_: Exception) { saveError = "退出位置未能保存，请重试。" }
+            finally { busy = false }
+        }
+    }
+    fun deleteActive() {
+        val entry = active ?: return
+        if (busy) return
+        busy = true; lastError = null
+        viewModelScope.launch {
+            try { writes.withLock {
+                withContext(Dispatchers.IO) { repository.delete(entry.id, entry.revision) }
+                entries.removeAll { it.id == entry.id }; active = null; page = Page.HOME; persistPreferences(null)
+            } } catch (_: Exception) { lastError = "删除未完成，请重新打开记录后重试。" }
+            finally { busy = false }
+        }
+    }
+    suspend fun convertNoteToDiary(date: LocalDate, append: Boolean, expectedTargetRevision: Long?): ConversionResult {
+        if (busy) return ConversionResult.CONFLICT
+        val note = active ?: return ConversionResult.NOT_A_NOTE
+        if (note.date != null || note.locked) return ConversionResult.NOT_A_NOTE
+        refreshToday(); if (date > today) return ConversionResult.FUTURE_DATE
+        val target = entries.firstOrNull { it.date == date }
+        if (target?.locked == true) return ConversionResult.LOCKED
+        if (target != null && !append) return ConversionResult.CONFLICT
+        if (note.document().pictureCount() + (target?.document()?.pictureCount() ?: 0) > 12) return ConversionResult.TOO_MANY_IMAGES
+        busy = true
+        return try { writes.withLock {
+            val converted = withContext(Dispatchers.IO) { repository.convert(note.id, date, append, expectedTargetRevision, note.revision) }
+            val all = withContext(Dispatchers.IO) { repository.list() }
+            entries.clear(); entries.addAll(all); active = converted; section = Section.DIARY; month = YearMonth.from(date); page = Page.READ
+            runCatching { persistPreferences(null) }
+            ConversionResult.SUCCESS
+        } } catch (_: Exception) { lastError = "转换未完成，原记录未被覆盖。请重新打开后重试。"; ConversionResult.CONFLICT }
+        finally { busy = false }
+    }
+    fun updateText(id: String, value: TextFieldValue) {
+        if (busy) return
+        val previous = draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.id == id } ?: return
+        draftValues[id] = value
+        if (previous.text != value.text) { draftBlocks = draftBlocks.map { if (it.id == id) previous.copy(text = value.text) else it }; changed() }
+    }
+    fun addPicture(fileName: String, textId: String, offset: Int) {
+        if (busy) return
+        require(draftBlocks.pictureCount() < 12)
+        draftBlocks = insertPicture(draftBlocks, textId, offset, fileName)
+        LocalImages.protectDraft(listOf(fileName))
+        val left = draftBlocks.first { it.id == textId } as DocumentBlock.Text
+        draftValues[textId] = TextFieldValue(left.text, TextRange(left.text.length))
+        focusedTextId = draftBlocks[draftBlocks.indexOf(left) + 2].id; focusRequestId = focusedTextId; changed()
+    }
+    fun removeDraftPicture(id: String) {
+        if (busy) return
+        draftBlocks = removePicture(draftBlocks, id)
+        draftValues.keys.toList().forEach { key ->
+            val block = draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.id == key }
+            if (block == null) draftValues.remove(key) else if (draftValues[key]?.text != block.text) draftValues[key] = TextFieldValue(block.text, TextRange(block.text.length))
+        }
+        changed()
+    }
+    fun importPicture(context: Context, uri: Uri?) {
+        if (uri == null || !ready || page != Page.EDIT || imageBusy || busy) return
+        if (draftBlocks.pictureCount() >= 12) { imageStatus = "每条记录最多插入 12 张图片。"; return }
+        val text = draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.id == focusedTextId } ?: draftBlocks.filterIsInstance<DocumentBlock.Text>().last()
+        val offset = draftValues[text.id]?.selection?.max ?: text.text.length
+        val token = editorToken; val generation = ++importToken
+        imageBusy = true; imageStatus = null
+        imageJob = viewModelScope.launch {
+            var store: LocalImages? = null; var imported: String? = null
+            try {
+                withContext(Dispatchers.IO) { val ctx = currentCoroutineContext(); store = LocalImages(app); imported = store!!.importImage(uri) { ctx.ensureActive() } }
+                if (token != editorToken || page != Page.EDIT) return@launch
+                addPicture(imported!!, text.id, offset); imported = null
+                imageStatus = "图片已插入，正在保存图文内容。"
+                imageBusy = false
+                launchSave()
+            } catch (_: CancellationException) { }
+            catch (_: Exception) { imageStatus = "图片导入失败，请检查格式、20MB 限制与手机存储空间。原内容不变。" }
+            finally {
+                withContext(NonCancellable + Dispatchers.IO) { imported?.let { runCatching { store?.delete(it) } } }
+                if (generation == importToken) imageBusy = false
+            }
+        }
+    }
+    fun cancelImageImport() { imageJob?.cancel(); imageStatus = "正在取消导入并清理临时文件…" }
+    fun saveConflictAsNote() {
+        if (!saveConflict || busy || imageBusy || saveBusy) return
+        active = PreviewEntry(UUID.randomUUID().toString(), null)
+        returnToRead = false; section = Section.QUICKNOTE; saveConflict = false; saveError = null
+        localVersion++; localVersionState = localVersion; committedVersion = -1
+        launchSave()
+    }
+    fun recoverLegacyPictures() {
+        if (!ready || busy) return
+        busy = true; lastError = null
+        viewModelScope.launch {
+            try { writes.withLock {
+                val recovered = withContext(Dispatchers.IO) {
+                    val images = LocalImages(app)
+                    val remaining = images.legacyNames().toSet() - repository.referencedAttachments()
+                    remaining.chunked(12).forEachIndexed { i, names ->
+                        val blocks = listOf(DocumentBlock.Text("这是从旧预览版找回的图片。旧版文字和原排列关系无法恢复，请自行整理。")) +
+                            names.flatMap { listOf(DocumentBlock.Picture(images.copyLegacy(it)), DocumentBlock.Text()) }
+                        repository.save(PreviewEntry(UUID.randomUUID().toString(), null, title = "旧版图片 ${i + 1}", blocks = blocks), 0)
+                    }
+                    repository.list()
+                }
+                entries.clear(); entries.addAll(recovered); legacyCount = 0; section = Section.QUICKNOTE
+                lastError = "旧版图片已恢复为随手记，原图片文件保留；旧版文字无法恢复。"
+            } } catch (_: Exception) { lastError = "图片恢复未全部完成，已恢复记录保留。请检查存储空间后重试。" }
+            finally { busy = false }
+        }
+    }
+    fun back() {
+        if (busy) return
+        when (page) {
+            Page.EDIT -> finishEditing()
+            Page.AI_CONFIG, Page.AI_HISTORY -> page = Page.AI
+            Page.DATA, Page.PRIVACY -> page = Page.SETTINGS
+            else -> page = Page.HOME
+        }
+    }
+    override fun onCleared() {
+        if (closeDatabaseOnClear) CoroutineScope(Dispatchers.IO).launch { writes.withLock { repository.db.close() } }
+    }
+    companion object {
+        const val DATABASE_NAME = "jianji-records.db"
+        fun factory(context: Context) = object : ViewModelProvider.Factory {
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                val app = context.applicationContext
+                val db = Room.databaseBuilder(app, JianjiDatabase::class.java, DATABASE_NAME)
+                    .addCallback(object : androidx.room.RoomDatabase.Callback() {
+                        override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) { db.execSQL("PRAGMA synchronous=FULL") }
+                    }).build()
+                @Suppress("UNCHECKED_CAST")
+                return RecordState(app, RecordRepository(db) { LocalImages(app).file(it) }, closeDatabaseOnClear = true) as T
+            }
+        }
+    }
+}

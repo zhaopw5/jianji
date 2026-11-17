@@ -5,6 +5,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.zpw.jianji.ui.*
 import com.zpw.jianji.prototype.*
+import org.junit.rules.RuleChain
+import org.junit.Before
+import com.zpw.jianji.feature.editor.RecordState
+import androidx.lifecycle.ViewModelProvider
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.*
@@ -15,9 +19,11 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
 class SwipeConversionFlowTest {
-    @get:Rule val compose = createComposeRule()
+    val compose = createComposeRule()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(FreshRecordStorage()).around(compose)
     @Test fun underlineMovesBeforeFingerIsReleased() {
-        compose.setContent { JianjiTheme { JianjiApp() } }
+        val state = compose.freshRecordState()
+        compose.setContent { JianjiTheme { JianjiApp(state) } }
         val initial = compose.onNodeWithTag("tab-indicator").fetchSemanticsNode().boundsInRoot
         compose.onNodeWithTag("home-pager").performTouchInput {
             down(Offset(width * .8f, height * .65f))
@@ -29,7 +35,8 @@ class SwipeConversionFlowTest {
         compose.onNodeWithTag("home-pager").performTouchInput { up() }
     }
     @Test fun swipesAndTabClicksStayInSync() {
-        compose.setContent { JianjiTheme { JianjiApp() } }
+        val state = compose.freshRecordState()
+        compose.setContent { JianjiTheme { JianjiApp(state) } }
         compose.onNodeWithText("随手记").assertIsSelected()
         compose.onNodeWithTag("home-pager").performTouchInput { swipeLeft() }
         compose.onNodeWithText("日记").assertIsSelected()
@@ -43,7 +50,7 @@ class SwipeConversionFlowTest {
         compose.onNodeWithText("日记").assertIsSelected()
     }
     @Test fun menuConversionCanCancelThenAppendWithoutLosingEitherRecord() {
-        val state = PrototypeState()
+        val state = compose.freshRecordState()
         val note = state.entries.first { it.date == null }
         val original = state.entries.first { it.date == state.today }
         compose.setContent { JianjiTheme { JianjiApp(state) } }
@@ -55,6 +62,7 @@ class SwipeConversionFlowTest {
         compose.onNodeWithText("更多").performClick()
         compose.onNodeWithText("转成日记").performClick()
         compose.onNodeWithText("追加到当天日记").performClick()
+        compose.awaitRecordCondition { !state.busy && state.active?.date != null }
         compose.runOnIdle {
             assertFalse(state.entries.contains(note))
             assertEquals(original.title, state.active!!.title)

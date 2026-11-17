@@ -22,14 +22,14 @@ import com.zpw.jianji.feature.ai.*
 import com.zpw.jianji.feature.settings.*
 
 @Composable
-fun JianjiApp(state: PrototypeState = viewModel()) {
-    val appContext = LocalContext.current.applicationContext
-    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { LocalImages(appContext) } } }
+fun JianjiApp(state: RecordState = viewModel(factory = RecordState.factory(LocalContext.current))) {
+    LaunchedEffect(state.section, state.month, state.ready) { state.rememberNavigation() }
     val ai: AiViewModel = viewModel()
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner, state) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) state.refreshToday()
+            if (event == Lifecycle.Event.ON_STOP) state.onBackground()
         }
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
@@ -45,7 +45,7 @@ fun JianjiApp(state: PrototypeState = viewModel()) {
                 Page.AI_CONFIG -> AiConfigScreen(ai, state::back)
                 Page.AI_HISTORY -> AiHistoryScreen(ai, state::back)
                 Page.SETTINGS -> SettingsScreen(state::back, { state.page = Page.DATA }, { state.page = Page.PRIVACY })
-                Page.DATA -> DataScreen(state::back)
+                Page.DATA -> DataScreen(state, state::back)
                 Page.PRIVACY -> PrivacyScreen(state::back)
             }
         }

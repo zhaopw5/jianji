@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.zpw.jianji.ui.*
+import com.zpw.jianji.feature.editor.RecordState
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit) {
@@ -20,17 +21,23 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
         HorizontalDivider()
         Text("关于简记", style = MaterialTheme.typography.titleLarge)
         Text("记录日常，也留住偶然的念头。", color = Muted)
-        InfoNote("预览版\n日记、随手记与聊天历史仅本次运行保留。AI 支持真实连接，连接配置与密钥可安全保存；记录持久化、导入导出与记录加密尚未接入。")
+        InfoNote("日记与随手记的文字、图片自动保存到本机。备份恢复、记录加密尚未实现；AI 对话历史仍仅本次运行保留。")
     }
     }
 }
 
 @Composable
-fun DataScreen(onBack: () -> Unit) {
+fun DataScreen(state: RecordState, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         PageHeader("数据管理", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        InfoNote("当前内容仅在内存中，尚不能生成或恢复文件。请勿将此原型用于保存唯一一份重要记录。")
+        InfoNote("记录已保存在本机。完整备份尚未提供，卸载应用或清除数据会删除本机记录，请暂勿保存唯一一份重要内容。")
+        if (state.legacyCount > 0) {
+            Text("找到 ${state.legacyCount} 张旧预览版图片", style = MaterialTheme.typography.titleMedium)
+            Text("可以恢复为新的随手记。旧版文字与排列关系无法恢复，原图片文件不会删除。", color = Muted)
+            OutlinedButton(onClick = state::recoverLegacyPictures, enabled = !state.busy) { Text("恢复旧版图片") }
+        }
+        state.lastError?.let { InfoNote(it) }
         Text("带走文字", style = MaterialTheme.typography.headlineSmall)
         Text("TXT 用于直接阅读；批量导出时，ZIP 将多个文本文件打包。它们不是完整恢复备份。", color = Muted)
         OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("导出 TXT / ZIP · 待接入") }
@@ -57,7 +64,7 @@ fun PrivacyScreen(onBack: () -> Unit) {
         Text("由你决定 AI 能读什么", style = MaterialTheme.typography.titleLarge)
         Text("普通日记与随手记将分别授权，发送前说明目的地址与引用来源。加密日记和加密随手记始终排除在 AI 检索之外。当前 AI 仅发送主动输入的聊天，不读取记录。", color = Muted)
         Text("真实保护仍需后续实现", style = MaterialTheme.typography.titleLarge)
-        Text("本地持久存储、逐篇加密和密钥安全存储完成并验证之前，请只使用示例内容体验。", color = Muted)
+        Text("记录已保存到本机，但逐条加密尚未实现，请勿将当前记录误认为已加密。", color = Muted)
     }
     }
 }

@@ -5,6 +5,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import com.zpw.jianji.feature.ai.AiViewModel
 import com.zpw.jianji.core.ai.DiagnosticStore
+import org.junit.rules.RuleChain
+import org.junit.Before
+import com.zpw.jianji.feature.editor.RecordState
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.*
@@ -19,7 +22,9 @@ import java.io.IOException
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class DiagnosticsExportTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(FreshRecordStorage()).around(compose)
+    @Before fun awaitRecords() { compose.awaitRecordCondition { ViewModelProvider(compose.activity)[RecordState::class.java].ready } }
     @Test fun exportWritesSelectedDocumentAndCancelDoesNotWrite() {
         val vm = ViewModelProvider(compose.activity)[AiViewModel::class.java]
         val logs = DiagnosticStore(compose.activity)

@@ -3,6 +3,10 @@ package com.zpw.jianji
 import android.graphics.Bitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import org.junit.rules.RuleChain
+import org.junit.Before
+import com.zpw.jianji.feature.editor.RecordState
+import androidx.lifecycle.ViewModelProvider
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,7 +19,8 @@ import java.io.File
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScreenRenderTest {
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(FreshRecordStorage()).around(compose)
     private fun screenshot(name: String) {
         compose.waitForIdle()
         compose.runOnIdle {
@@ -28,6 +33,7 @@ class ScreenRenderTest {
             bitmap.recycle()
         }
     }
+    @Before fun awaitRecords() { compose.awaitRecordCondition { ViewModelProvider(compose.activity)[RecordState::class.java].ready } }
     @Test fun conversionDialogPreview() {
         compose.onNodeWithText("一个小小的想法").performClick()
         compose.onNodeWithText("更多").performClick()
@@ -65,10 +71,12 @@ class ScreenRenderTest {
         screenshot("03-reading")
         compose.onNodeWithText("编辑").performClick()
         compose.onNodeWithTag("editor-body").performTextReplacement("旋转后仍在的试用文字")
+        compose.awaitRecordCondition { ViewModelProvider(compose.activity)[RecordState::class.java].saveStatus == "已保存" }
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText("旋转后仍在的试用文字").assertExists()
         screenshot("04-editor")
         compose.onNodeWithContentDescription("返回").performClick()
+        compose.awaitRecordCondition { ViewModelProvider(compose.activity)[RecordState::class.java].page == com.zpw.jianji.prototype.Page.READ }
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithText("这篇日记已加密").performClick()
         screenshot("05-locked")
