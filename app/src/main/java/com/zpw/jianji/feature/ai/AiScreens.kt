@@ -65,7 +65,7 @@ fun AiConfigScreen(onBack: () -> Unit) {
         Text("内容访问", style = MaterialTheme.typography.titleLarge)
         AccessRow("普通日记")
         AccessRow("随手记")
-        InfoNote("访问授权尚未接入，当前全部关闭。未来加密日记也始终排除在 AI 检索之外。")
+        InfoNote("访问授权尚未接入，当前全部关闭。未来所有加密记录均排除在 AI 检索之外。")
         OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("测试连接 · 待接入") }
         Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("保存配置 · 待接入") }
         Text("网络连接与安全存储尚未实现，本页不会保存或验证配置。", color = Muted)

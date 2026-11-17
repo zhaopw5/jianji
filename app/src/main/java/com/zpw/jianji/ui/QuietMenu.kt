@@ -3,7 +3,8 @@ package com.zpw.jianji.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -15,9 +16,9 @@ import androidx.compose.ui.unit.dp
 fun QuietMenu(expanded: Boolean, onDismissRequest: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     DropdownMenu(
         expanded = expanded, onDismissRequest = onDismissRequest,
-        modifier = Modifier.widthIn(min = 184.dp),
+        modifier = Modifier.width((136 * LocalDensity.current.fontScale.coerceAtLeast(1f)).dp),
         shape = RoundedCornerShape(14.dp), containerColor = Paper,
-        tonalElevation = 0.dp, shadowElevation = 3.dp,
+        tonalElevation = 0.dp, shadowElevation = 0.dp,
         border = BorderStroke(1.dp, Line), content = content
     )
 }
@@ -28,6 +29,6 @@ fun QuietMenuItem(text: @Composable () -> Unit, onClick: () -> Unit, destructive
         text = { ProvideTextStyle(MaterialTheme.typography.bodyLarge, content = text) },
         onClick = onClick,
         colors = MenuDefaults.itemColors(textColor = if (destructive) MaterialTheme.colorScheme.error else Ink),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp)
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
     )
 }

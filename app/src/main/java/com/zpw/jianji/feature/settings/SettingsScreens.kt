@@ -50,12 +50,12 @@ fun PrivacyScreen(onBack: () -> Unit) {
         PageHeader("隐私与安全", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         InfoNote("加密功能尚未实现。本页仅说明后续设计，不收集密码，也不代表当前内容已受加密保护。")
-        Text("一篇日记，一道锁", style = MaterialTheme.typography.headlineSmall)
-        Text("后续将支持逐篇加密日记，同时保护标题与正文。由你选择需要加锁的日记，不设置全局应用密码。", color = Muted)
+        Text("为私密记录加一道锁", style = MaterialTheme.typography.headlineSmall)
+        Text("后续将支持逐条加密日记和随手记，同时保护标题与正文。由你选择需要加锁的记录，不设置全局应用密码。", color = Muted)
         Text("密码无法找回", style = MaterialTheme.typography.titleLarge)
-        Text("未来启用加密后，忘记密码将无法恢复该篇日记。请自行妥善保管密码，简记不会提供密码找回入口。", color = Muted)
+        Text("未来启用加密后，忘记密码将无法恢复加密记录。请自行妥善保管密码，简记不会提供密码找回入口。", color = Muted)
         Text("由你决定 AI 能读什么", style = MaterialTheme.typography.titleLarge)
-        Text("普通日记与随手记将分别授权，发送前说明目的地址与引用来源。加密日记始终排除在 AI 检索之外。当前所有访问均关闭。", color = Muted)
+        Text("普通日记与随手记将分别授权，发送前说明目的地址与引用来源。加密日记和加密随手记始终排除在 AI 检索之外。当前所有访问均关闭。", color = Muted)
         Text("真实保护仍需后续实现", style = MaterialTheme.typography.titleLarge)
         Text("本地持久存储、逐篇加密和密钥安全存储完成并验证之前，请只使用示例内容体验。", color = Muted)
     }

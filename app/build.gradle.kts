@@ -10,8 +10,8 @@ android {
         applicationId = "com.zpw.jianji"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.1.3-prototype"
+        versionCode = 5
+        versionName = "0.1.4-prototype"
     }
     buildFeatures { compose = true }
     compileOptions {
