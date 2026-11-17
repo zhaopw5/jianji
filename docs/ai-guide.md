@@ -46,3 +46,5 @@ DeepSeek 预设采用 Chat Completions；OpenAI 预设采用 Responses。模型 
 - [sub2API 路由源码](https://github.com/Wei-Shaw/sub2api/blob/main/backend/internal/server/routes/gateway.go)
 - [DeepSeek 官方调用说明](https://api-docs.deepseek.com/)
 - [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
+
+0.2.1 起支持在连接配置右上角导出诊断日志。出现错误后重新测试一次，再导出 TXT，详见 [诊断日志说明](diagnostics-guide.md)。

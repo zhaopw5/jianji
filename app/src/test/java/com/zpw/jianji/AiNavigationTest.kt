@@ -25,6 +25,7 @@ class AiNavigationTest {
         compose.onNodeWithText("取消").performClick()
         compose.onNodeWithText("尚未发送的问题").assertExists()
         compose.onNodeWithText("连接配置").performClick()
+        compose.onNodeWithText("导出日志").assertIsDisplayed()
         compose.onNodeWithText("sub2API / 自定义中转").performClick()
         compose.onNodeWithText("Responses（OpenAI / sub2API）").assertExists()
         compose.onNodeWithText("服务地址").performScrollTo().performTextInput("https://relay.example/v1")

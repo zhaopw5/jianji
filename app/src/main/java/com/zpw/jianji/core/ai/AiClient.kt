@@ -8,14 +8,14 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-class AiFailure(message: String) : IOException(message)
+class AiFailure(message: String, val reason: String = "protocol_failure") : IOException(message)
 
 class AiClient(client: OkHttpClient = OkHttpClient(), private val allowHttpForTests: Boolean = false) {
     private val http = client.newBuilder().followRedirects(false).followSslRedirects(false)
         .callTimeout(120, TimeUnit.SECONDS).connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS).build()
 
-    fun newCall(connection: AiConnection, apiKey: String, messages: List<ChatTurn>): Call {
+    fun newCall(connection: AiConnection, apiKey: String, messages: List<ChatTurn>, trace: DiagnosticTrace? = null, testing: Boolean = false): Call {
         val endpoint = resolveEndpoint(connection, allowHttpForTests)
         require(apiKey.isNotBlank() && apiKey.length <= 8192 && apiKey.all { it.code in 33..126 }) { "API Key 格式无效" }
         require(messages.isNotEmpty() && messages.size <= 100 && messages.sumOf { it.content.length.toLong() } <= 200_000) { "聊天内容过长或为空" }
@@ -27,49 +27,70 @@ class AiClient(client: OkHttpClient = OkHttpClient(), private val allowHttpForTe
         val body = JSONObject().put("model", connection.model.trim()).put("stream", true)
         if (connection.protocol == AiProtocol.RESPONSES) body.put("input", input).put("store", false).put("instructions", "请根据用户主动提供的聊天内容回答。你无法访问用户的日记或随手记。")
         else body.put("messages", input)
-        return http.newCall(Request.Builder().url(endpoint).header("Authorization", "Bearer $apiKey")
-            .header("Accept", "text/event-stream").post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build())
+        val request = Request.Builder().url(endpoint).tag(DiagnosticTrace::class.java, trace).header("Authorization", "Bearer $apiKey")
+            .header("Accept", "text/event-stream").post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+        trace?.begin(connection, request.url, testing)
+        return (if (trace == null) http else http.newBuilder().eventListener(trace.listener()).build()).newCall(request)
     }
 
     fun readReply(response: Response): String = response.use {
+        val trace = it.request.tag(DiagnosticTrace::class.java)
+        var received = 0L
         try {
+            trace?.event("response", "status" to it.code, "media" to mediaCategory(it.header("Content-Type")))
             if (!it.isSuccessful) throw AiFailure(when (it.code) {
                 401, 403 -> "认证或权限失败（HTTP ${it.code}），请检查密钥、分组和模型权限。"
                 404 -> "接口或模型不存在（HTTP 404），请检查地址和协议。"
                 429 -> "请求限流或额度不足（HTTP 429），请稍后重试或检查额度。"
                 in 300..399 -> "服务返回了重定向，为保护密钥未跟随；请填写最终 API 地址。"
                 else -> "服务请求失败（HTTP ${it.code}），请检查模型与服务状态。"
-            })
-            val body = it.body ?: throw IOException("AI 返回空响应")
+            }, "http_${it.code}")
+            val body = it.body ?: throw AiFailure("AI 返回空响应，请导出诊断日志。", "empty_response")
             val source = body.source()
             val buffer = okio.Buffer()
             var count = 0L
             while (true) {
                 val n = source.read(buffer, 8192)
                 if (n == -1L) break
+                if (count == 0L) trace?.event("first_body_bytes")
                 count += n
-                if (count > 2 * 1024 * 1024) throw IOException("AI 响应超过大小限制")
+                received = count
+                if (count > 2 * 1024 * 1024) throw AiFailure("AI 响应超过大小限制，请新建对话或缩短问题。", "response_too_large")
             }
+            trace?.event("body_read", "bytes" to count)
             val text = buffer.readUtf8()
-            val reply = if (body.contentType()?.subtype?.contains("event-stream") == true || text.trimStart().startsWith("data:")) parseEvents(text) else extract(JSONObject(text))
-            if (reply.isBlank()) throw IOException("AI 未返回可显示的文字")
+            val reply = if (body.contentType()?.subtype?.contains("event-stream") == true || text.trimStart().startsWith("data:")) parseEvents(text, trace) else {
+                trace?.event("parse", "format" to if (text.trimStart().startsWith("<")) "html_or_xml" else "json")
+                extract(JSONObject(text))
+            }
+            if (reply.isBlank()) throw AiFailure("AI 没有返回可显示的文字，请导出诊断日志。", "no_text")
+            trace?.event("success", "textChars" to reply.length)
             reply
-        } catch (e: AiFailure) { throw e }
+        } catch (e: AiFailure) { trace?.event("read_summary", "bytes" to received); trace?.failure(e); throw e }
         catch (e: Exception) {
             // Never expose server payloads, parser messages, request URLs or credentials.
-            throw AiFailure("AI 响应失败或不完整，请检查服务配置后重试")
+            val reason = when (e) {
+                is org.json.JSONException -> "invalid_json"
+                is java.net.SocketTimeoutException, is java.io.InterruptedIOException -> "read_timeout"
+                is IOException -> "stream_io"
+                else -> "unexpected_parse_failure"
+            }
+            val failure = AiFailure("AI 响应读取或解析失败，请导出诊断日志（$reason）。", reason)
+            trace?.event("read_summary", "bytes" to received)
+            trace?.failure(failure)
+            throw failure
         }
     }
 
     private fun extract(obj: JSONObject): String {
-        check(!obj.has("error") && obj.optString("status") !in setOf("failed", "incomplete", "cancelled"))
+        if (obj.has("error") || obj.optString("status") in setOf("failed", "incomplete", "cancelled")) throw AiFailure("服务报告生成失败或不完整，请导出诊断日志。", "server_generation_failure")
         val out = StringBuilder()
         val choices = obj.optJSONArray("choices")
         if (choices != null) for (i in 0 until choices.length()) {
             val choice = choices.getJSONObject(i)
-            check(choice.optString("finish_reason") !in setOf("length", "content_filter"))
+            if (choice.optString("finish_reason") in setOf("length", "content_filter")) throw AiFailure("生成被长度限制或内容过滤中断。", "generation_limit_or_filter")
             val msg = choice.optJSONObject("message") ?: choice.optJSONObject("delta") ?: continue
-            check(msg.isNull("refusal"))
+            if (!msg.isNull("refusal")) throw AiFailure("模型拒绝了本次请求。", "model_refusal")
             out.append(msg.optString("content", ""))
         }
         val output = obj.optJSONArray("output")
@@ -77,14 +98,17 @@ class AiClient(client: OkHttpClient = OkHttpClient(), private val allowHttpForTe
             val parts = output.getJSONObject(i).optJSONArray("content") ?: continue
             for (j in 0 until parts.length()) {
                 val part = parts.getJSONObject(j)
-                check(part.optString("type") != "refusal")
+                if (part.optString("type") == "refusal") throw AiFailure("模型拒绝了本次请求。", "model_refusal")
                 if (part.optString("type") == "output_text") out.append(part.optString("text"))
             }
         }
         return out.toString()
     }
 
-    private fun parseEvents(text: String): String {
+    private fun parseEvents(text: String, trace: DiagnosticTrace? = null): String {
+        trace?.event("parse", "format" to "sse")
+        var events = 0
+        var lastType = "none"
         val out = StringBuilder()
         var done = false
         val data = mutableListOf<String>()
@@ -93,9 +117,15 @@ class AiClient(client: OkHttpClient = OkHttpClient(), private val allowHttpForTe
             val raw = data.joinToString("\n")
             data.clear()
             if (raw == "[DONE]") { done = true; return }
+            events++
             val obj = JSONObject(raw)
             val type = obj.optString("type")
-            check(type !in setOf("error", "response.failed", "response.incomplete") && !type.contains("refusal") && !obj.has("error"))
+            lastType = when (type) {
+                "response.output_text.delta", "response.completed", "response.failed", "response.incomplete", "response.created", "response.in_progress", "error" -> type
+                else -> if (obj.has("choices")) "chat_chunk" else "other"
+            }
+            if (type in setOf("error", "response.failed", "response.incomplete") || type.contains("refusal") || obj.has("error"))
+                throw AiFailure("服务返回失败事件，请导出诊断日志。", "server_event_failure")
             when (type) {
                 "response.output_text.delta" -> out.append(obj.optString("delta"))
                 "response.completed" -> {
@@ -106,12 +136,14 @@ class AiClient(client: OkHttpClient = OkHttpClient(), private val allowHttpForTe
                 else -> out.append(extract(obj))
             }
         }
+        try {
         text.lineSequence().forEach { line ->
             if (line.isEmpty()) dispatch()
             else if (line.startsWith("data:")) data.add(line.substring(5).removePrefix(" "))
         }
         dispatch()
-        check(done)
+        if (!done) throw AiFailure("响应流已结束，但没有收到完成标记。请导出诊断日志。", "sse_missing_completion")
         return out.toString()
+        } finally { trace?.event("sse_summary", "events" to events, "lastType" to lastType, "completed" to done, "textChars" to out.length) }
     }
 }

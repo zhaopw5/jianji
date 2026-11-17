@@ -8,6 +8,9 @@ import com.zpw.jianji.core.ai.*
 import kotlinx.coroutines.*
 import okhttp3.Call
 import java.util.UUID
+import android.net.Uri
+import android.os.Build
+import com.zpw.jianji.BuildConfig
 
 class ChatSession(val id: String = UUID.randomUUID().toString()) {
     var title by mutableStateOf("新对话")
@@ -17,6 +20,11 @@ class ChatSession(val id: String = UUID.randomUUID().toString()) {
 class AiViewModel(application: Application) : AndroidViewModel(application) {
     private val store = ConnectionStore(application)
     private val client = AiClient()
+    private val diagnostics = DiagnosticStore(application)
+    var logStatus by mutableStateOf<String?>(null)
+        private set
+    var logBusy by mutableStateOf(false)
+        private set
     var saved by mutableStateOf<SavedConnection?>(null)
         private set
     var baseUrl by mutableStateOf("")
@@ -90,7 +98,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun testConnection() {
         if (configBusy || busy) return
-        val config = try { checked() } catch (_: Exception) { configStatus = "请检查 HTTPS 地址、模型、密钥，并确认数据传输说明。"; return }
+        val config = try { checked() } catch (_: Exception) {
+            DiagnosticTrace(diagnostics).event("validation", "result" to "invalid_config_or_consent")
+            configStatus = "请检查 HTTPS 地址、模型、密钥，并确认数据传输说明。"; return
+        }
         execute(config, listOf(ChatTurn("user", "请只回复：连接正常")), testing = true)
     }
     fun send() {
@@ -108,7 +119,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     private fun execute(config: SavedConnection, turns: List<ChatTurn>, testing: Boolean) {
         val target = current
         val id = ++requestId
-        val newCall = try { client.newCall(config.connection, config.apiKey, turns) }
+        val trace = DiagnosticTrace(diagnostics, config.apiKey)
+        val newCall = try { client.newCall(config.connection, config.apiKey, turns, trace, testing) }
         catch (_: Exception) { if (testing) configStatus = "配置不完整或不支持，请检查。" else chatStatus = "连接配置不可用，请重新保存。"; return }
         call = newCall
         if (testing) { configBusy = true; configStatus = "正在测试连接…" } else { busy = true; chatStatus = null }
@@ -120,6 +132,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
                 else target.turns.add(ChatTurn("assistant", result))
             } catch (_: CancellationException) { }
             catch (e: Exception) {
+                trace.failure(e, newCall.isCanceled())
                 if (id == requestId) {
                     // Protocol exceptions expose sanitized user-facing messages only.
                     val message = if (e is AiFailure) e.message ?: "请求失败，请检查配置。" else "请求失败，请检查网络、地址、密钥及模型权限。"
@@ -139,5 +152,31 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         current = ChatSession(); sessions.add(current); prompt = ""; chatStatus = null
     }
     fun select(session: ChatSession) { if (!busy) { current = session; prompt = ""; chatStatus = null } }
+    fun exportLogs(uri: Uri?) {
+        if (uri == null) { logStatus = "已取消导出"; return }
+        if (logBusy) return
+        logBusy = true
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val text = diagnostics.export(BuildConfig.VERSION_NAME, Build.VERSION.SDK_INT)
+                    val output = getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
+                        ?: throw java.io.IOException()
+                    output.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                }
+                logStatus = "诊断日志已导出，可把这个 TXT 文件发来排查。"
+            } catch (_: Exception) { logStatus = "导出失败，请重新选择保存位置；不完整文件可删除。" }
+            finally { logBusy = false }
+        }
+    }
+    fun clearLogs() {
+        if (logBusy) return
+        logBusy = true
+        viewModelScope.launch {
+            try { withContext(Dispatchers.IO) { diagnostics.clear() }; logStatus = "诊断日志已清除" }
+            catch (_: Exception) { logStatus = "日志未能清除，请重试。" }
+            finally { logBusy = false }
+        }
+    }
     override fun onCleared() { call?.cancel() }
 }

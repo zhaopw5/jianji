@@ -10,6 +10,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.zpw.jianji.ui.*
 import com.zpw.jianji.core.ai.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun AiScreen(ai: AiViewModel, onBack: () -> Unit, onConfig: () -> Unit, onHistory: () -> Unit) {
@@ -65,10 +69,16 @@ fun AiScreen(ai: AiViewModel, onBack: () -> Unit, onConfig: () -> Unit, onHistor
 @Composable
 fun AiConfigScreen(ai: AiViewModel, onBack: () -> Unit) {
     var clear by remember { mutableStateOf(false) }
+    var clearLogs by remember { mutableStateOf(false) }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain"), ai::exportLogs)
     val enabled = !ai.configBusy && !ai.busy
     val destination = runCatching { endpointUrl(AiConnection(ai.baseUrl.trim(), ai.model.trim(), ai.protocol)) }.getOrNull()
     Column(Modifier.fillMaxSize()) {
-        PageHeader("连接配置", onBack)
+        PageHeader("连接配置", onBack) {
+            TextButton(enabled = !ai.logBusy, onClick = {
+                export.launch("简记_AI诊断_${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))}.txt")
+            }) { Text("导出日志") }
+        }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("选择连接方式", style = MaterialTheme.typography.titleLarge)
             Text("预设帮助填写地址与协议。切换预设会清空当前表单的密钥，已保存连接不变。", color = Muted, style = MaterialTheme.typography.bodySmall)
@@ -103,13 +113,23 @@ fun AiConfigScreen(ai: AiViewModel, onBack: () -> Unit) {
             OutlinedButton(onClick = ai::testConnection, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("测试连接") }
             Text("测试会发送一条固定问候，可能消耗少量额度；不会读取记录，也不会自动保存配置。", color = Muted, style = MaterialTheme.typography.bodySmall)
             ai.configStatus?.let { InfoNote(it) }
+            ai.logStatus?.let { InfoNote(it) }
             if (ai.configBusy) Text("正在处理，请稍候…", color = Pine)
+            HorizontalDivider(color = Line)
+            Text("连接诊断", style = MaterialTheme.typography.titleMedium)
+            Text("连接失败后可点右上角“导出日志”，选择保存位置，再把 TXT 文件发来排查。旧版本发生的错误需要重新测试一次才能记录。", color = Muted)
+            Text("日志保留最近 7 天，最多 500 条。包含服务域名、脱敏模型、连接阶段、耗时和错误分类；不包含密钥、聊天或日记正文。只在你导出后由你分享。", style = MaterialTheme.typography.bodySmall, color = Muted)
+            TextButton(onClick = { clearLogs = true }, enabled = !ai.logBusy) { Text("清除诊断日志") }
             TextButton(onClick = { clear = true }, enabled = enabled && ai.saved != null) { Text("清除保存的连接和密钥") }
             HorizontalDivider(color = Line)
             Text("记录访问", style = MaterialTheme.typography.titleMedium)
             InfoNote("当前只支持纯聊天，不读取日记或随手记。后续记录访问需单独授权，所有加密记录均排除。")
         }
     }
+    if (clearLogs) AlertDialog(onDismissRequest = { clearLogs = false }, title = { Text("清除诊断日志？") },
+        text = { Text("仅删除本机诊断记录，不影响连接、密钥或聊天。") },
+        confirmButton = { TextButton(onClick = { clearLogs = false; ai.clearLogs() }) { Text("确认清除日志") } },
+        dismissButton = { TextButton(onClick = { clearLogs = false }) { Text("取消") } })
     if (clear) AlertDialog(onDismissRequest = { clear = false }, title = { Text("清除连接？") }, text = { Text("将删除本机保存的连接配置和密钥，原始记录不受影响。") },
         confirmButton = { TextButton(onClick = { clear = false; ai.clearConfig() }) { Text("确认清除") } },
         dismissButton = { TextButton(onClick = { clear = false }) { Text("取消") } })
