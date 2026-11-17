@@ -1,0 +1,143 @@
+package com.zpw.jianji.feature.ai
+
+import android.app.Application
+import androidx.compose.runtime.*
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.zpw.jianji.core.ai.*
+import kotlinx.coroutines.*
+import okhttp3.Call
+import java.util.UUID
+
+class ChatSession(val id: String = UUID.randomUUID().toString()) {
+    var title by mutableStateOf("新对话")
+    val turns = mutableStateListOf<ChatTurn>()
+}
+
+class AiViewModel(application: Application) : AndroidViewModel(application) {
+    private val store = ConnectionStore(application)
+    private val client = AiClient()
+    var saved by mutableStateOf<SavedConnection?>(null)
+        private set
+    var baseUrl by mutableStateOf("")
+    var model by mutableStateOf("")
+    var key by mutableStateOf("")
+    var protocol by mutableStateOf(AiProtocol.RESPONSES)
+    var draftConsent by mutableStateOf(false)
+    var prompt by mutableStateOf("")
+    var configStatus by mutableStateOf<String?>(null)
+        private set
+    var chatStatus by mutableStateOf<String?>(null)
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    var configBusy by mutableStateOf(false)
+        private set
+    val sessions = mutableStateListOf<ChatSession>()
+    var current by mutableStateOf(ChatSession())
+        private set
+    private var call: Call? = null
+    private var requestId = 0
+    private var job: Job? = null
+
+    init {
+        sessions.add(current)
+        viewModelScope.launch {
+            configBusy = true
+            try { saved = withContext(Dispatchers.IO) { store.load() }; editConfig() }
+            catch (e: IllegalStateException) { configStatus = e.message }
+            finally { configBusy = false }
+        }
+    }
+    fun editConfig() {
+        val config = saved
+        baseUrl = config?.connection?.baseUrl.orEmpty(); model = config?.connection?.model.orEmpty()
+        protocol = config?.connection?.protocol ?: AiProtocol.RESPONSES; key = config?.apiKey.orEmpty()
+        draftConsent = config != null
+    }
+    fun preset(kind: String) {
+        key = ""; model = ""; draftConsent = false; configStatus = null
+        baseUrl = when (kind) { "DeepSeek" -> "https://api.deepseek.com"; "OpenAI" -> "https://api.openai.com/v1"; else -> "" }
+        protocol = if (kind == "DeepSeek") AiProtocol.CHAT_COMPLETIONS else AiProtocol.RESPONSES
+    }
+    private fun checked(): SavedConnection {
+        check(draftConsent) { "请先确认本次连接的接收服务与数据传输说明。" }
+        val connection = AiConnection(baseUrl.trim(), model.trim(), protocol)
+        // Build but do not execute: validation uses the very same rules as a real request.
+        client.newCall(connection, key.trim(), listOf(ChatTurn("user", "你好")))
+        return SavedConnection(connection, key.trim())
+    }
+    fun saveConfig() {
+        if (configBusy || busy) return
+        val config = try { checked() } catch (_: Exception) { configStatus = "请检查 HTTPS 地址、模型、密钥，并确认数据传输说明。"; return }
+        configBusy = true
+        viewModelScope.launch {
+            try { withContext(Dispatchers.IO) { store.save(config) }; saved = config; configStatus = "连接已安全保存" }
+            catch (e: IllegalStateException) { configStatus = e.message }
+            finally { configBusy = false }
+        }
+    }
+    fun clearConfig() {
+        if (configBusy || busy) return
+        configBusy = true
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { store.clear() }; saved = null
+                key = ""; draftConsent = false; configStatus = "已清除保存的连接和密钥"
+            } catch (e: IllegalStateException) { configStatus = e.message }
+            finally { configBusy = false }
+        }
+    }
+    fun testConnection() {
+        if (configBusy || busy) return
+        val config = try { checked() } catch (_: Exception) { configStatus = "请检查 HTTPS 地址、模型、密钥，并确认数据传输说明。"; return }
+        execute(config, listOf(ChatTurn("user", "请只回复：连接正常")), testing = true)
+    }
+    fun send() {
+        if (busy || configBusy || prompt.isBlank()) return
+        val config = saved ?: run { chatStatus = "请先在连接配置中保存服务、模型和密钥。"; return }
+        if (current.turns.size >= 100) { chatStatus = "当前对话消息较多，请新建对话后继续。"; return }
+        if (prompt.length > 8000) { chatStatus = "每次问题请控制在 8000 字以内。"; return }
+        if (current.turns.sumOf { it.content.length } + prompt.length > 32000) { chatStatus = "当前对话较长，请新建对话后继续。"; return }
+        val user = ChatTurn("user", prompt)
+        current.turns.add(user)
+        if (current.turns.size == 1) current.title = prompt.take(24)
+        prompt = ""
+        execute(config, current.turns.toList(), testing = false)
+    }
+    private fun execute(config: SavedConnection, turns: List<ChatTurn>, testing: Boolean) {
+        val target = current
+        val id = ++requestId
+        val newCall = try { client.newCall(config.connection, config.apiKey, turns) }
+        catch (_: Exception) { if (testing) configStatus = "配置不完整或不支持，请检查。" else chatStatus = "连接配置不可用，请重新保存。"; return }
+        call = newCall
+        if (testing) { configBusy = true; configStatus = "正在测试连接…" } else { busy = true; chatStatus = null }
+        job = viewModelScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { client.readReply(newCall.execute()) }
+                if (id != requestId) return@launch
+                if (testing) configStatus = "连接成功，模型已返回文本。测试不会自动保存配置。"
+                else target.turns.add(ChatTurn("assistant", result))
+            } catch (_: CancellationException) { }
+            catch (e: Exception) {
+                if (id == requestId) {
+                    // Protocol exceptions expose sanitized user-facing messages only.
+                    val message = if (e is AiFailure) e.message ?: "请求失败，请检查配置。" else "请求失败，请检查网络、地址、密钥及模型权限。"
+                    if (testing) configStatus = message else chatStatus = message
+                }
+            } finally { if (id == requestId) { busy = false; configBusy = false; call = null } }
+        }
+    }
+    fun stop() {
+        requestId++; call?.cancel(); call = null; job?.cancel()
+        if (busy) chatStatus = "已停止请求"
+        if (configBusy) configStatus = "已停止连接测试"
+        busy = false; configBusy = false
+    }
+    fun newChat() {
+        if (busy) return
+        current = ChatSession(); sessions.add(current); prompt = ""; chatStatus = null
+    }
+    fun select(session: ChatSession) { if (!busy) { current = session; prompt = ""; chatStatus = null } }
+    override fun onCleared() { call?.cancel() }
+}

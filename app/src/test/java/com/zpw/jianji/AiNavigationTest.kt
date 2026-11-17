@@ -1,0 +1,36 @@
+package com.zpw.jianji
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
+class AiNavigationTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @Test fun visibleNavigationAndRelayPresetHaveNoDebugMenu() {
+        compose.onNodeWithText("AI 助手").performClick()
+        compose.onNodeWithText("查看加载状态").assertDoesNotExist()
+        compose.onNodeWithText("查看错误状态").assertDoesNotExist()
+        compose.onNodeWithContentDescription("对话菜单").assertDoesNotExist()
+        compose.onNodeWithText("历史对话").performClick()
+        compose.onNodeWithText("还没有对话").assertExists()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithText("想聊些什么").performTextInput("尚未发送的问题")
+        compose.onNodeWithText("＋ 新建对话").performClick()
+        compose.onNodeWithText("取消").performClick()
+        compose.onNodeWithText("尚未发送的问题").assertExists()
+        compose.onNodeWithText("连接配置").performClick()
+        compose.onNodeWithText("sub2API / 自定义中转").performClick()
+        compose.onNodeWithText("Responses（OpenAI / sub2API）").assertExists()
+        compose.onNodeWithText("服务地址").performScrollTo().performTextInput("https://relay.example/v1")
+        compose.onNodeWithText("模型 ID").performScrollTo().performTextInput("allowed-model")
+        compose.onNodeWithText("请求地址：https://relay.example/v1/responses", substring = true).performScrollTo().assertExists()
+        compose.onNodeWithText("保存连接").performScrollTo().performClick()
+        compose.onNodeWithText("请检查 HTTPS 地址、模型、密钥，并确认数据传输说明。").performScrollTo().assertExists()
+    }
+}

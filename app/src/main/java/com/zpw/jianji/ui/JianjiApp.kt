@@ -18,6 +18,7 @@ import com.zpw.jianji.feature.settings.*
 
 @Composable
 fun JianjiApp(state: PrototypeState = viewModel()) {
+    val ai: AiViewModel = viewModel()
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner, state) {
         val observer = LifecycleEventObserver { _, event ->
@@ -33,9 +34,9 @@ fun JianjiApp(state: PrototypeState = viewModel()) {
                 Page.HOME -> HomeScreen(state)
                 Page.READ -> ReadScreen(state)
                 Page.EDIT -> EditorScreen(state)
-                Page.AI -> AiScreen(state::back, { state.page = Page.AI_CONFIG }, { state.page = Page.AI_HISTORY })
-                Page.AI_CONFIG -> AiConfigScreen(state::back)
-                Page.AI_HISTORY -> AiHistoryScreen(state::back)
+                Page.AI -> AiScreen(ai, state::back, { ai.editConfig(); state.page = Page.AI_CONFIG }, { state.page = Page.AI_HISTORY })
+                Page.AI_CONFIG -> AiConfigScreen(ai, state::back)
+                Page.AI_HISTORY -> AiHistoryScreen(ai, state::back)
                 Page.SETTINGS -> SettingsScreen(state::back, { state.page = Page.DATA }, { state.page = Page.PRIVACY })
                 Page.DATA -> DataScreen(state::back)
                 Page.PRIVACY -> PrivacyScreen(state::back)
