@@ -21,10 +21,16 @@ import com.zpw.jianji.ui.*
 import com.zpw.jianji.feature.home.LockMark
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.focus.onFocusChanged
 
 @Composable
 fun EditorScreen(state: PrototypeState) {
-    val focus = remember { FocusRequester() }
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> state.importPicture(context, uri) }
     Column(Modifier.fillMaxSize()) {
         PageHeader(if (state.active?.date != null) "写日记" else "写随手记", state::back) {
             Text("仅本次保留", style = MaterialTheme.typography.bodySmall, color = Pine, modifier = Modifier.padding(end = 16.dp))
@@ -35,14 +41,38 @@ fun EditorScreen(state: PrototypeState) {
                 modifier = Modifier.fillMaxWidth().testTag("editor-title"), textStyle = MaterialTheme.typography.titleLarge.copy(color = Ink), cursorBrush = SolidColor(Pine),
                 decorationBox = { inner -> Box { if (state.draftTitle.isEmpty()) Text("标题（可选）", style = MaterialTheme.typography.titleLarge, color = Muted); inner() } })
             HorizontalDivider(color = Line)
-            BasicTextField(value = state.draftBody, onValueChange = { state.draftBody = it },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp).focusRequester(focus).testTag("editor-body"),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink), cursorBrush = SolidColor(Pine),
-                decorationBox = { inner -> Box { if (state.draftBody.isEmpty()) Text("从此刻开始写……", style = MaterialTheme.typography.bodyLarge, color = Muted); inner() } })
-            InfoNote("这是输入体验预览，尚未写入手机存储。请只填写试用文字。")
+            state.draftBlocks.forEach { block ->
+                key(block.id) {
+                    when (block) {
+                        is DocumentBlock.Text -> {
+                            val focus = remember { FocusRequester() }
+                            val value = state.draftValues[block.id] ?: TextFieldValue(block.text)
+                            BasicTextField(value = value, onValueChange = { state.updateText(block.id, it) }, enabled = !state.imageBusy,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = if (state.draftBlocks.size == 1) 220.dp else 64.dp)
+                                    .focusRequester(focus).onFocusChanged { if (it.isFocused) state.focusedTextId = block.id }
+                                    .testTag(if (block.id == state.draftBlocks.first().id) "editor-body" else "editor-text-${block.id}"),
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink), cursorBrush = SolidColor(Pine),
+                                decorationBox = { inner -> Box { if (value.text.isEmpty()) Text("在这里继续写……", style = MaterialTheme.typography.bodyLarge, color = Muted); inner() } })
+                            LaunchedEffect(state.focusRequestId, state.imageBusy) {
+                                if (!state.imageBusy && state.focusRequestId == block.id) {
+                                    focus.requestFocus(); state.focusRequestId = null
+                                }
+                            }
+                        }
+                        is DocumentBlock.Picture -> RecordPicture(block, if (state.imageBusy) null else { { state.removeDraftPicture(block.id) } })
+                    }
+                }
+            }
+            state.imageStatus?.let { InfoNote(it) }
+            InfoNote("图文内容仅本次运行保留。图片不会发送给 AI。")
+        }
+        HorizontalDivider(color = Line)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !state.imageBusy && state.draftBlocks.pictureCount() < 12) { Text("＋ 插入图片") }
+            Text("${state.draftBlocks.pictureCount()} / 12", color = Muted, style = MaterialTheme.typography.bodySmall)
+            if (state.imageBusy) TextButton(onClick = state::cancelImageImport) { Text("取消导入") }
         }
     }
-    LaunchedEffect(Unit) { focus.requestFocus() }
 }
 
 @Composable
@@ -61,7 +91,7 @@ fun ReadScreen(state: PrototypeState) {
                 QuietMenu(menu, { menu = false }) {
                     if (!entry.locked) {
                         if (entry.date == null) QuietMenuItem(text = { Text("转成日记") }, onClick = { menu = false; state.refreshToday(); converting = true })
-                        QuietMenuItem(text = { Text("复制全文") }, onClick = { clipboard.setPrimaryClip(ClipData.newPlainText("简记试用文字", listOf(entry.title, entry.body).filter { it.isNotBlank() }.joinToString("\n\n"))); menu = false; notice = "已复制试用文字" })
+                        QuietMenuItem(text = { Text("复制全文") }, onClick = { clipboard.setPrimaryClip(ClipData.newPlainText("简记试用文字", listOf(entry.title, entry.body).filter { it.isNotBlank() }.joinToString("\n\n"))); menu = false; notice = if (entry.document().pictureCount() > 0) "已复制文字，图片不包含在剪贴板中。" else "已复制试用文字" })
                         QuietMenuItem(text = { Text("导出 TXT") }, onClick = { menu = false; notice = "导出将在本地保存功能完成后提供。" })
                         QuietMenuItem(text = { Text("加密记录") }, onClick = { menu = false; notice = "加密尚未接入，这条记录没有被加密。" })
                     }
@@ -81,7 +111,13 @@ fun ReadScreen(state: PrototypeState) {
                 OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("输入密码解锁 · 待接入") }
             } else {
                 if (entry.title.isNotBlank()) Text(entry.title, style = MaterialTheme.typography.headlineMedium)
-                Text(entry.body.ifBlank { "暂无正文" }, style = MaterialTheme.typography.bodyLarge)
+                entry.document().forEach { block ->
+                    when (block) {
+                        is DocumentBlock.Text -> if (block.text.isNotEmpty()) Text(block.text, style = MaterialTheme.typography.bodyLarge)
+                        is DocumentBlock.Picture -> RecordPicture(block)
+                    }
+                }
+                if (entry.body.isBlank() && entry.document().pictureCount() == 0) Text("暂无正文", color = Muted)
                 HorizontalDivider(color = Line)
                 Text("界面原型 · 内容仅本次保留", style = MaterialTheme.typography.bodySmall, color = Muted)
             }

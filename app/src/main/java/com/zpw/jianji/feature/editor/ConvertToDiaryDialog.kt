@@ -43,6 +43,7 @@ fun ConvertToDiaryDialog(state: PrototypeState, onDismiss: () -> Unit) {
                 ConversionResult.FUTURE_DATE -> error = "不能选择未来日期。"
                 ConversionResult.CONFLICT -> error = "日记已发生变化，请重新确认。"
                 ConversionResult.NOT_A_NOTE -> error = "这条随手记已不存在或已经转换。"
+                ConversionResult.TOO_MANY_IMAGES -> error = "合并后超过 12 张图片，请选择其他日期。"
             }
         }) { Text(if (existing != null) "追加到当天日记" else "确认转换") }
     }, dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } })

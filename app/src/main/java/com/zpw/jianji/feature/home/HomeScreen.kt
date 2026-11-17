@@ -127,7 +127,8 @@ private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit)
                 LockMark(); Spacer(Modifier.width(10.dp)); Text("这篇日记已加密", color = Muted, style = MaterialTheme.typography.bodyMedium)
             } else {
                 if (entry.title.isNotBlank()) Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(entry.body.ifBlank { "暂无正文" }, style = MaterialTheme.typography.bodyMedium, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(entry.body.ifBlank { if (entry.document().pictureCount() > 0) "图片记录" else "暂无正文" }, style = MaterialTheme.typography.bodyMedium, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (entry.document().pictureCount() > 0) Text("${entry.document().pictureCount()} 张图片", style = MaterialTheme.typography.bodySmall, color = Pine)
             }
         }
     }

@@ -5,6 +5,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.zpw.jianji.core.images.LocalImages
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -18,6 +23,8 @@ import com.zpw.jianji.feature.settings.*
 
 @Composable
 fun JianjiApp(state: PrototypeState = viewModel()) {
+    val appContext = LocalContext.current.applicationContext
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { LocalImages(appContext) } } }
     val ai: AiViewModel = viewModel()
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner, state) {

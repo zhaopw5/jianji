@@ -8,3 +8,5 @@
 - 后续 Room、备份、加密、AI 按规格逐阶段落地；数据库不得破坏性迁移，导入先校验后事务，加密必须保护标题与正文。
 - 构建入口 scripts/build.ps1；交付前读取测试、Lint 与构建真实结果。电脑渲染不能声称手机实测。
 - .tools/android-user/debug.keystore 是本项目调试升级签名，保留，不提交；local.properties、.tools、dist 不纳入版本控制。
+
+- 0.3.0 按用户要求支持日记/随手记文字图片交错。见 docs/images-guide.md；图片私有副本仅随当前内存预览使用，不进入 AI 或日志。后续持久化/备份/加密必须同时覆盖块顺序与图片文件。
