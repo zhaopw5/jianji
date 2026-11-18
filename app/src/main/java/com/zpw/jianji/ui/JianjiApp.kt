@@ -23,6 +23,7 @@ import com.zpw.jianji.feature.settings.*
 
 @Composable
 fun JianjiApp(state: RecordState = viewModel(factory = RecordState.factory(LocalContext.current))) {
+    val backup: BackupViewModel = viewModel(factory = BackupViewModel.factory(LocalContext.current.applicationContext as android.app.Application, state.repository))
     LaunchedEffect(state.section, state.month, state.ready) { state.rememberNavigation() }
     val ai: AiViewModel = viewModel()
     val owner = LocalLifecycleOwner.current
@@ -39,13 +40,13 @@ fun JianjiApp(state: RecordState = viewModel(factory = RecordState.factory(Local
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
             when (state.page) {
                 Page.HOME -> HomeScreen(state)
-                Page.READ -> ReadScreen(state)
+                Page.READ -> ReadScreen(state, backup)
                 Page.EDIT -> EditorScreen(state)
                 Page.AI -> AiScreen(ai, state::back, { ai.editConfig(); state.page = Page.AI_CONFIG }, { state.page = Page.AI_HISTORY })
                 Page.AI_CONFIG -> AiConfigScreen(ai, state::back)
                 Page.AI_HISTORY -> AiHistoryScreen(ai, state::back)
                 Page.SETTINGS -> SettingsScreen(state::back, { state.page = Page.DATA }, { state.page = Page.PRIVACY })
-                Page.DATA -> DataScreen(state, state::back)
+                Page.DATA -> BackupScreen(state, backup, state::back)
                 Page.PRIVACY -> PrivacyScreen(state::back)
             }
         }

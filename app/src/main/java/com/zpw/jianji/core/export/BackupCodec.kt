@@ -1,0 +1,227 @@
+package com.zpw.jianji.core.export
+
+import android.graphics.BitmapFactory
+import android.util.Base64
+import android.util.JsonReader
+import android.util.JsonToken
+import android.util.JsonWriter
+import com.zpw.jianji.prototype.*
+import java.io.*
+import java.nio.charset.CodingErrorAction
+import java.security.MessageDigest
+import java.time.LocalDate
+import java.util.UUID
+
+class DecodedBackup(val records: List<PreviewEntry>, val attachments: Map<String, File>, val directory: File) : Closeable {
+    override fun close() { directory.deleteRecursively() }
+}
+
+object BackupCodec {
+    fun hash(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input -> val buffer = ByteArray(65536); while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) } }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+    fun write(records: List<PreviewEntry>, imageFile: (String) -> File, output: OutputStream, appVersion: String, checkCancelled: () -> Unit = {}) {
+        require(records.size <= BackupLimits.MAX_RECORDS) { "记录数量超过当前备份格式限制" }
+        records.forEach { BackupLimits.validateRecord(it) }
+        require(records.sumOf { it.document().size.toLong() } <= BackupLimits.MAX_TOTAL_BLOCKS)
+        require(records.sumOf { it.title.length.toLong() + it.document().plainText().length } <= BackupLimits.MAX_TOTAL_TEXT_CHARS)
+        require(records.map { it.id }.distinct().size == records.size)
+        val dates = records.mapNotNull { it.date }; require(dates.distinct().size == dates.size)
+        val names = records.flatMap { it.document().filterIsInstance<DocumentBlock.Picture>().map { p -> p.fileName } }.toSet()
+        var bytes = 0L
+        val files = names.associateWith { name -> imageFile(name).also { file ->
+            require(file.isFile && file.length() in 1..BackupLimits.MAX_IMAGE_BYTES)
+            bytes += file.length(); require(bytes <= BackupLimits.MAX_TOTAL_IMAGE_BYTES)
+        } }
+        var written = 0L
+        val bounded = object : FilterOutputStream(output) {
+            override fun write(b: Int) { written++; require(written <= BackupLimits.MAX_FILE_BYTES); out.write(b) }
+            override fun write(b: ByteArray, off: Int, len: Int) { written += len; require(written <= BackupLimits.MAX_FILE_BYTES); out.write(b, off, len) }
+        }
+        val writer = JsonWriter(OutputStreamWriter(bounded, Charsets.UTF_8))
+        writer.beginObject().name("schemaVersion").value(1).name("appVersion").value(appVersion)
+            .name("exportedAt").value(System.currentTimeMillis()).name("records").beginArray()
+        records.forEach { r ->
+            checkCancelled()
+            writer.beginObject().name("id").value(r.id).name("date").value(r.date?.toString()).name("title").value(r.title)
+                .name("createdAt").value(r.createdAt).name("updatedAt").value(r.updatedAt).name("revision").value(r.revision)
+                .name("locked").value(false).name("blocks").beginArray()
+            r.document().forEach { b ->
+                writer.beginObject().name("id").value(b.id)
+                when (b) {
+                    is DocumentBlock.Text -> writer.name("type").value("text").name("text").value(b.text)
+                    is DocumentBlock.Picture -> writer.name("type").value("image").name("fileName").value(b.fileName)
+                }
+                writer.endObject()
+            }
+            writer.endArray().endObject()
+        }
+        writer.endArray().name("attachments").beginArray()
+        files.forEach { (name, file) ->
+            checkCancelled()
+            val digest = hash(file)
+            writer.beginObject().name("fileName").value(name).name("bytes").value(file.length()).name("sha256").value(digest).name("data").beginArray()
+            file.inputStream().use { input ->
+                val chunk = ByteArray(48 * 1024)
+                while (true) { checkCancelled(); val n = input.read(chunk); if (n < 0) break; writer.value(Base64.encodeToString(chunk, 0, n, Base64.NO_WRAP)) }
+            }
+            check(hash(file) == digest) { "备份期间图片发生变化" }
+            writer.endArray().endObject()
+        }
+        writer.endArray().endObject(); writer.flush()
+    }
+    fun read(input: InputStream, stagingRoot: File, checkCancelled: () -> Unit = {}): DecodedBackup {
+        check(stagingRoot.mkdirs() || stagingRoot.isDirectory)
+        val directory = File(stagingRoot, UUID.randomUUID().toString()).apply { check(mkdir()) }
+        try {
+            var consumed = 0L
+            val bounded = object : FilterInputStream(input) {
+                override fun read(): Int { checkCancelled(); val n = super.read(); if (n >= 0) consumed++; require(consumed <= BackupLimits.MAX_FILE_BYTES); return n }
+                override fun read(b: ByteArray, off: Int, len: Int): Int { checkCancelled(); val n = `in`.read(b, off, len); if (n > 0) consumed += n; require(consumed <= BackupLimits.MAX_FILE_BYTES); return n }
+            }
+            val decoder = Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
+            val guardedReader = object : FilterReader(InputStreamReader(bounded, decoder)) {
+                var quoted = false; var escaped = false; var length = 0
+                fun checkChar(c: Char) {
+                    if (quoted) {
+                        length++; require(length <= 6 * BackupLimits.MAX_TEXT_CHARS + 2) { "JSON 字符串过长" }
+                        if (escaped) escaped = false else if (c == '\\') escaped = true else if (c == '"') quoted = false
+                    } else if (c == '"') { quoted = true; length = 0 }
+                }
+                override fun read(): Int = super.read().also { if (it >= 0) checkChar(it.toChar()) }
+                override fun read(c: CharArray, off: Int, len: Int): Int = super.read(c, off, len).also { n -> if (n > 0) for (i in off until off + n) checkChar(c[i]) }
+            }
+            val reader = JsonReader(guardedReader).apply { isLenient = false }
+            val records = mutableListOf<PreviewEntry>(); val files = linkedMapOf<String, File>()
+            val seen = mutableSetOf<String>(); var total = 0L
+            reader.beginObject()
+            while (reader.hasNext()) {
+                checkCancelled(); val key = reader.nextName(); require(seen.add(key))
+                when (key) {
+                    "schemaVersion" -> require(reader.integer() == 1L) { "不支持的备份版本" }
+                    "appVersion" -> require(reader.string().length <= 100)
+                    "exportedAt" -> require(reader.integer() >= 0)
+                    "records" -> {
+                        reader.beginArray()
+                        var textChars = 0L; var blockCount = 0L
+                        while (reader.hasNext()) {
+                            require(records.size < BackupLimits.MAX_RECORDS)
+                            val record = readRecord(reader); textChars += record.title.length.toLong() + record.body.length; blockCount += record.document().size
+                            require(blockCount <= BackupLimits.MAX_TOTAL_BLOCKS)
+                            require(textChars <= BackupLimits.MAX_TOTAL_TEXT_CHARS); records.add(record); checkCancelled()
+                        }
+                        reader.endArray()
+                    }
+                    "attachments" -> {
+                        reader.beginArray()
+                        while (reader.hasNext()) {
+                            require(files.size < BackupLimits.MAX_TOTAL_BLOCKS)
+                            val fields = mutableSetOf<String>(); var name: String? = null; var length: Long? = null; var digest: String? = null
+                            val temp = File(directory, UUID.randomUUID().toString() + ".part")
+                            var actual = 0L
+                            reader.beginObject()
+                            while (reader.hasNext()) {
+                                val field = reader.nextName(); require(fields.add(field))
+                                when (field) {
+                                    "fileName" -> name = reader.string().also { require(BackupLimits.safeImage(it)) }
+                                    "bytes" -> length = reader.integer().also { require(it in 1..BackupLimits.MAX_IMAGE_BYTES) }
+                                    "sha256" -> digest = reader.string().also { require(it.matches(Regex("[0-9a-f]{64}"))) }
+                                    "data" -> temp.outputStream().use { out ->
+                                        reader.beginArray()
+                                        while (reader.hasNext()) {
+                                            checkCancelled(); val encoded = reader.string()
+                                            require(encoded.isNotEmpty() && encoded.length <= 65536 && encoded.matches(Regex("[A-Za-z0-9+/]*={0,2}")))
+                                            val chunk = Base64.decode(encoded, Base64.NO_WRAP)
+                                            require(Base64.encodeToString(chunk, Base64.NO_WRAP) == encoded)
+                                            actual += chunk.size; total += chunk.size
+                                            require(actual <= BackupLimits.MAX_IMAGE_BYTES && total <= BackupLimits.MAX_TOTAL_IMAGE_BYTES)
+                                            out.write(chunk)
+                                        }
+                                        reader.endArray()
+                                    }
+                                    else -> error("未知附件字段")
+                                }
+                            }
+                            reader.endObject()
+                            require(fields == setOf("fileName", "bytes", "sha256", "data"))
+                            require(actual == length && hash(temp) == digest && !files.containsKey(name)) { "图片缺失、重复或校验失败" }
+                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            temp.inputStream().use { BitmapFactory.decodeStream(it, null, bounds) }
+                            require(bounds.outWidth > 0 && bounds.outHeight > 0 && bounds.outWidth.toLong() * bounds.outHeight <= 100_000_000)
+                            require(bounds.outMimeType == if (name!!.endsWith(".png")) "image/png" else "image/jpeg")
+                            var sample = 1
+                            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 512) sample *= 2
+                            val decoded = temp.inputStream().use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+                                ?: error("图片无法解码")
+                            decoded.recycle()
+                            val file = File(directory, name!!); check(temp.renameTo(file)); files[name!!] = file
+                        }
+                        reader.endArray()
+                    }
+                    else -> error("未知备份字段")
+                }
+            }
+            reader.endObject(); require(reader.peek() == JsonToken.END_DOCUMENT)
+            require(seen == setOf("schemaVersion", "appVersion", "exportedAt", "records", "attachments"))
+            require(records.map { it.id }.distinct().size == records.size) { "重复记录 ID" }
+            val dates = records.mapNotNull { it.date }; require(dates.distinct().size == dates.size) { "重复日记日期" }
+            val referenced = records.flatMap { it.document().filterIsInstance<DocumentBlock.Picture>().map { p -> p.fileName } }.toSet()
+            require(referenced == files.keys) { "图片引用不完整" }
+            return DecodedBackup(records, files, directory)
+        } catch (e: Throwable) { directory.deleteRecursively(); throw e }
+    }
+    private fun JsonReader.string(): String {
+        require(peek() == JsonToken.STRING) { "字段需要字符串" }
+        return nextString()
+    }
+    private fun JsonReader.integer(): Long {
+        require(peek() == JsonToken.NUMBER) { "字段需要整数" }
+        val token = nextString()
+        require(token.matches(Regex("-?(0|[1-9][0-9]*)")))
+        return token.toLong()
+    }
+    private fun readRecord(reader: JsonReader): PreviewEntry {
+        val seen = mutableSetOf<String>(); var id = ""; var date: LocalDate? = null; var title = ""; var created = 0L; var updated = 0L; var revision = 0L
+        val blocks = mutableListOf<DocumentBlock>()
+        reader.beginObject()
+        while (reader.hasNext()) {
+            val key = reader.nextName(); require(seen.add(key))
+            when (key) {
+                "id" -> id = reader.string().also { require(BackupLimits.safeId(it)) }
+                "date" -> if (reader.peek() == JsonToken.NULL) reader.nextNull() else date = LocalDate.parse(reader.string())
+                "title" -> title = reader.string().also { require(it.length <= BackupLimits.MAX_TITLE_CHARS) }
+                "createdAt" -> created = reader.integer()
+                "updatedAt" -> updated = reader.integer()
+                "revision" -> revision = reader.integer()
+                "locked" -> require(!reader.nextBoolean()) { "当前版本不支持恢复加密记录" }
+                "blocks" -> {
+                    reader.beginArray(); var chars = 0L
+                    while (reader.hasNext()) {
+                        require(blocks.size < BackupLimits.MAX_BLOCKS)
+                        val fields = linkedMapOf<String, String>(); reader.beginObject()
+                        while (reader.hasNext()) {
+                            val field = reader.nextName(); require(field in setOf("id", "type", "text", "fileName") && !fields.containsKey(field))
+                            fields[field] = reader.string().also {
+                                require(it.length <= when (field) { "id" -> 128; "type" -> 16; "fileName" -> 40; else -> BackupLimits.MAX_TEXT_CHARS })
+                            }
+                        }
+                        reader.endObject()
+                        val blockId = fields["id"] ?: error("缺少内容 ID")
+                        blocks.add(when (fields["type"]) {
+                            "text" -> { require(fields.keys == setOf("id", "type", "text")); val text = fields.getValue("text"); chars += text.length; require(chars <= BackupLimits.MAX_TEXT_CHARS); DocumentBlock.Text(text, blockId) }
+                            "image" -> { require(fields.keys == setOf("id", "type", "fileName")); DocumentBlock.Picture(fields.getValue("fileName"), blockId) }
+                            else -> error("未知内容类型")
+                        })
+                    }
+                    reader.endArray()
+                }
+                else -> error("未知记录字段")
+            }
+        }
+        reader.endObject()
+        require(seen == setOf("id", "date", "title", "createdAt", "updatedAt", "revision", "locked", "blocks"))
+        return PreviewEntry(id, date, title, blocks.plainText(), false, created, blocks, updated, revision).also(BackupLimits::validateRecord)
+    }
+}

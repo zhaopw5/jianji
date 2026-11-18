@@ -63,7 +63,9 @@ class ImageEditorFlowTest {
         compose.activityRule.scenario.recreate()
         compose.runOnIdle { assertEquals(1, state.draftBlocks.pictureCount()) }
         compose.onNodeWithContentDescription("返回").performClick()
+        compose.awaitRecordCondition { state.page == Page.HOME && !state.busy }
         compose.onNodeWithText("午后的光").performClick()
+        compose.awaitRecordCondition { state.page == Page.READ }
         compose.waitUntil(10000) { shadowOf(Looper.getMainLooper()).idle(); compose.onAllNodesWithContentDescription("记录图片，点击查看大图").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("散步时看到的树影。").assertExists()
         compose.onNodeWithText("回家后继续写。").assertExists()

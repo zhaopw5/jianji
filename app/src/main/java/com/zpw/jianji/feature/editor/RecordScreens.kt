@@ -26,6 +26,9 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.focus.onFocusChanged
+import com.zpw.jianji.feature.settings.BackupViewModel
+import com.zpw.jianji.core.export.ReadableExport
+import android.content.Intent
 
 @Composable
 fun EditorScreen(state: RecordState) {
@@ -78,13 +81,15 @@ fun EditorScreen(state: RecordState) {
 }
 
 @Composable
-fun ReadScreen(state: RecordState) {
+fun ReadScreen(state: RecordState, backup: BackupViewModel) {
     val entry = state.active ?: return
     var menu by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var converting by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
+    val context = LocalContext.current
+    val exportText = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { backup.export(it, "txt") }
     Column(Modifier.fillMaxSize()) {
         PageHeader(if (entry.date != null) "日记" else "随手记", state::back) {
             if (!entry.locked) TextButton(onClick = state::edit) { Text("编辑") }
@@ -94,7 +99,11 @@ fun ReadScreen(state: RecordState) {
                     if (!entry.locked) {
                         if (entry.date == null) QuietMenuItem(text = { Text("转成日记") }, onClick = { menu = false; state.refreshToday(); converting = true })
                         QuietMenuItem(text = { Text("复制全文") }, onClick = { clipboard.setPrimaryClip(ClipData.newPlainText("简记试用文字", listOf(entry.title, entry.body).filter { it.isNotBlank() }.joinToString("\n\n"))); menu = false; notice = if (entry.document().pictureCount() > 0) "已复制文字，图片不包含在剪贴板中。" else "已复制文字" })
-                        QuietMenuItem(text = { Text("导出 TXT") }, onClick = { menu = false; notice = "导出将在本地保存功能完成后提供。" })
+                        QuietMenuItem(text = { Text("导出 TXT") }, onClick = { menu = false; backup.pendingTextRecord = entry; exportText.launch("简记_${entry.date ?: entry.id}.txt") })
+                        QuietMenuItem(text = { Text("系统分享") }, onClick = {
+                            menu = false
+                            backup.shareRecord(entry)
+                        })
                         QuietMenuItem(text = { Text("加密记录") }, onClick = { menu = false; notice = "加密尚未接入，这条记录没有被加密。" })
                     }
                     if (!entry.locked) HorizontalDivider(color = Line, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
@@ -122,13 +131,15 @@ fun ReadScreen(state: RecordState) {
                 if (entry.body.isBlank() && entry.document().pictureCount() == 0) Text("暂无正文", color = Muted)
                 HorizontalDivider(color = Line)
                 Text("已保存到本机", style = MaterialTheme.typography.bodySmall, color = Muted)
+                if (entry.document().pictureCount() > 0) Text("TXT 和文字分享只包含图片位置提示；完整图片请使用数据管理中的 JSON 或 ZIP 导出。", style = MaterialTheme.typography.bodySmall, color = Muted)
+                backup.status?.let { InfoNote(it) }
             }
         }
     }
     state.lastError?.let { error -> AlertDialog(onDismissRequest = { state.lastError = null }, title = { Text("操作未完成") }, text = { Text(error) }, confirmButton = { TextButton(onClick = { state.lastError = null }) { Text("知道了") } }) }
     if (converting) ConvertToDiaryDialog(state) { converting = false }
     if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("删除这条记录？") },
-        text = { Text("删除后无法撤销。备份功能尚未提供，请确认不再需要这条记录。") },
+        text = { Text("删除后不能直接撤销。建议先在数据管理导出完整备份，再确认是否删除。") },
         confirmButton = { TextButton(onClick = { deleting = false; state.deleteActive() }) { Text("确认删除") } },
         dismissButton = { TextButton(onClick = { deleting = false }) { Text("取消") } })
     notice?.let { message -> AlertDialog(onDismissRequest = { notice = null }, title = { Text("提示") }, text = { Text(message) }, confirmButton = { TextButton(onClick = { notice = null }) { Text("知道了") } }) }

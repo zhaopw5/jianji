@@ -11,6 +11,17 @@ sealed interface DocumentBlock {
 fun List<DocumentBlock>.plainText(): String = filterIsInstance<DocumentBlock.Text>().filter { it.text.isNotEmpty() }.joinToString("\n\n") { it.text }
 fun List<DocumentBlock>.pictureCount(): Int = count { it is DocumentBlock.Picture }
 
+/** Imported image-only documents need editable text slots without discarding any picture. */
+fun List<DocumentBlock>.withTextSlots(): List<DocumentBlock> {
+    val result = mutableListOf<DocumentBlock>()
+    forEach { block ->
+        if (block is DocumentBlock.Picture && (result.isEmpty() || result.last() is DocumentBlock.Picture)) result.add(DocumentBlock.Text())
+        result.add(block)
+    }
+    if (result.isEmpty() || result.last() is DocumentBlock.Picture) result.add(DocumentBlock.Text())
+    return result
+}
+
 fun insertPicture(blocks: List<DocumentBlock>, textId: String, offset: Int, fileName: String): List<DocumentBlock> {
     val index = blocks.indexOfFirst { it.id == textId && it is DocumentBlock.Text }
     require(index >= 0) { "找不到插入位置，请重新点击正文。" }

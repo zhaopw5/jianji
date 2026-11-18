@@ -7,6 +7,13 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ImageDocumentTest {
+    @Test fun importedAdjacentImagesGainTextSlotsWithoutLosingOrder() {
+        val pictures = listOf(DocumentBlock.Picture("one.png"), DocumentBlock.Picture("two.png"))
+        val editable = pictures.withTextSlots()
+        assertEquals(5, editable.size)
+        assertTrue(editable.first() is DocumentBlock.Text && editable.last() is DocumentBlock.Text)
+        assertEquals(pictures, editable.filterIsInstance<DocumentBlock.Picture>())
+    }
     @Test fun pictureSplitsAtCursorAndRemovalRestoresText() {
         val text = DocumentBlock.Text("图片前\n图片后")
         val result = insertPicture(listOf(text), text.id, 4, "photo.jpg")

@@ -60,6 +60,15 @@ class LocalImages(context: Context) {
         }
     }
     fun delete(name: String) { file(name).delete() }
+    fun installVerified(source: File): String {
+        val name = UUID.randomUUID().toString() + if (source.name.endsWith(".png")) ".png" else ".jpg"
+        val target = file(name); val pending = File(directory, "$name.pending")
+        try {
+            source.inputStream().use { input -> FileOutputStream(pending).use { out -> input.copyTo(out); out.fd.sync() } }
+            Files.move(pending.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            return name
+        } finally { pending.delete() }
+    }
 
     fun importImage(uri: Uri, checkCancelled: () -> Unit = {}): String {
         checkCancelled()

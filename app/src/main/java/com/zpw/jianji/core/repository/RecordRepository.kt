@@ -11,6 +11,7 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import com.zpw.jianji.core.export.BackupLimits
 
 class RecordConflictException : Exception("记录已变化，请重新打开后重试")
 class RecordStorageException(cause: Throwable? = null) : Exception("保存失败，请保留当前内容并重试", cause)
@@ -31,7 +32,25 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         val old = all.find { it.id == entry.id }
         if ((old?.revision ?: 0) != expected || (old == null && expected != 0L)) throw RecordConflictException()
         if (old?.locked == true) throw RecordStorageException()
+        BackupLimits.validateStructure(entry)
+        require(entry.title.length <= maxOf(BackupLimits.MAX_TITLE_CHARS, old?.title?.length ?: 0))
+        require(entry.document().size <= maxOf(BackupLimits.MAX_BLOCKS, old?.document()?.size ?: 0))
+        require(entry.document().plainText().length <= maxOf(BackupLimits.MAX_TEXT_CHARS, old?.body?.length ?: 0))
+        entry.document().filterIsInstance<DocumentBlock.Text>().forEach { text ->
+            val previousBytes = old?.document()?.filterIsInstance<DocumentBlock.Text>()?.firstOrNull { it.id == text.id }?.text?.toByteArray(Charsets.UTF_8)?.size ?: 0
+            require(text.text.toByteArray(Charsets.UTF_8).size <= maxOf(BackupLimits.MAX_BLOCK_TEXT_BYTES, previousBytes))
+        }
+        require(all.size < BackupLimits.MAX_RECORDS || old != null)
+        val oldTotalText = all.sumOf { it.title.length.toLong() + it.body.length }
+        val newTotalText = all.filterNot { it.id == entry.id }.sumOf { it.title.length.toLong() + it.body.length } + entry.title.length + entry.document().plainText().length
+        require(newTotalText <= maxOf(BackupLimits.MAX_TOTAL_TEXT_CHARS, oldTotalText))
+        val oldTotalBlocks = all.sumOf { it.document().size.toLong() }
+        require(oldTotalBlocks - (old?.document()?.size ?: 0) + entry.document().size <= maxOf(BackupLimits.MAX_TOTAL_BLOCKS.toLong(), oldTotalBlocks))
         val blocks = entry.document()
+        val attachmentNames = (all.filterNot { it.id == entry.id }.flatMap { it.document() } + blocks)
+            .filterIsInstance<DocumentBlock.Picture>().map { it.fileName }.toSet()
+        val oldImageBytes = all.flatMap { it.document().filterIsInstance<DocumentBlock.Picture>().map { p -> p.fileName } }.toSet().sumOf { attachmentResolver(it).length() }
+        require(attachmentNames.sumOf { attachmentResolver(it).length() } <= maxOf(BackupLimits.MAX_TOTAL_IMAGE_BYTES, oldImageBytes))
         if (old == null && entry.title.isBlank() && blocks.all { it is DocumentBlock.Text && it.text.isBlank() }) return entry.copy(revision = 0)
         if (entry.date != null && all.any { it.date == entry.date && it.id != entry.id }) throw RecordConflictException()
         require(blocks.count { it is DocumentBlock.Picture } <= 12)
@@ -53,6 +72,39 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         dao.insertBlocks(blocks.mapIndexed { i, b -> BlockEntity(saved.id, i, b.id, (b as? DocumentBlock.Text)?.text, (b as? DocumentBlock.Picture)?.fileName) })
         return saved
     }
+    suspend fun restoreBatch(records: List<PreviewEntry>, removeIds: Set<String>, expected: Map<String, Long>): List<PreviewEntry> = guarded { db.withTransaction {
+        val before = load()
+        if (before.associate { it.id to it.revision } != expected) throw RecordConflictException()
+        require(removeIds.all { id -> before.any { it.id == id && !it.locked } })
+        require(records.map { it.id }.distinct().size == records.size)
+        require(records.none { incoming -> before.any { it.id == incoming.id && it.id !in removeIds } })
+        records.forEach(BackupLimits::validateRecord)
+        val finalRecords = before.filterNot { it.id in removeIds } + records
+        require(finalRecords.size <= BackupLimits.MAX_RECORDS)
+        require(finalRecords.sumOf { it.title.length.toLong() + it.document().plainText().length } <= BackupLimits.MAX_TOTAL_TEXT_CHARS)
+        require(finalRecords.sumOf { it.document().size.toLong() } <= BackupLimits.MAX_TOTAL_BLOCKS)
+        val dates = finalRecords.mapNotNull { it.date }; require(dates.distinct().size == dates.size)
+        val files = finalRecords.flatMap { it.document().filterIsInstance<DocumentBlock.Picture>().map { p -> p.fileName } }.toSet()
+        require(files.sumOf { attachmentResolver(it).length() } <= BackupLimits.MAX_TOTAL_IMAGE_BYTES)
+        val incomingFiles = records.flatMap { it.document().filterIsInstance<DocumentBlock.Picture>().map { p -> p.fileName } }.toSet()
+        incomingFiles.forEach { name ->
+            val file = attachmentResolver(name); require(file.isFile && file.length() in 1..BackupLimits.MAX_IMAGE_BYTES)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            file.inputStream().use { BitmapFactory.decodeStream(it, null, bounds) }
+            require(bounds.outWidth > 0 && bounds.outHeight > 0)
+            val hash = com.zpw.jianji.core.export.BackupCodec.hash(file)
+            dao.attachment(AttachmentEntity(name, bounds.outWidth, bounds.outHeight, file.length(), hash, bounds.outMimeType ?: "application/octet-stream"))
+        }
+        // A single transaction: preflight every row, then replace rows and ordered blocks without quadratic reloading.
+        removeIds.forEach { dao.delete(it) }
+        records.forEach { incoming ->
+            val revision = maxOf(incoming.revision, (expected[incoming.id] ?: 0) + 1, 1)
+            dao.insert(RecordEntity(incoming.id, incoming.date?.toString(), incoming.title, false, incoming.createdAt, incoming.updatedAt, revision))
+            dao.insertBlocks(incoming.document().mapIndexed { index, block -> BlockEntity(incoming.id, index, block.id,
+                (block as? DocumentBlock.Text)?.text, (block as? DocumentBlock.Picture)?.fileName) })
+        }
+        load()
+    } }
     suspend fun delete(id: String, expectedRevision: Long) = guarded { db.withTransaction {
         val old = load().find { it.id == id } ?: throw RecordConflictException()
         if (old.revision != expectedRevision) throw RecordConflictException()
@@ -69,8 +121,8 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
             require(append && !target.locked)
             val added = (if (note.title.isBlank()) emptyList() else listOf(DocumentBlock.Text(note.title))) + note.document()
             val blocks = target.document() + added.map { when (it) { is DocumentBlock.Text -> it.copy(id = UUID.randomUUID().toString()); is DocumentBlock.Picture -> it.copy(id = UUID.randomUUID().toString()) } }
-            val saved = persist(target.copy(blocks = blocks), target.revision)
             dao.delete(note.id)
+            val saved = persist(target.copy(blocks = blocks), target.revision)
             saved
         }
     } }

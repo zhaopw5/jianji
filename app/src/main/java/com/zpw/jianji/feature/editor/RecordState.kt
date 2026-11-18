@@ -167,7 +167,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     }
     fun edit() { val entry = active ?: return; if (!entry.locked && !busy) beginDraft(entry, true) }
     private fun beginDraft(entry: PreviewEntry, reading: Boolean) {
-        editorToken++; active = entry; titleState = entry.title; draftBlocks = entry.document(); draftValues.clear()
+        editorToken++; active = entry; titleState = entry.title; draftBlocks = entry.document().withTextSlots(); draftValues.clear()
         LocalImages.protectDraft(draftBlocks.filterIsInstance<DocumentBlock.Picture>().map { it.fileName })
         localVersion = 0; committedVersion = 0; savedVersionState = 0; localVersionState = 0
         saveError = null; saveConflict = false; imageStatus = null; returnToRead = reading

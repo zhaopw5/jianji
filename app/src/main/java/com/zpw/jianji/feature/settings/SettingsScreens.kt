@@ -21,32 +21,7 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
         HorizontalDivider()
         Text("关于简记", style = MaterialTheme.typography.titleLarge)
         Text("记录日常，也留住偶然的念头。", color = Muted)
-        InfoNote("日记与随手记的文字、图片自动保存到本机。备份恢复、记录加密尚未实现；AI 对话历史仍仅本次运行保留。")
-    }
-    }
-}
-
-@Composable
-fun DataScreen(state: RecordState, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        PageHeader("数据管理", onBack)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        InfoNote("记录已保存在本机。完整备份尚未提供，卸载应用或清除数据会删除本机记录，请暂勿保存唯一一份重要内容。")
-        if (state.legacyCount > 0) {
-            Text("找到 ${state.legacyCount} 张旧预览版图片", style = MaterialTheme.typography.titleMedium)
-            Text("可以恢复为新的随手记。旧版文字与排列关系无法恢复，原图片文件不会删除。", color = Muted)
-            OutlinedButton(onClick = state::recoverLegacyPictures, enabled = !state.busy) { Text("恢复旧版图片") }
-        }
-        state.lastError?.let { InfoNote(it) }
-        Text("带走文字", style = MaterialTheme.typography.headlineSmall)
-        Text("TXT 用于直接阅读；批量导出时，ZIP 将多个文本文件打包。它们不是完整恢复备份。", color = Muted)
-        OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("导出 TXT / ZIP · 待接入") }
-        HorizontalDivider()
-        Text("完整备份", style = MaterialTheme.typography.headlineSmall)
-        Text("JSON 用于保留记录结构与完整恢复。后续导入会先校验文件并预览冲突，重复记录默认保留本机内容。", color = Muted)
-        OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("导出 JSON 备份 · 待接入") }
-        OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) { Text("导入 JSON 备份 · 待接入") }
-        Text("导入与导出将在后续版本提供。", color = Muted)
+        InfoNote("日记与随手记的文字、图片自动保存到本机。已支持完整 JSON 备份恢复与可读导出；记录加密尚未实现；AI 对话历史仍仅本次运行保留。")
     }
     }
 }

@@ -63,7 +63,7 @@ class RecordRepositoryTest {
     @Test fun failedAttachmentsAndOverflowLeaveBothRecordsIntact() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, JianjiDatabase::class.java).allowMainThreadQueries().build()
-        val file = java.io.File(context.cacheDir, "repo-test-${System.nanoTime()}.png")
+        val file = java.io.File(context.cacheDir, java.util.UUID.randomUUID().toString() + ".png")
         val bitmap = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         bitmap.recycle()
