@@ -25,7 +25,8 @@ object BackupLimits {
             blocks.filterIsInstance<DocumentBlock.Text>().any { it.text.toByteArray(Charsets.UTF_8).size > MAX_BLOCK_TEXT_BYTES } || blocks.pictureCount() > 12) throw BackupCapacityException()
     }
     fun validateStructure(entry: PreviewEntry) {
-        require(!entry.locked && safeId(entry.id))
+        require(safeId(entry.id))
+        if (entry.locked) { require(entry.title.isEmpty() && entry.body.isEmpty() && entry.blocks.isEmpty()); com.zpw.jianji.core.security.EncryptedPayload.parse(requireNotNull(entry.encryptedPayload)) } else require(entry.encryptedPayload == null)
         require(entry.createdAt >= 0 && entry.updatedAt >= 0 && entry.revision in 0..1_000_000_000_000L)
         require(entry.date == null || entry.date.year in 1..9999)
         val blocks = entry.document()

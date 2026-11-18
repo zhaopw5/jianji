@@ -25,11 +25,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun RecordPicture(picture: DocumentBlock.Picture, onRemove: (() -> Unit)? = null) {
+fun RecordPicture(picture: DocumentBlock.Picture, onRemove: (() -> Unit)? = null, encryptedBytes: ByteArray? = null) {
     val context = LocalContext.current
-    val bitmap by produceState<android.graphics.Bitmap?>(null, picture.fileName) {
-        value = withContext(Dispatchers.IO) { runCatching { LocalImages(context).decode(picture.fileName) }.getOrNull() }
+    val bitmap by produceState<android.graphics.Bitmap?>(null, picture.fileName, encryptedBytes) {
+        value = withContext(Dispatchers.IO) { runCatching {
+            if(encryptedBytes == null) LocalImages(context).decode(picture.fileName)
+            else {
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeByteArray(encryptedBytes, 0, encryptedBytes.size, bounds)
+                var sample = 1
+                while(maxOf(bounds.outWidth, bounds.outHeight) / sample > 1200) sample *= 2
+                android.graphics.BitmapFactory.decodeByteArray(encryptedBytes, 0, encryptedBytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            }
+        }.getOrNull() }
     }
+    DisposableEffect(bitmap) { val owned = bitmap; onDispose { if(encryptedBytes != null) owned?.recycle() } }
     var preview by remember { mutableStateOf(false) }
     var remove by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().testTag("image-${picture.id}"), verticalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -16,7 +16,8 @@ data class PreviewEntry(
     val createdAt: Long = System.currentTimeMillis(),
     val blocks: List<DocumentBlock> = emptyList(),
     val updatedAt: Long = createdAt,
-    val revision: Long = 0
+    val revision: Long = 0,
+    val encryptedPayload: String? = null
 ) {
     fun document(): List<DocumentBlock> = blocks.ifEmpty { listOf(DocumentBlock.Text(body, id + "-body")) }
 }

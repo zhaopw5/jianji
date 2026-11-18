@@ -54,7 +54,7 @@ fun BackupScreen(state: RecordState, backup: BackupViewModel, onBack: () -> Unit
                     TextButton(onClick = { undo = true }, enabled = !backup.busy) { Text("撤销上次恢复") }
                 }
                 if (state.legacyCount > 0) OutlinedButton(onClick = state::recoverLegacyPictures, enabled = !state.busy && !backup.busy) { Text("恢复旧版图片（${state.legacyCount} 张）") }
-                Text("备份文件当前未加密，请保存到你信任的位置。上限：10000 条记录、图片共 1GiB、单图 20MiB、总文字 1600 万字符；文件最多 2GiB。", style = MaterialTheme.typography.bodySmall, color = Muted)
+                Text("普通记录在备份中仍是明文，加密记录保留密文，请保管好备份和密码。上限：10000 条记录、图片共 1GiB、单图 20MiB、总文字 1600 万字符；文件最多 2GiB。", style = MaterialTheme.typography.bodySmall, color = Muted)
             }
         } else {
             val conflicts = plan.rows.count { it.kind == ImportKind.CONFLICT }
@@ -65,7 +65,7 @@ fun BackupScreen(state: RecordState, backup: BackupViewModel, onBack: () -> Unit
                 items(plan.rows, key = { it.incoming.id }) { row ->
                     Column {
                         Text(row.incoming.date?.toString() ?: "随手记", color = Pine)
-                        Text("备份：" + row.incoming.title.ifBlank { row.incoming.body.take(80).ifBlank { "图片记录或空内容" } })
+                        Text("备份：" + if (row.incoming.locked) "已加密记录（恢复后需原密码）" else row.incoming.title.ifBlank { row.incoming.body.take(80).ifBlank { "图片记录或空内容" } })
                         Text("修改时间：${displayTime(row.incoming.updatedAt)}", style = MaterialTheme.typography.bodySmall, color = Muted)
                         row.locals.forEach { local -> Text("本机：" + if (local.locked) "已加密记录" else local.title.ifBlank { local.body.take(80) }); Text("修改时间：${displayTime(local.updatedAt)}", style = MaterialTheme.typography.bodySmall, color = Muted) }
                         when (row.kind) {

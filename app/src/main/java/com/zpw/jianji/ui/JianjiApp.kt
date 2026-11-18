@@ -20,24 +20,31 @@ import com.zpw.jianji.feature.home.HomeScreen
 import com.zpw.jianji.feature.editor.*
 import com.zpw.jianji.feature.ai.*
 import com.zpw.jianji.feature.settings.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 
 @Composable
 fun JianjiApp(state: RecordState = viewModel(factory = RecordState.factory(LocalContext.current))) {
     val backup: BackupViewModel = viewModel(factory = BackupViewModel.factory(LocalContext.current.applicationContext as android.app.Application, state.repository))
     LaunchedEffect(state.section, state.month, state.ready) { state.rememberNavigation() }
+    LaunchedEffect(state.unlocked) {
+        while (state.unlocked) { kotlinx.coroutines.delay(1000); if (System.currentTimeMillis() - state.lastInteraction > 5 * 60 * 1000) state.lockSensitive() }
+    }
     val ai: AiViewModel = viewModel()
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner, state) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) state.refreshToday()
-            if (event == Lifecycle.Event.ON_STOP) state.onBackground()
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) state.onBackground()
         }
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
     BackHandler(enabled = state.page != Page.HOME) { state.back() }
     Surface(Modifier.fillMaxSize(), color = Paper) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+        Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().pointerInput(state.unlocked) {
+            if(state.unlocked) awaitPointerEventScope { while(true) { awaitPointerEvent(PointerEventPass.Initial); state.lastInteraction = System.currentTimeMillis() } }
+        }) {
             when (state.page) {
                 Page.HOME -> HomeScreen(state)
                 Page.READ -> ReadScreen(state, backup)
@@ -47,7 +54,7 @@ fun JianjiApp(state: RecordState = viewModel(factory = RecordState.factory(Local
                 Page.AI_HISTORY -> AiHistoryScreen(ai, state::back)
                 Page.SETTINGS -> SettingsScreen(state::back, { state.page = Page.DATA }, { state.page = Page.PRIVACY })
                 Page.DATA -> BackupScreen(state, backup, state::back)
-                Page.PRIVACY -> PrivacyScreen(state::back)
+                Page.PRIVACY -> PrivacyScreen(state, state::back)
             }
         }
     }

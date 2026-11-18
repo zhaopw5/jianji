@@ -12,6 +12,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import com.zpw.jianji.core.export.BackupLimits
+import com.zpw.jianji.core.security.EncryptedPayload
+import com.zpw.jianji.core.export.BackupCodec
 
 class RecordConflictException : Exception("记录已变化，请重新打开后重试")
 class RecordStorageException(cause: Throwable? = null) : Exception("保存失败，请保留当前内容并重试", cause)
@@ -19,15 +21,20 @@ class RecordStorageException(cause: Throwable? = null) : Exception("保存失败
 class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (String) -> File) {
     private val dao get() = db.records()
     private suspend fun load(): List<PreviewEntry> = dao.records().map { r ->
-        val blocks = dao.blocks(r.id).map { b -> b.attachmentId?.let { DocumentBlock.Picture(it, b.blockId) } ?: DocumentBlock.Text(b.text.orEmpty(), b.blockId) }
-        PreviewEntry(r.id, r.date?.let(LocalDate::parse), r.title, blocks.plainText(), r.locked, r.createdAt, blocks, r.updatedAt, r.revision)
+        val blocks = (if (r.locked) emptyList() else dao.blocks(r.id)).map { b -> b.attachmentId?.let { DocumentBlock.Picture(it, b.blockId) } ?: DocumentBlock.Text(b.text.orEmpty(), b.blockId) }
+        PreviewEntry(r.id, r.date?.let(LocalDate::parse), if(r.locked) "" else r.title, blocks.plainText(), r.locked, r.createdAt, blocks, r.updatedAt, r.revision, r.encryptedPayload)
     }
     suspend fun list(): List<PreviewEntry> = guarded { db.withTransaction { load() } }
     fun observe(): Flow<List<PreviewEntry>> = dao.observeRecords().map { list() }
-    suspend fun referencedAttachments(): Set<String> = guarded { dao.referenced().toSet() }
+    suspend fun referencedAttachments(): Set<String> = guarded { db.withTransaction {
+        val records = load().flatMap { if (it.locked && it.encryptedPayload != null) EncryptedPayload.parse(it.encryptedPayload).envelopes().map { e -> e.fileName } else it.document().filterIsInstance<DocumentBlock.Picture>().map { p -> p.fileName } }.toMutableSet()
+        dao.password()?.let { records.add(com.zpw.jianji.core.security.CipherEnvelope.fromJson(org.json.JSONObject(it.verifier)).fileName) }
+        records
+    } }
     suspend fun get(id: String): PreviewEntry? = list().find { it.id == id }
     suspend fun save(entry: PreviewEntry, expectedRevision: Long): PreviewEntry = guarded { db.withTransaction { persist(entry, expectedRevision) } }
     private suspend fun persist(entry: PreviewEntry, expected: Long): PreviewEntry {
+        require(!entry.locked && entry.encryptedPayload == null)
         val all = load()
         val old = all.find { it.id == entry.id }
         if ((old?.revision ?: 0) != expected || (old == null && expected != 0L)) throw RecordConflictException()
@@ -75,7 +82,7 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
     suspend fun restoreBatch(records: List<PreviewEntry>, removeIds: Set<String>, expected: Map<String, Long>): List<PreviewEntry> = guarded { db.withTransaction {
         val before = load()
         if (before.associate { it.id to it.revision } != expected) throw RecordConflictException()
-        require(removeIds.all { id -> before.any { it.id == id && !it.locked } })
+        require(removeIds.all { id -> before.any { it.id == id } })
         require(records.map { it.id }.distinct().size == records.size)
         require(records.none { incoming -> before.any { it.id == incoming.id && it.id !in removeIds } })
         records.forEach(BackupLimits::validateRecord)
@@ -97,14 +104,58 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         }
         // A single transaction: preflight every row, then replace rows and ordered blocks without quadratic reloading.
         removeIds.forEach { dao.delete(it) }
+        records.filter { it.locked }.forEach { verifyCipher(it) }
         records.forEach { incoming ->
             val revision = maxOf(incoming.revision, (expected[incoming.id] ?: 0) + 1, 1)
-            dao.insert(RecordEntity(incoming.id, incoming.date?.toString(), incoming.title, false, incoming.createdAt, incoming.updatedAt, revision))
-            dao.insertBlocks(incoming.document().mapIndexed { index, block -> BlockEntity(incoming.id, index, block.id,
+            dao.insert(RecordEntity(incoming.id, incoming.date?.toString(), incoming.title, incoming.locked, incoming.createdAt, incoming.updatedAt, revision, incoming.encryptedPayload))
+            dao.insertBlocks((if(incoming.locked) emptyList() else incoming.document()).mapIndexed { index, block -> BlockEntity(incoming.id, index, block.id,
                 (block as? DocumentBlock.Text)?.text, (block as? DocumentBlock.Picture)?.fileName) })
         }
         load()
     } }
+    private fun verifyCipher(record: PreviewEntry) {
+        require(record.locked && record.title.isEmpty() && record.body.isEmpty() && record.blocks.isEmpty())
+        EncryptedPayload.parse(requireNotNull(record.encryptedPayload)).envelopes().forEach { envelope ->
+            val file = attachmentResolver(envelope.fileName)
+            require(file.isFile && file.length() == envelope.bytes && BackupCodec.hash(file) == envelope.sha256)
+        }
+    }
+    suspend fun sealBatch(updates: List<PreviewEntry>, expected: Map<String, Long>, verifier: String? = null): List<PreviewEntry> = guarded {
+        db.openHelper.writableDatabase.query("PRAGMA secure_delete=ON").use { check(it.moveToFirst() && it.getInt(0) == 1) }
+        db.withTransaction {
+            val before = load()
+            updates.forEach { update ->
+                val old = before.firstOrNull { it.id == update.id } ?: throw RecordConflictException()
+                if (old.revision != expected[old.id]) throw RecordConflictException()
+                if (!old.locked) {
+                    val own = old.document().filterIsInstance<DocumentBlock.Picture>().map { it.fileName }.toSet()
+                    val others = before.filter { it.id != old.id && !it.locked }.flatMap { it.document().filterIsInstance<DocumentBlock.Picture>().map { p -> p.fileName } }.toSet()
+                    require(own.intersect(others).isEmpty()) { "图片存在其他明文引用" }
+                }
+                verifyCipher(update)
+            }
+            updates.forEach { update ->
+                val old = before.first { it.id == update.id }
+                dao.clearBlocks(update.id)
+                dao.update(RecordEntity(old.id, old.date?.toString(), "", true, old.createdAt, System.currentTimeMillis(), old.revision + 1, update.encryptedPayload))
+            }
+            if (verifier != null) dao.setPassword(PasswordEntity(verifier = verifier))
+            load()
+        }
+    }
+    suspend fun unseal(entry: PreviewEntry, expectedRevision: Long): PreviewEntry = guarded {
+        db.withTransaction {
+            val old = load().firstOrNull { it.id == entry.id } ?: throw RecordConflictException()
+            if (!old.locked || old.revision != expectedRevision) throw RecordConflictException()
+            dao.update(RecordEntity(old.id, old.date?.toString(), "", false, old.createdAt, old.updatedAt, old.revision, null))
+            persist(entry.copy(locked = false, encryptedPayload = null), expectedRevision)
+        }
+    }
+    suspend fun compactSensitiveStorage() = guarded {
+        db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { cursor ->
+            if (cursor.moveToFirst()) check(cursor.getInt(0) == 0) { "数据库正在使用，敏感清理未完成" }
+        }
+    }
     suspend fun delete(id: String, expectedRevision: Long) = guarded { db.withTransaction {
         val old = load().find { it.id == id } ?: throw RecordConflictException()
         if (old.revision != expectedRevision) throw RecordConflictException()

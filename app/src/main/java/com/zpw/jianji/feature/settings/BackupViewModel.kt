@@ -18,7 +18,7 @@ import com.zpw.jianji.core.repository.RecordRepository
 import com.zpw.jianji.prototype.PreviewEntry
 import kotlinx.coroutines.*
 
-class BackupViewModel(app: Application, repository: RecordRepository) : AndroidViewModel(app) {
+class BackupViewModel(app: Application, private val repository: RecordRepository) : AndroidViewModel(app) {
     private val engine = BackupEngine(app, repository)
     var busy by mutableStateOf(false); private set
     var cancellable by mutableStateOf(false); private set
@@ -35,7 +35,12 @@ class BackupViewModel(app: Application, repository: RecordRepository) : AndroidV
         val file = withContext(Dispatchers.IO) {
             val folder = File(app.cacheDir, "shared-records").apply { check(mkdirs() || isDirectory) }
             folder.listFiles()?.filter { it.isFile && it.canonicalFile.parentFile == folder.canonicalFile && System.currentTimeMillis() - it.lastModified() > 86400000 }?.forEach { it.delete() }
-            File(folder, "${UUID.randomUUID()}.txt").also { it.writeText(ReadableExport.text(entry), Charsets.UTF_8) }
+            com.zpw.jianji.core.security.SensitiveOperations.mutex.lock()
+            try {
+                val current = repository.get(entry.id)
+                check(!entry.locked && current?.locked != true) { "加密记录不能通过普通分享导出" }
+                File(folder, "${UUID.randomUUID()}.txt").also { it.writeText(ReadableExport.text(entry), Charsets.UTF_8) }
+            } finally { com.zpw.jianji.core.security.SensitiveOperations.mutex.unlock() }
         }
         val uri = FileProvider.getUriForFile(app, app.packageName + ".files", file)
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_STREAM, uri)
@@ -54,7 +59,12 @@ class BackupViewModel(app: Application, repository: RecordRepository) : AndroidV
                 val out = getApplication<Application>().contentResolver.openOutputStream(uri, "wt") ?: error("无法打开保存位置")
                 out.use {
                     when (kind) {
-                        "txt" -> { check(entry != null); it.write(ReadableExport.text(entry).toByteArray(Charsets.UTF_8)) }
+                        "txt" -> {
+                            check(entry != null)
+                            com.zpw.jianji.core.security.SensitiveOperations.mutex.lock()
+                            try { check(!entry.locked && repository.get(entry.id)?.locked != true); it.write(ReadableExport.text(entry).toByteArray(Charsets.UTF_8)) }
+                            finally { com.zpw.jianji.core.security.SensitiveOperations.mutex.unlock() }
+                        }
                         "recovery" -> engine.exportRecovery(it)
                         else -> engine.export(it, BuildConfig.VERSION_NAME, kind == "zip") { ctx.ensureActive() }
                     }

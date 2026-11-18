@@ -61,7 +61,7 @@ class LocalImages(context: Context) {
     }
     fun delete(name: String) { file(name).delete() }
     fun installVerified(source: File): String {
-        val name = UUID.randomUUID().toString() + if (source.name.endsWith(".png")) ".png" else ".jpg"
+        val name = UUID.randomUUID().toString() + if (source.name.endsWith(".png")) ".png" else if (source.name.endsWith(".bin")) ".bin" else ".jpg"
         val target = file(name); val pending = File(directory, "$name.pending")
         try {
             source.inputStream().use { input -> FileOutputStream(pending).use { out -> input.copyTo(out); out.fd.sync() } }
@@ -153,6 +153,6 @@ class LocalImages(context: Context) {
         private val protectedDrafts = mutableSetOf<String>()
         fun protectDraft(files: Collection<String>) = synchronized(lock) { protectedDrafts.addAll(files) }
         private val uuid = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-        private val filename = Regex("${uuid.pattern}\\.(jpg|png)")
+        private val filename = Regex("${uuid.pattern}\\.(jpg|png|bin)")
     }
 }

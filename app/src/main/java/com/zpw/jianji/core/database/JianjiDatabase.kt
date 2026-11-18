@@ -4,7 +4,7 @@ import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
 @Entity(indices = [Index(value = ["date"], unique = true)])
-data class RecordEntity(@PrimaryKey val id: String, val date: String?, val title: String, val locked: Boolean, val createdAt: Long, val updatedAt: Long, val revision: Long)
+data class RecordEntity(@PrimaryKey val id: String, val date: String?, val title: String, val locked: Boolean, val createdAt: Long, val updatedAt: Long, val revision: Long, @ColumnInfo(defaultValue = "NULL") val encryptedPayload: String? = null)
 
 @Entity(primaryKeys = ["recordId", "position"], foreignKeys = [ForeignKey(entity = RecordEntity::class, parentColumns = ["id"], childColumns = ["recordId"], onDelete = ForeignKey.CASCADE)], indices = [Index(value = ["recordId", "blockId"], unique = true)])
 data class BlockEntity(val recordId: String, val position: Int, val blockId: String, val text: String?, val attachmentId: String?)
@@ -14,6 +14,8 @@ data class AttachmentEntity(@PrimaryKey val fileName: String, val width: Int, va
 
 @Dao
 interface RecordDao {
+    @Query("SELECT * FROM PasswordEntity WHERE id=1") suspend fun password(): PasswordEntity?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun setPassword(value: PasswordEntity)
     @Query("SELECT * FROM RecordEntity ORDER BY createdAt DESC, id") suspend fun records(): List<RecordEntity>
     @Query("SELECT * FROM RecordEntity ORDER BY createdAt DESC, id") fun observeRecords(): Flow<List<RecordEntity>>
     @Query("SELECT * FROM BlockEntity WHERE recordId = :id ORDER BY position") suspend fun blocks(id: String): List<BlockEntity>
@@ -22,9 +24,22 @@ interface RecordDao {
     @Insert suspend fun insertBlocks(blocks: List<BlockEntity>)
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun attachment(attachment: AttachmentEntity)
     @Query("DELETE FROM BlockEntity WHERE recordId = :id") suspend fun clearBlocks(id: String)
+    @Query("DELETE FROM AttachmentEntity WHERE fileName NOT IN (SELECT attachmentId FROM BlockEntity WHERE attachmentId IS NOT NULL)") suspend fun clearUnusedAttachmentMetadata()
     @Query("DELETE FROM RecordEntity WHERE id = :id") suspend fun delete(id: String)
     @Query("SELECT DISTINCT attachmentId FROM BlockEntity WHERE attachmentId IS NOT NULL") suspend fun referenced(): List<String>
 }
 
-@Database(entities = [RecordEntity::class, BlockEntity::class, AttachmentEntity::class], version = 1, exportSchema = true)
-abstract class JianjiDatabase : RoomDatabase() { abstract fun records(): RecordDao }
+@Entity
+data class PasswordEntity(@PrimaryKey val id: Int = 1, val verifier: String)
+
+@Database(entities = [RecordEntity::class, BlockEntity::class, AttachmentEntity::class, PasswordEntity::class], version = 2, exportSchema = true)
+abstract class JianjiDatabase : RoomDatabase() { abstract fun records(): RecordDao
+    companion object {
+        val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE RecordEntity ADD COLUMN encryptedPayload TEXT DEFAULT NULL")
+                db.execSQL("CREATE TABLE IF NOT EXISTS PasswordEntity (id INTEGER NOT NULL, verifier TEXT NOT NULL, PRIMARY KEY(id))")
+            }
+        }
+    }
+}

@@ -9,6 +9,9 @@ import java.io.*
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import com.zpw.jianji.core.security.EncryptedPayload
+import com.zpw.jianji.core.security.SensitiveOperations
+import kotlinx.coroutines.sync.withLock
 
 enum class ImportKind { NEW, DUPLICATE, CONFLICT, AMBIGUOUS }
 data class ImportRow(val incoming: PreviewEntry, val locals: List<PreviewEntry>, val kind: ImportKind)
@@ -26,16 +29,22 @@ class BackupEngine(context: Context, private val repository: RecordRepository) {
     private val olderMarker = File(root, "previous-import.signature")
     companion object { private val operationLock = kotlinx.coroutines.sync.Mutex() }
     private fun signature(records: List<PreviewEntry>) = records.sortedBy { it.id }.joinToString("\n") { "${it.id}:${it.revision}" }
+    suspend fun export(output: OutputStream, version: String, readable: Boolean = false, checkCancelled: () -> Unit = {}) = SensitiveOperations.mutex.withLock { exportInternal(output, version, readable, checkCancelled) }
+    suspend fun prepare(input: InputStream, checkCancelled: () -> Unit = {}): ImportPlan = SensitiveOperations.mutex.withLock { prepareInternal(input, checkCancelled) }
+    suspend fun apply(plan: ImportPlan, replaceIds: Set<String>, version: String, checkCancelled: () -> Unit = {}): Int = SensitiveOperations.mutex.withLock { applyInternal(plan, replaceIds, version, checkCancelled) }
+    suspend fun undo(checkCancelled: () -> Unit = {}) = SensitiveOperations.mutex.withLock { undoInternal(checkCancelled) }
+    suspend fun exportRecovery(output: OutputStream) = SensitiveOperations.mutex.withLock { exportRecoveryInternal(output) }
     private suspend fun snapshot(): List<PreviewEntry> = repository.db.withTransaction {
-        repository.list().also { records -> LocalImages.protectDraft(records.flatMap { it.document().filterIsInstance<DocumentBlock.Picture>().map { p -> p.fileName } }) }
+        repository.list().also { records -> LocalImages.protectDraft(records.flatMap(BackupCodec::references)) }
     }
-    suspend fun export(output: OutputStream, version: String, readable: Boolean = false, checkCancelled: () -> Unit = {}) {
+    private suspend fun exportInternal(output: OutputStream, version: String, readable: Boolean = false, checkCancelled: () -> Unit = {}) {
         val records = snapshot()
         if (readable) ReadableExport.zip(records, images::file, output, checkCancelled)
         else BackupCodec.write(records, images::file, output, version, checkCancelled)
     }
-    suspend fun prepare(input: InputStream, checkCancelled: () -> Unit = {}): ImportPlan {
+    private suspend fun prepareInternal(input: InputStream, checkCancelled: () -> Unit = {}): ImportPlan {
         staging.listFiles()?.filter { it.isDirectory && it.name.matches(Regex("[0-9a-f-]{36}")) && it.canonicalFile.parentFile == staging.canonicalFile && System.currentTimeMillis() - it.lastModified() > 7L * 86400000 }?.forEach { it.deleteRecursively() }
+        staging.mkdirs()
         val decoded = BackupCodec.read(input, staging, checkCancelled)
         try {
             val current = snapshot()
@@ -44,7 +53,7 @@ class BackupEngine(context: Context, private val repository: RecordRepository) {
                 val matches = current.filter { it.id == incoming.id || (incoming.date != null && it.date == incoming.date) }
                 val kind = when {
                     matches.isEmpty() -> ImportKind.NEW
-                    matches.size > 1 || matches.any { it.locked } -> ImportKind.AMBIGUOUS
+                    matches.size > 1 || (matches.any { it.locked } && !incoming.locked) -> ImportKind.AMBIGUOUS
                     equivalent(incoming, matches.single(), decoded.attachments) -> ImportKind.DUPLICATE
                     else -> ImportKind.CONFLICT
                 }
@@ -54,6 +63,11 @@ class BackupEngine(context: Context, private val repository: RecordRepository) {
         } catch (e: Throwable) { decoded.close(); throw e }
     }
     private fun equivalent(a: PreviewEntry, b: PreviewEntry, source: Map<String, File>): Boolean {
+        if (a.locked || b.locked) {
+            if (!a.locked || !b.locked || a.id != b.id || a.date != b.date) return false
+            val x = EncryptedPayload.parse(requireNotNull(a.encryptedPayload)); val y = EncryptedPayload.parse(requireNotNull(b.encryptedPayload))
+            return x.contextId == y.contextId && x.envelopes().map { it.sha256 } == y.envelopes().map { it.sha256 }
+        }
         if (a.title != b.title || a.date != b.date || a.createdAt != b.createdAt || a.updatedAt != b.updatedAt) return false
         val x = a.document(); val y = b.document()
         if (x.size != y.size) return false
@@ -63,7 +77,8 @@ class BackupEngine(context: Context, private val repository: RecordRepository) {
             else -> false
         } }
     }
-    suspend fun apply(plan: ImportPlan, replaceIds: Set<String>, version: String, checkCancelled: () -> Unit = {}): Int {
+    private suspend fun applyInternal(plan: ImportPlan, replaceIds: Set<String>, version: String, checkCancelled: () -> Unit = {}): Int {
+        root.mkdirs(); staging.mkdirs()
         operationLock.lock()
         try {
             val before = snapshot()
@@ -109,17 +124,19 @@ class BackupEngine(context: Context, private val repository: RecordRepository) {
     }
     private fun install(records: List<PreviewEntry>, files: Map<String, File>, checkCancelled: () -> Unit): List<PreviewEntry> {
         val mapping = linkedMapOf<String, String>()
-        records.flatMap { it.document().filterIsInstance<DocumentBlock.Picture>().map { p -> p.fileName } }.distinct().forEach { name ->
+        records.flatMap(BackupCodec::references).distinct().forEach { name ->
             checkCancelled()
             val imported = images.installVerified(files.getValue(name))
             check(BackupCodec.hash(images.file(imported)) == BackupCodec.hash(files.getValue(name))) { "图片写入校验失败" }
             LocalImages.protectDraft(listOf(imported)); mapping[name] = imported
         }
-        return records.map { record -> record.copy(blocks = record.document().map { b -> if (b is DocumentBlock.Picture) b.copy(fileName = mapping.getValue(b.fileName)) else b }) }
+        return records.map { record -> if (record.locked) record.copy(encryptedPayload = EncryptedPayload.parse(requireNotNull(record.encryptedPayload)).remapFiles(mapping).toJson())
+            else record.copy(blocks = record.document().map { b -> if (b is DocumentBlock.Picture) b.copy(fileName = mapping.getValue(b.fileName)) else b }) }
     }
     fun hasRecovery(): Boolean = recovery.isFile
-    fun exportRecovery(output: OutputStream) { check(recovery.isFile); recovery.inputStream().use { it.copyTo(output) }; output.flush() }
-    suspend fun undo(checkCancelled: () -> Unit = {}) {
+    private fun exportRecoveryInternal(output: OutputStream) { check(recovery.isFile); recovery.inputStream().use { it.copyTo(output) }; output.flush() }
+    private suspend fun undoInternal(checkCancelled: () -> Unit = {}) {
+        root.mkdirs(); staging.mkdirs()
         operationLock.lock()
         try {
             val current = snapshot()

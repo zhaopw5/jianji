@@ -15,3 +15,7 @@ JSON 写入/读取逐块处理图片，整个图片不需要成为一个超长�
 未来加密格式需升级备份 schema 并定义密文/salt/nonce/KDF 元数据；当前 locked=true 的完整备份与恢复明确拒绝，可读 ZIP 跳过锁定记录并列清单。API Key、密码、聊天和诊断日志不在此格式中。
 
 单个文字块还限制为 UTF-8 最多1MiB，避免超大数据库行无法放入 Android CursorWindow；总文字限制不代表允许把所有文字都放进同一个块。
+
+## 格式2（0.6.0）
+
+新导出 schemaVersion=2，仍兼容读取格式1。每条记录新增 encryptedPayload（普通记录为null）；加密记录 locked=true，title为空、blocks为空，encryptedPayload保存文档及各图片的CipherEnvelope和token，不带明文。附件允许UUID.bin密文，校验长度/SHA256/算法参数；无需密码即可完整恢复密文，查看时必须原密码。文件重命名只改变存储引用，不改变用于认证的记录ID与图片token。API Key与本机默认密码验证设置不随记录备份导出。可读ZIP仍跳过加密记录。

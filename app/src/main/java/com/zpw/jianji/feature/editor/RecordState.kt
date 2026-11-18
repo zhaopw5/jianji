@@ -22,10 +22,21 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
+import com.zpw.jianji.core.security.*
 
 class RecordState(context: Context, val repository: RecordRepository, private val clock: Clock = Clock.systemDefaultZone(), private val closeDatabaseOnClear: Boolean = false) : ViewModel() {
     private val app = context.applicationContext
     private val preferences = UserPreferences(app)
+    private val secure by lazy { SecureRecords(app, repository) }
+    private var sessionPassword: CharArray? = null
+    var unlocked by mutableStateOf(false); private set
+    val unlockedImages = mutableStateMapOf<String, ByteArray>()
+    var securityStatus by mutableStateOf<String?>(null)
+    var securityBusy by mutableStateOf(false); private set
+    var passwordConfigured by mutableStateOf(false); private set
+    var lastInteraction by mutableLongStateOf(System.currentTimeMillis())
+    private var securityGeneration = 0
+    private val ownSavedRevisions = mutableMapOf<String, Long>()
     private val writes = Mutex()
     private var debounce: Job? = null
     private var localVersion = 0L
@@ -77,6 +88,8 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         busy = true; lastError = null
         viewModelScope.launch {
             try {
+                withContext(Dispatchers.IO) { SensitiveOperations.mutex.withLock { secure.finishPendingCleanup() } }
+                passwordConfigured = withContext(Dispatchers.IO) { secure.hasPassword() }
                 val loaded = withContext(Dispatchers.IO) { repository.list() }
                 val pref = withContext(Dispatchers.IO) { preferences.read() }
                 entries.clear(); entries.addAll(loaded)
@@ -98,7 +111,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 observer = viewModelScope.launch {
                     repository.observe().catch { lastError = "记录列表刷新失败，请重新打开应用；原数据未被清空。" }.collect { rows ->
                         entries.clear(); entries.addAll(rows)
-                        if (page == Page.READ && !busy) active?.let { record ->
+                        if (page == Page.READ && !busy && !unlocked) active?.let { record ->
                             rows.firstOrNull { it.id == record.id }?.let { active = it }
                         }
                     }
@@ -108,7 +121,8 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         }
     }
     private fun changed() {
-        if (page != Page.EDIT || !ready || active?.locked == true) return
+        if (page != Page.EDIT || !ready || (active?.locked == true && !unlocked)) return
+        lastInteraction = System.currentTimeMillis()
         localVersion++; localVersionState = localVersion; saveError = null
         debounce?.cancel()
         debounce = viewModelScope.launch { delay(300); launchSave() }
@@ -122,11 +136,17 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         val version = localVersion
         val token = editorToken
         val snapshot = entry.copy(title = draftTitle, body = draftBody, blocks = draftBlocks.toList())
+        val passwordCopy = if(entry.locked) sessionPassword?.copyOf() else null
+        val imageCopies = if(entry.locked) unlockedImages.mapValues { it.value.copyOf() } else emptyMap()
         saveBusy = true
         try {
-            val saved = withContext(Dispatchers.IO) { repository.save(snapshot, entry.revision) }
+            val saved = withContext(Dispatchers.IO) {
+                if (entry.locked) secure.saveUnlocked(entry, snapshot.title, snapshot.blocks, imageCopies, requireNotNull(passwordCopy))
+                else repository.save(snapshot, entry.revision)
+            }
+            ownSavedRevisions[entry.id] = saved.revision
             if (token != editorToken) return@withLock false
-            active = saved
+            active = if (entry.locked && unlocked) saved.copy(title = snapshot.title, body = snapshot.body, blocks = snapshot.blocks) else saved
             if (saved.revision > 0) {
                 val i = entries.indexOfFirst { it.id == saved.id }
                 if (i < 0) entries.add(saved) else entries[i] = saved
@@ -139,7 +159,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             saveError = "原记录或同日日记已变化，未覆盖原内容。可将当前编辑另存为随手记。"; false
         } catch (_: Exception) {
             saveError = "保存失败，请检查手机存储空间后重试。当前编辑内容仍保留。"; false
-        } finally { saveBusy = false }
+        } finally { passwordCopy?.fill('\u0000'); imageCopies.values.forEach { it.fill(0) }; saveBusy = false }
     }
     private suspend fun persistPreferences(editorId: String? = if (page == Page.EDIT) active?.takeIf { it.revision > 0 }?.id else null) {
         val blockId = focusedTextId
@@ -152,6 +172,8 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         viewModelScope.launch { writes.withLock { runCatching { persistPreferences() } } }
     }
     fun onBackground() {
+        securityGeneration++
+        if (unlocked) { lockSensitive(); return }
         if (!ready) return
         debounce?.cancel()
         viewModelScope.launch { if (persistNow()) writes.withLock { runCatching { persistPreferences() } } }
@@ -165,7 +187,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         if (found?.locked == true) { open(found); return }
         beginDraft(found ?: PreviewEntry(UUID.randomUUID().toString(), date), false)
     }
-    fun edit() { val entry = active ?: return; if (!entry.locked && !busy) beginDraft(entry, true) }
+    fun edit() { val entry = active ?: return; if ((!entry.locked || unlocked) && !busy) beginDraft(entry, true) }
     private fun beginDraft(entry: PreviewEntry, reading: Boolean) {
         editorToken++; active = entry; titleState = entry.title; draftBlocks = entry.document().withTextSlots(); draftValues.clear()
         LocalImages.protectDraft(draftBlocks.filterIsInstance<DocumentBlock.Picture>().map { it.fileName })
@@ -246,6 +268,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         changed()
     }
     fun importPicture(context: Context, uri: Uri?) {
+        if (active?.locked == true) { imageStatus = "加密编辑暂不支持新增图片，可编辑文字或移除已有图片。"; return }
         if (uri == null || !ready || page != Page.EDIT || imageBusy || busy) return
         if (draftBlocks.pictureCount() >= 12) { imageStatus = "每条记录最多插入 12 张图片。"; return }
         val text = draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.id == focusedTextId } ?: draftBlocks.filterIsInstance<DocumentBlock.Text>().last()
@@ -271,6 +294,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     }
     fun cancelImageImport() { imageJob?.cancel(); imageStatus = "正在取消导入并清理临时文件…" }
     fun saveConflictAsNote() {
+        if (active?.locked == true) { saveError = "加密记录冲突不能另存为明文，请先锁定再解锁核对。"; return }
         if (!saveConflict || busy || imageBusy || saveBusy) return
         active = PreviewEntry(UUID.randomUUID().toString(), null)
         returnToRead = false; section = Section.QUICKNOTE; saveConflict = false; saveError = null
@@ -300,6 +324,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     }
     fun back() {
         if (busy) return
+        if (unlocked && page == Page.READ) { lockSensitive(); page = Page.HOME; return }
         when (page) {
             Page.EDIT -> finishEditing()
             Page.AI_CONFIG, Page.AI_HISTORY -> page = Page.AI
@@ -307,7 +332,81 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             else -> page = Page.HOME
         }
     }
+    fun securityAction(action: String, password: CharArray, confirmation: CharArray = charArrayOf()) {
+        if (securityBusy || busy || saveBusy) { password.fill('\u0000'); confirmation.fill('\u0000'); return }
+        val record = active
+        val generation = securityGeneration
+        securityBusy = true; busy = true; securityStatus = null
+        viewModelScope.launch {
+            var pendingUnlock: UnlockedRecord? = null
+            try {
+                withContext(Dispatchers.IO) {
+                    when (action) {
+                        "setup" -> { require(password.contentEquals(confirmation)); secure.setup(password) }
+                        "encrypt" -> { check(record != null); secure.encrypt(record, password) }
+                        "change" -> { require(confirmation.size >= 10); secure.changePassword(password, confirmation) }
+                        "remove" -> { check(record != null); secure.removeEncryption(record, password) }
+                        "unlock" -> Unit
+                    }
+                }
+                if (action == "unlock") {
+                    withContext(Dispatchers.IO) { pendingUnlock = secure.unlock(requireNotNull(record), password) }
+                    val result = requireNotNull(pendingUnlock)
+                    if (generation != securityGeneration) { securityStatus = "页面已离开，解锁结果已清理。"; return@launch }
+                    sessionPassword?.fill('\u0000'); sessionPassword = password.copyOf()
+                    unlockedImages.values.forEach { it.fill(0) }; unlockedImages.clear(); unlockedImages.putAll(result.images)
+                    active = result.record; unlocked = true; lastInteraction = System.currentTimeMillis()
+                    pendingUnlock = null
+                    securityStatus = "已解锁，仅当前页面有效"
+                } else {
+                    clearSensitiveMemory()
+                    val rows = withContext(Dispatchers.IO) { repository.list() }; entries.clear(); entries.addAll(rows)
+                    active = record?.let { r -> rows.firstOrNull { it.id == r.id } }
+                    passwordConfigured = withContext(Dispatchers.IO) { secure.hasPassword() }
+                    legacyCount = withContext(Dispatchers.IO) { LocalImages(app).legacyNames().size }
+                    securityStatus = when (action) { "setup" -> "加密密码已设置"; "encrypt" -> "记录已加密"; "change" -> "全部加密记录密码已更新；旧备份仍使用旧密码"; else -> "已解除加密，记录现在是普通明文" }
+                }
+            } catch (_: Exception) {
+                clearSensitiveMemory()
+                runCatching { withContext(Dispatchers.IO) { repository.list() } }.getOrNull()?.let { rows -> entries.clear(); entries.addAll(rows); active = record?.let { r -> rows.firstOrNull { it.id == r.id } } }
+                securityStatus = "操作未完成或清理未结束：请检查密码、存储空间及共用图片。请重新打开核对；不要把失败提示视为已加密成功。"
+            }
+            finally { pendingUnlock?.close(); password.fill('\u0000'); confirmation.fill('\u0000'); securityBusy = false; busy = false }
+        }
+    }
+    private fun clearSensitiveMemory() {
+        sessionPassword?.fill('\u0000'); sessionPassword = null; unlocked = false
+        unlockedImages.values.forEach { it.fill(0) }; unlockedImages.clear()
+        titleState = ""; draftBlocks = listOf(DocumentBlock.Text()); draftValues.clear(); focusedTextId = null; focusRequestId = null
+    }
+    fun lockSensitive() {
+        if (!unlocked) return
+        val record = active ?: return
+        val password = sessionPassword?.copyOf()
+        val snapshot = if (page == Page.EDIT) record.copy(title = draftTitle, body = draftBody, blocks = draftBlocks.toList()) else record
+        val bytes = unlockedImages.mapValues { it.value.copyOf() }
+        val dirty = page == Page.EDIT && localVersion != committedVersion
+        debounce?.cancel(); clearSensitiveMemory(); editorToken++
+        active = entries.firstOrNull { it.id == record.id } ?: record.copy(title = "", body = "", blocks = emptyList())
+        if (page == Page.EDIT) page = Page.READ
+        securityStatus = "已锁定"
+        if (dirty && password != null) {
+        busy = true; securityBusy = true
+        CoroutineScope(Dispatchers.Main.immediate).launch {
+            try { val saved = writes.withLock { withContext(Dispatchers.IO + NonCancellable) {
+                val latest = repository.get(snapshot.id) ?: error("记录不存在")
+                check(latest.revision == snapshot.revision || latest.revision == ownSavedRevisions[snapshot.id]) { "记录在锁定前被其他操作修改" }
+                secure.saveUnlocked(snapshot.copy(revision = latest.revision), snapshot.title, snapshot.blocks, bytes, password)
+            } }
+                if(active?.id == saved.id && !unlocked) active = saved
+                val i=entries.indexOfFirst { it.id == saved.id }; if(i >= 0) entries[i] = saved
+            }
+            catch (_: Exception) { securityStatus = "已锁定，但最后未保存的修改未能提交；请解锁核对。" }
+            finally { password.fill('\u0000'); bytes.values.forEach { it.fill(0) }; busy = false; securityBusy = false }
+        } } else { password?.fill('\u0000'); bytes.values.forEach { it.fill(0) } }
+    }
     override fun onCleared() {
+        clearSensitiveMemory()
         if (closeDatabaseOnClear) CoroutineScope(Dispatchers.IO).launch { writes.withLock { repository.db.close() } }
     }
     companion object {
@@ -316,8 +415,9 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 val app = context.applicationContext
                 val db = Room.databaseBuilder(app, JianjiDatabase::class.java, DATABASE_NAME)
+                    .addMigrations(JianjiDatabase.MIGRATION_1_2)
                     .addCallback(object : androidx.room.RoomDatabase.Callback() {
-                        override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) { db.execSQL("PRAGMA synchronous=FULL") }
+                        override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) { db.execSQL("PRAGMA synchronous=FULL"); db.query("PRAGMA secure_delete=ON").use { check(it.moveToFirst() && it.getInt(0) == 1) } }
                     }).build()
                 @Suppress("UNCHECKED_CAST")
                 return RecordState(app, RecordRepository(db) { LocalImages(app).file(it) }, closeDatabaseOnClear = true) as T

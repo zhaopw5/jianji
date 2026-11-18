@@ -38,8 +38,8 @@ class PrototypeFlowTest {
         compose.onNodeWithText("日记").performClick()
         compose.onNodeWithTag("entry-list").performScrollToNode(hasText("这篇日记已加密"))
         compose.onNodeWithText("这篇日记已加密").performClick()
-        compose.onNodeWithText("锁定状态预览").assertExists()
+        compose.onNodeWithText("输入密码解锁").assertExists()
         compose.onNodeWithTag("editor-body").assertDoesNotExist()
-        compose.onNodeWithText("真实加密将在后续版本接入，此示例不含私密正文。").assertExists()
+        compose.onNodeWithText("标题、正文和图片均已锁定。").assertExists()
     }
 }

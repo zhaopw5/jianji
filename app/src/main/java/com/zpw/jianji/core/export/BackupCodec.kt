@@ -6,6 +6,7 @@ import android.util.JsonReader
 import android.util.JsonToken
 import android.util.JsonWriter
 import com.zpw.jianji.prototype.*
+import com.zpw.jianji.core.security.EncryptedPayload
 import java.io.*
 import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
@@ -17,6 +18,10 @@ class DecodedBackup(val records: List<PreviewEntry>, val attachments: Map<String
 }
 
 object BackupCodec {
+    fun references(r: PreviewEntry): List<String> = if(r.locked) EncryptedPayload.parse(requireNotNull(r.encryptedPayload)).envelopes().map { it.fileName } else r.document().filterIsInstance<DocumentBlock.Picture>().map { it.fileName }
+    private fun verifyEncrypted(records: List<PreviewEntry>, files: Map<String, File>) {
+        records.filter { it.locked }.forEach { r -> EncryptedPayload.parse(requireNotNull(r.encryptedPayload)).envelopes().forEach { e -> require(files.getValue(e.fileName).length() == e.bytes && hash(files.getValue(e.fileName)) == e.sha256) } }
+    }
     fun hash(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input -> val buffer = ByteArray(65536); while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) } }
@@ -29,26 +34,27 @@ object BackupCodec {
         require(records.sumOf { it.title.length.toLong() + it.document().plainText().length } <= BackupLimits.MAX_TOTAL_TEXT_CHARS)
         require(records.map { it.id }.distinct().size == records.size)
         val dates = records.mapNotNull { it.date }; require(dates.distinct().size == dates.size)
-        val names = records.flatMap { it.document().filterIsInstance<DocumentBlock.Picture>().map { p -> p.fileName } }.toSet()
+        val names = records.flatMap(::references).toSet()
         var bytes = 0L
         val files = names.associateWith { name -> imageFile(name).also { file ->
-            require(file.isFile && file.length() in 1..BackupLimits.MAX_IMAGE_BYTES)
+            require(file.isFile && file.length() in 1..(BackupLimits.MAX_IMAGE_BYTES + 16))
             bytes += file.length(); require(bytes <= BackupLimits.MAX_TOTAL_IMAGE_BYTES)
         } }
+        verifyEncrypted(records, files)
         var written = 0L
         val bounded = object : FilterOutputStream(output) {
             override fun write(b: Int) { written++; require(written <= BackupLimits.MAX_FILE_BYTES); out.write(b) }
             override fun write(b: ByteArray, off: Int, len: Int) { written += len; require(written <= BackupLimits.MAX_FILE_BYTES); out.write(b, off, len) }
         }
         val writer = JsonWriter(OutputStreamWriter(bounded, Charsets.UTF_8))
-        writer.beginObject().name("schemaVersion").value(1).name("appVersion").value(appVersion)
+        writer.beginObject().name("schemaVersion").value(2).name("appVersion").value(appVersion)
             .name("exportedAt").value(System.currentTimeMillis()).name("records").beginArray()
         records.forEach { r ->
             checkCancelled()
             writer.beginObject().name("id").value(r.id).name("date").value(r.date?.toString()).name("title").value(r.title)
                 .name("createdAt").value(r.createdAt).name("updatedAt").value(r.updatedAt).name("revision").value(r.revision)
-                .name("locked").value(false).name("blocks").beginArray()
-            r.document().forEach { b ->
+                .name("locked").value(r.locked).name("encryptedPayload").value(r.encryptedPayload).name("blocks").beginArray()
+            (if (r.locked) emptyList() else r.document()).forEach { b ->
                 writer.beginObject().name("id").value(b.id)
                 when (b) {
                     is DocumentBlock.Text -> writer.name("type").value("text").name("text").value(b.text)
@@ -95,12 +101,12 @@ object BackupCodec {
             }
             val reader = JsonReader(guardedReader).apply { isLenient = false }
             val records = mutableListOf<PreviewEntry>(); val files = linkedMapOf<String, File>()
-            val seen = mutableSetOf<String>(); var total = 0L
+            val seen = mutableSetOf<String>(); var total = 0L; var schema = 0; val presence = mutableListOf<Boolean>()
             reader.beginObject()
             while (reader.hasNext()) {
                 checkCancelled(); val key = reader.nextName(); require(seen.add(key))
                 when (key) {
-                    "schemaVersion" -> require(reader.integer() == 1L) { "不支持的备份版本" }
+                    "schemaVersion" -> { val v = reader.integer(); require(v in 1L..2L); schema = v.toInt() }
                     "appVersion" -> require(reader.string().length <= 100)
                     "exportedAt" -> require(reader.integer() >= 0)
                     "records" -> {
@@ -108,7 +114,7 @@ object BackupCodec {
                         var textChars = 0L; var blockCount = 0L
                         while (reader.hasNext()) {
                             require(records.size < BackupLimits.MAX_RECORDS)
-                            val record = readRecord(reader); textChars += record.title.length.toLong() + record.body.length; blockCount += record.document().size
+                            val record = readRecord(reader, presence); textChars += record.title.length.toLong() + record.body.length; blockCount += record.document().size
                             require(blockCount <= BackupLimits.MAX_TOTAL_BLOCKS)
                             require(textChars <= BackupLimits.MAX_TOTAL_TEXT_CHARS); records.add(record); checkCancelled()
                         }
@@ -125,8 +131,8 @@ object BackupCodec {
                             while (reader.hasNext()) {
                                 val field = reader.nextName(); require(fields.add(field))
                                 when (field) {
-                                    "fileName" -> name = reader.string().also { require(BackupLimits.safeImage(it)) }
-                                    "bytes" -> length = reader.integer().also { require(it in 1..BackupLimits.MAX_IMAGE_BYTES) }
+                                    "fileName" -> name = reader.string().also { require(BackupLimits.safeImage(it) || (it.endsWith(".bin") && BackupLimits.safeImage(it.removeSuffix(".bin") + ".png"))) }
+                                    "bytes" -> length = reader.integer().also { require(it in 1..(BackupLimits.MAX_IMAGE_BYTES + 16)) }
                                     "sha256" -> digest = reader.string().also { require(it.matches(Regex("[0-9a-f]{64}"))) }
                                     "data" -> temp.outputStream().use { out ->
                                         reader.beginArray()
@@ -136,7 +142,7 @@ object BackupCodec {
                                             val chunk = Base64.decode(encoded, Base64.NO_WRAP)
                                             require(Base64.encodeToString(chunk, Base64.NO_WRAP) == encoded)
                                             actual += chunk.size; total += chunk.size
-                                            require(actual <= BackupLimits.MAX_IMAGE_BYTES && total <= BackupLimits.MAX_TOTAL_IMAGE_BYTES)
+                                            require(actual <= (BackupLimits.MAX_IMAGE_BYTES + 16) && total <= BackupLimits.MAX_TOTAL_IMAGE_BYTES)
                                             out.write(chunk)
                                         }
                                         reader.endArray()
@@ -147,6 +153,7 @@ object BackupCodec {
                             reader.endObject()
                             require(fields == setOf("fileName", "bytes", "sha256", "data"))
                             require(actual == length && hash(temp) == digest && !files.containsKey(name)) { "图片缺失、重复或校验失败" }
+                            if (!name!!.endsWith(".bin")) {
                             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                             temp.inputStream().use { BitmapFactory.decodeStream(it, null, bounds) }
                             require(bounds.outWidth > 0 && bounds.outHeight > 0 && bounds.outWidth.toLong() * bounds.outHeight <= 100_000_000)
@@ -156,6 +163,7 @@ object BackupCodec {
                             val decoded = temp.inputStream().use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
                                 ?: error("图片无法解码")
                             decoded.recycle()
+                            }
                             val file = File(directory, name!!); check(temp.renameTo(file)); files[name!!] = file
                         }
                         reader.endArray()
@@ -167,8 +175,11 @@ object BackupCodec {
             require(seen == setOf("schemaVersion", "appVersion", "exportedAt", "records", "attachments"))
             require(records.map { it.id }.distinct().size == records.size) { "重复记录 ID" }
             val dates = records.mapNotNull { it.date }; require(dates.distinct().size == dates.size) { "重复日记日期" }
-            val referenced = records.flatMap { it.document().filterIsInstance<DocumentBlock.Picture>().map { p -> p.fileName } }.toSet()
+            val referenced = records.flatMap(::references).toSet()
             require(referenced == files.keys) { "图片引用不完整" }
+            require(presence.all { it == (schema == 2) })
+            if (schema == 1) require(records.none { it.locked } && files.keys.none { it.endsWith(".bin") })
+            verifyEncrypted(records, files)
             return DecodedBackup(records, files, directory)
         } catch (e: Throwable) { directory.deleteRecursively(); throw e }
     }
@@ -182,8 +193,9 @@ object BackupCodec {
         require(token.matches(Regex("-?(0|[1-9][0-9]*)")))
         return token.toLong()
     }
-    private fun readRecord(reader: JsonReader): PreviewEntry {
+    private fun readRecord(reader: JsonReader, presence: MutableList<Boolean>): PreviewEntry {
         val seen = mutableSetOf<String>(); var id = ""; var date: LocalDate? = null; var title = ""; var created = 0L; var updated = 0L; var revision = 0L
+        var locked = false; var payload: String? = null
         val blocks = mutableListOf<DocumentBlock>()
         reader.beginObject()
         while (reader.hasNext()) {
@@ -195,7 +207,8 @@ object BackupCodec {
                 "createdAt" -> created = reader.integer()
                 "updatedAt" -> updated = reader.integer()
                 "revision" -> revision = reader.integer()
-                "locked" -> require(!reader.nextBoolean()) { "当前版本不支持恢复加密记录" }
+                "locked" -> locked = reader.nextBoolean()
+                "encryptedPayload" -> if(reader.peek() == JsonToken.NULL) reader.nextNull() else payload = reader.string()
                 "blocks" -> {
                     reader.beginArray(); var chars = 0L
                     while (reader.hasNext()) {
@@ -221,7 +234,8 @@ object BackupCodec {
             }
         }
         reader.endObject()
-        require(seen == setOf("id", "date", "title", "createdAt", "updatedAt", "revision", "locked", "blocks"))
-        return PreviewEntry(id, date, title, blocks.plainText(), false, created, blocks, updated, revision).also(BackupLimits::validateRecord)
+        presence.add("encryptedPayload" in seen)
+        require(seen - "encryptedPayload" == setOf("id", "date", "title", "createdAt", "updatedAt", "revision", "locked", "blocks"))
+        return PreviewEntry(id, date, title, blocks.plainText(), locked, created, blocks, updated, revision, encryptedPayload = payload).also(BackupLimits::validateRecord)
     }
 }
