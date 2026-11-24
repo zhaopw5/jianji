@@ -13,11 +13,16 @@ import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** Coordinates all sensitive transitions with backup operations. No decrypted temporary files. */
 object SensitiveOperations { val mutex = Mutex() }
+
+/** Some locked records were restored from another password group and cannot be opened with the app passwords. */
+class PasswordGroupMismatchException(val recordCount: Int) :
+    Exception("有 $recordCount 条加密记录无法用当前密码解锁，可能来自其他密码的导入记录。本次没有修改任何记录；请先打开这些记录，解锁后选择“改用当前密码”，再批量改密。")
 class UnlockedRecord(val record: PreviewEntry, val images: Map<String, ByteArray>) : AutoCloseable {
     override fun close() { images.values.forEach { it.fill(0) } }
 }
@@ -45,17 +50,31 @@ class SecureRecords(private val context: Context, private val repository: Record
             when (b) { is DocumentBlock.Text -> put("type", "text").put("text", b.text); is DocumentBlock.Picture -> put("type", "image").put("fileName", b.fileName) }
         }) }
     }).toString().toByteArray(Charsets.UTF_8)
-    private fun seal(record: PreviewEntry, password: CharArray, sourceBytes: Map<String, ByteArray>?): PreviewEntry {
+    private fun ciphertextPresent(envelope: CipherEnvelope): Boolean = runCatching {
+        val file = crypto.file(envelope); file.isFile && file.length() == envelope.bytes
+    }.getOrDefault(false)
+
+    private fun seal(record: PreviewEntry, password: CharArray, sourceBytes: Map<String, ByteArray>?,
+                     reuse: Map<String, EncryptedImage> = emptyMap()): PreviewEntry {
         val plain = record.copy(locked = false, encryptedPayload = null)
         BackupLimits.validateRecord(plain)
         val generated = mutableListOf<CipherEnvelope>()
         try {
             val pictures = plain.document().filterIsInstance<DocumentBlock.Picture>().map { it.fileName }.distinct().map { token ->
-                val envelope = if (sourceBytes == null) crypto.encrypt(images.file(token), password, record.id + ":image:" + token)
-                    else crypto.encryptBytes(sourceBytes.getValue(token), password, record.id + ":image:" + token)
-                generated.add(envelope)
-                // Verify each newly written ciphertext before changing any database reference.
-                crypto.decryptBytes(envelope, password, record.id + ":image:" + token).fill(0)
+                // Unchanged pictures keep their verified ciphertext; only new pictures are encrypted again.
+                val existing = reuse[token]?.takeIf { it.token == token && ciphertextPresent(it.envelope) }
+                val envelope = when {
+                    existing != null -> existing.envelope
+                    sourceBytes?.containsKey(token) == true -> crypto.encryptBytes(sourceBytes.getValue(token), password, record.id + ":image:" + token).also {
+                        generated.add(it)
+                        // Verify each newly written ciphertext before changing any database reference.
+                        crypto.decryptBytes(it, password, record.id + ":image:" + token).fill(0)
+                    }
+                    else -> crypto.encrypt(images.file(token), password, record.id + ":image:" + token).also {
+                        generated.add(it)
+                        crypto.decryptBytes(it, password, record.id + ":image:" + token).fill(0)
+                    }
+                }
                 EncryptedImage(token, envelope)
             }
             val bytes = document(plain)
@@ -162,8 +181,40 @@ class SecureRecords(private val context: Context, private val repository: Record
         check(current.locked && current.revision == original.revision)
         val currentPayload = EncryptedPayload.parse(requireNotNull(current.encryptedPayload))
         crypto.decryptBytes(currentPayload.document, password, current.id + ":document", 16 * 1024 * 1024).fill(0)
-        val sealed = seal(current.copy(title = title, body = blocks.plainText(), blocks = blocks), password, imageBytes)
-        repository.sealBatch(listOf(sealed), mapOf(current.id to current.revision)).first { it.id == current.id }
+        val sealed = seal(current.copy(title = title, body = blocks.plainText(), blocks = blocks), password, imageBytes,
+            currentPayload.images.associateBy { it.token })
+        val newPayload = EncryptedPayload.parse(requireNotNull(sealed.encryptedPayload))
+        val saved = try { repository.sealBatch(listOf(sealed), mapOf(current.id to current.revision)).first { it.id == current.id } }
+        catch (e: Throwable) { newPayload.envelopes().forEach { runCatching { crypto.file(it).delete() } }; throw e }
+        deleteSupersededCiphertext(currentPayload, saved)
+        saved
+    }
+    /** Best-effort removal of ciphertext that the committed record no longer references. */
+    private suspend fun deleteSupersededCiphertext(old: EncryptedPayload, result: PreviewEntry) {
+        runCatching {
+            val kept = EncryptedPayload.parse(requireNotNull(result.encryptedPayload)).envelopes().map { it.fileName }.toSet()
+            val referenced = repository.referencedAttachments()
+            var deleted = false
+            old.envelopes().filter { it.fileName !in kept && it.fileName !in referenced }
+                .forEach { envelope -> if (crypto.file(envelope).delete()) deleted = true }
+            // Only pay for a WAL checkpoint when old plaintext-adjacent ciphertext was actually removed.
+            if (deleted) repository.compactSensitiveStorage()
+        }
+    }
+    /** Moves one imported record from its original password group into the app's current password group. */
+    suspend fun rekeyRecord(record: PreviewEntry, oldPassword: CharArray, newPassword: CharArray): PreviewEntry = SensitiveOperations.mutex.withLock {
+        finishPendingCleanup()
+        require(newPassword.size in 10..256) { "新密码至少10个字符，最长256个字符" }
+        verifyDefault(newPassword)
+        val current = repository.get(record.id) ?: error("记录不存在")
+        check(current.locked && current.revision == record.revision) { "记录已变化，请重新打开后重试" }
+        val oldPayload = EncryptedPayload.parse(requireNotNull(current.encryptedPayload))
+        val sealed = unlock(current, oldPassword).use { unlocked -> seal(unlocked.record, newPassword, unlocked.images) }
+        val newPayload = EncryptedPayload.parse(requireNotNull(sealed.encryptedPayload))
+        val after = try { repository.sealBatch(listOf(sealed), mapOf(current.id to current.revision)).first { it.id == current.id } }
+        catch (e: Throwable) { newPayload.envelopes().forEach { runCatching { crypto.file(it).delete() } }; throw e }
+        deleteSupersededCiphertext(oldPayload, after)
+        after
     }
     suspend fun removeEncryption(record: PreviewEntry, password: CharArray): PreviewEntry = SensitiveOperations.mutex.withLock {
         finishPendingCleanup()
@@ -190,14 +241,35 @@ class SecureRecords(private val context: Context, private val repository: Record
         verifyDefault(old)
         val originals = repository.list().filter { it.locked }
         val replacements = mutableListOf<PreviewEntry>()
-        originals.forEach { record -> unlock(record, old).use { unlocked -> replacements.add(seal(unlocked.record, new, unlocked.images)) } }
-        val verifier = crypto.encryptBytes(markerText.toByteArray(), new, "password-verifier")
-        clearControlledCopies()
-        FileOutputStream(rekeyJournal).use { it.write(1); it.fd.sync() }
-        repository.sealBatch(replacements, originals.associate { it.id to it.revision }, verifier.toJson().toString())
-        removeUnreferencedCiphertext()
-        repository.compactSensitiveStorage()
-        check(rekeyJournal.delete())
-        originals.size
+        var verifierEnvelope: CipherEnvelope? = null
+        var committed = false
+        var mismatched = 0
+        try {
+            originals.forEach { record ->
+                val unlocked = try { unlock(record, old) }
+                catch (e: CancellationException) { throw e }
+                catch (e: OutOfMemoryError) { throw e }
+                catch (_: Exception) { mismatched++; null }
+                if (unlocked != null) unlocked.use { replacements.add(seal(it.record, new, it.images)) }
+            }
+            // Never half-convert: a single mismatched group aborts before anything is committed.
+            if (mismatched > 0) throw PasswordGroupMismatchException(mismatched)
+            val verifier = crypto.encryptBytes(markerText.toByteArray(), new, "password-verifier").also { verifierEnvelope = it }
+            clearControlledCopies()
+            FileOutputStream(rekeyJournal).use { it.write(1); it.fd.sync() }
+            repository.sealBatch(replacements, originals.associate { it.id to it.revision }, verifier.toJson().toString())
+            committed = true
+            // The password is already switched; leftover cleanup must not be reported as a failed change.
+            runCatching { removeUnreferencedCiphertext(); repository.compactSensitiveStorage(); rekeyJournal.delete() }
+            originals.size
+        } catch (e: Throwable) {
+            if (!committed) {
+                replacements.forEach { sealed -> runCatching {
+                    EncryptedPayload.parse(requireNotNull(sealed.encryptedPayload)).envelopes().forEach { crypto.file(it).delete() }
+                } }
+                verifierEnvelope?.let { envelope -> runCatching { crypto.file(envelope).delete() } }
+            }
+            throw e
+        }
     }
 }

@@ -27,6 +27,10 @@ class BackupViewModel(app: Application, private val repository: RecordRepository
     val replacements = mutableStateMapOf<String, Boolean>()
     var recoveryAvailable by mutableStateOf(false); private set
     var pendingTextRecord: PreviewEntry? = null
+    /** One explicit, single-use authorization for exporting an unlocked locked record as plaintext. */
+    var pendingPlainExport: PreviewEntry? = null; private set
+    fun authorizePlainExport(entry: PreviewEntry) { pendingPlainExport = entry.takeIf { it.locked } }
+    fun cancelPlainExport() { pendingPlainExport = null }
     private var job: Job? = null
     init { viewModelScope.launch(Dispatchers.IO) { val available = engine.hasRecovery(); withContext(Dispatchers.Main) { recoveryAvailable = available } } }
     fun cancel() { if (cancellable) job?.cancel() }
@@ -50,6 +54,8 @@ class BackupViewModel(app: Application, private val repository: RecordRepository
     }
     fun discardPlan() { if (!busy) { val old = plan; plan = null; replacements.clear(); viewModelScope.launch(Dispatchers.IO) { old?.close() } } }
     fun export(uri: Uri?, kind: String) {
+        val authorized = if (kind == "plaintext") pendingPlainExport else null
+        if (kind == "plaintext") pendingPlainExport = null
         if (uri == null) { status = "已取消导出，记录未改变。"; return }
         if (busy) return
         val entry = pendingTextRecord
@@ -65,12 +71,22 @@ class BackupViewModel(app: Application, private val repository: RecordRepository
                             try { check(!entry.locked && repository.get(entry.id)?.locked != true); it.write(ReadableExport.text(entry).toByteArray(Charsets.UTF_8)) }
                             finally { com.zpw.jianji.core.security.SensitiveOperations.mutex.unlock() }
                         }
+                        "plaintext" -> {
+                            check(authorized != null) { "本次明文导出未获授权，请解锁记录后重新确认" }
+                            com.zpw.jianji.core.security.SensitiveOperations.mutex.lock()
+                            try { it.write(ReadableExport.text(authorized.copy(locked = false, encryptedPayload = null)).toByteArray(Charsets.UTF_8)) }
+                            finally { com.zpw.jianji.core.security.SensitiveOperations.mutex.unlock() }
+                        }
                         "recovery" -> engine.exportRecovery(it)
                         else -> engine.export(it, BuildConfig.VERSION_NAME, kind == "zip") { ctx.ensureActive() }
                     }
                 }
             }
-            "导出成功。" + if (kind == "zip" || kind == "txt") "这是阅读文件；完整恢复请使用 JSON 备份。" else "文件包含完整文字与图片，请妥善保管。"
+            when (kind) {
+                "plaintext" -> "导出成功。本次明文授权已结束；TXT 不含图片，文件已离开应用保护范围。"
+                "zip", "txt" -> "导出成功。这是阅读文件；完整恢复请使用 JSON 备份。"
+                else -> "导出成功。文件包含完整文字与图片，请妥善保管。"
+            }
         }
     }
     fun prepare(uri: Uri?) {

@@ -6,12 +6,17 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.io.FileOutputStream
+
+/** Normalized image kept only in memory, used for encryption so no plaintext copy touches the disk. */
+class NormalizedImage(val bytes: ByteArray, val extension: String)
 
 /** Durable private attachments. Call import/decode/recovery on a worker thread. */
 class LocalImages(context: Context) {
@@ -96,18 +101,7 @@ class LocalImages(context: Context) {
             bitmap = load(temporary, 2048) ?: throw IOException("无法识别图片")
             checkCancelled()
             val orientation = try { ExifInterface(temporary.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) } catch (_: IOException) { 1 }
-            val matrix = Matrix().apply {
-                when (orientation) {
-                    2 -> setScale(-1f, 1f)
-                    3 -> setRotate(180f)
-                    4 -> setScale(1f, -1f)
-                    5 -> { setRotate(90f); postScale(-1f, 1f) }
-                    6 -> setRotate(90f)
-                    7 -> { setRotate(-90f); postScale(-1f, 1f) }
-                    8 -> setRotate(-90f)
-                }
-            }
-            val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+            val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, orientationMatrix(orientation), true)
             if (rotated !== bitmap) { bitmap.recycle(); bitmap = rotated }
             val alpha = bitmap.hasAlpha()
             val name = UUID.randomUUID().toString() + if (alpha) ".png" else ".jpg"
@@ -128,6 +122,61 @@ class LocalImages(context: Context) {
             output?.delete()
             throw error
         } finally { bitmap?.recycle(); temporary.delete(); pending?.delete() }
+    }
+    /**
+     * Reads, bounds-checks, rotates and re-compresses an image strictly in memory.
+     * Encrypted editing uses this so a selected picture never exists as a plaintext file.
+     */
+    fun normalizeImage(uri: Uri, checkCancelled: () -> Unit = {}): NormalizedImage {
+        checkCancelled()
+        if (uri.scheme != "content" && uri.scheme != "android.resource") throw IOException("不支持的图片来源")
+        val raw = ByteArrayOutputStream()
+        (resolver.openInputStream(uri) ?: throw IOException("无法读取图片")).use { input ->
+            val buffer = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                checkCancelled()
+                val count = input.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > 20L * 1024 * 1024) throw IOException("图片不能超过 20MiB")
+                raw.write(buffer, 0, count)
+            }
+        }
+        val source = raw.toByteArray()
+        var bitmap: Bitmap? = null
+        try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(source, 0, source.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("无法识别图片")
+            if (bounds.outWidth.toLong() * bounds.outHeight > 100_000_000L) throw IOException("图片像素过多")
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
+            bitmap = BitmapFactory.decodeByteArray(source, 0, source.size, BitmapFactory.Options().apply { inSampleSize = sample })
+                ?: throw IOException("无法识别图片")
+            checkCancelled()
+            val orientation = try { ExifInterface(ByteArrayInputStream(source)).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) } catch (_: IOException) { 1 }
+            val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, orientationMatrix(orientation), true)
+            if (rotated !== bitmap) { bitmap.recycle(); bitmap = rotated }
+            val alpha = bitmap.hasAlpha()
+            val output = ByteArrayOutputStream()
+            if (!bitmap.compress(if (alpha) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG, 90, output)) throw IOException("无法处理图片")
+            checkCancelled()
+            return NormalizedImage(output.toByteArray(), if (alpha) ".png" else ".jpg")
+        } catch (error: OutOfMemoryError) {
+            throw IOException("图片过大，内存不足，请选择较小图片", error)
+        } finally { bitmap?.recycle() }
+    }
+    private fun orientationMatrix(orientation: Int) = Matrix().apply {
+        when (orientation) {
+            2 -> setScale(-1f, 1f)
+            3 -> setRotate(180f)
+            4 -> setScale(1f, -1f)
+            5 -> { setRotate(90f); postScale(-1f, 1f) }
+            6 -> setRotate(90f)
+            7 -> { setRotate(-90f); postScale(-1f, 1f) }
+            8 -> setRotate(-90f)
+        }
     }
     fun decode(name: String, maxSide: Int = 1200): Bitmap? {
         require(maxSide > 0)

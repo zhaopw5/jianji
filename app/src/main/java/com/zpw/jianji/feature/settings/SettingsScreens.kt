@@ -45,7 +45,7 @@ fun PrivacyScreen(state: RecordState, onBack: () -> Unit) {
         Text("由你决定 AI 能读什么", style = MaterialTheme.typography.titleLarge)
         Text("普通日记与随手记将分别授权，发送前说明目的地址与引用来源。加密日记和加密随手记始终排除在 AI 检索之外。当前 AI 仅发送主动输入的聊天，不读取记录。", color = Muted)
         Text("使用边界", style = MaterialTheme.typography.titleLarge)
-        Text("普通记录仍是明文，只有主动加密的记录受到保护。旧导出文件不会自动加密。导入的记录需原密码；批量改密要求旧密码能解锁全部记录。", color = Muted)
+        Text("普通记录仍是明文，只有主动加密的记录受到保护。旧导出文件不会自动加密。导入的记录需原密码；若导入记录使用其他密码，先打开记录解锁并选择“改用当前统一密码”，再批量改密。解锁记录可单次授权导出明文 TXT，授权一次即失效，导出文件离开应用保护范围后无法收回。", color = Muted)
     }
     }
     action?.let { operation -> PasswordDialog(operation, { action = null }) { password, second -> state.securityAction(operation, password, second) } }

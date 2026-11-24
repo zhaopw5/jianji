@@ -22,7 +22,6 @@ import com.zpw.jianji.feature.home.LockMark
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.focus.onFocusChanged
@@ -31,9 +30,7 @@ import com.zpw.jianji.core.export.ReadableExport
 import android.content.Intent
 
 @Composable
-fun EditorScreen(state: RecordState) {
-    val context = LocalContext.current
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> state.importPicture(context, uri) }
+fun EditorScreen(state: RecordState, onPickPicture: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         PageHeader(if (state.active?.date != null) "写日记" else "写随手记", state::back) {
             Text(state.saveStatus, style = MaterialTheme.typography.bodySmall, color = Pine, modifier = Modifier.padding(end = 16.dp))
@@ -70,11 +67,14 @@ fun EditorScreen(state: RecordState) {
             state.saveError?.let { InfoNote(it); TextButton(onClick = state::retrySave, enabled = !state.saveBusy) { Text("重试保存") } }
             if (state.saveConflict) TextButton(onClick = state::saveConflictAsNote, enabled = !state.saveBusy && !state.busy) { Text("另存为随手记") }
             InfoNote("自动保存到本机。图片不会发送给 AI。")
-            if(state.active?.locked == true) InfoNote("当前内容将以密文保存；暂不支持在加密编辑中新增图片。离开应用后自动锁定。")
+            if(state.active?.locked == true) InfoNote("当前内容以密文保存。插入图片会经过系统选择器，返回后需再次输入密码完成加密插入；离开应用后自动锁定。")
         }
         HorizontalDivider(color = Line)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = !state.imageBusy && state.active?.locked != true && state.draftBlocks.pictureCount() < 12) { Text("＋ 插入图片") }
+            TextButton(onClick = {
+                if (state.active?.locked == true) state.prepareEncryptedPicturePicker()
+                onPickPicture()
+            }, enabled = !state.imageBusy && (state.active?.locked != true || state.unlocked) && state.draftBlocks.pictureCount() < 12) { Text("＋ 插入图片") }
             Text("${state.draftBlocks.pictureCount()} / 12", color = Muted, style = MaterialTheme.typography.bodySmall)
             if (state.imageBusy) TextButton(onClick = state::cancelImageImport) { Text("取消导入") }
         }
@@ -89,9 +89,11 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
     var deleting by remember { mutableStateOf(false) }
     var converting by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var exportingPlain by remember { mutableStateOf(false) }
     val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
     val context = LocalContext.current
     val exportText = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { backup.export(it, "txt") }
+    val exportPlain = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { backup.export(it, "plaintext") }
     Column(Modifier.fillMaxSize()) {
         PageHeader(if (entry.date != null) "日记" else "随手记", state::back) {
             if (!entry.locked || state.unlocked) TextButton(onClick = state::edit) { Text("编辑") }
@@ -109,6 +111,8 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                         QuietMenuItem(text = { Text("加密记录") }, onClick = { menu = false; passwordAction = if(state.passwordConfigured) "encrypt" else "setup" })
                     }
                     if (entry.locked && state.unlocked) {
+                        QuietMenuItem(text = { Text("导出明文 TXT（本次授权）") }, onClick = { menu = false; exportingPlain = true })
+                        QuietMenuItem(text = { Text("改用当前统一密码") }, onClick = { menu = false; passwordAction = "rekey" })
                         QuietMenuItem(text = { Text("立即锁定") }, onClick = { menu = false; state.lockSensitive() })
                         QuietMenuItem(text = { Text("解除加密") }, onClick = { menu = false; passwordAction = "remove" })
                     }
@@ -126,6 +130,7 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                 Text(if (entry.date != null) "这篇日记已加密" else "这条随手记已加密", style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.CenterHorizontally))
                 Text("标题、正文和图片均已锁定。", color = Muted)
                 OutlinedButton(onClick = { passwordAction = "unlock" }, enabled = !state.securityBusy, modifier = Modifier.fillMaxWidth()) { Text("输入密码解锁") }
+                backup.status?.let { InfoNote(it) }
             } else {
                 if (entry.title.isNotBlank()) Text(entry.title, style = MaterialTheme.typography.headlineMedium)
                 entry.document().forEach { block ->
@@ -143,7 +148,13 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
         }
     }
     state.securityStatus?.let { status -> AlertDialog(onDismissRequest = { state.securityStatus = null }, title = { Text("隐私与安全") }, text = { Text(status) }, confirmButton = { TextButton(onClick = { state.securityStatus = null }) { Text("知道了") } }) }
-    passwordAction?.let { action -> PasswordDialog(action, { passwordAction = null }) { password, second -> state.securityAction(action, password, second) } }
+    passwordAction?.let { action -> PasswordDialog(action, { passwordAction = null }) { password, second ->
+        if (action == "rekey") state.rekeyActive(password) else state.securityAction(action, password, second)
+    } }
+    if (exportingPlain) AlertDialog(onDismissRequest = { exportingPlain = false; backup.cancelPlainExport() }, title = { Text("导出明文 TXT？") },
+        text = { Text("本次会把这条记录的标题和正文写成明文 TXT，保存到你选择的位置。文件离开应用保护范围，无法收回；图片不包含在 TXT 中。授权仅本次有效，锁定后需重新解锁才能再次导出。") },
+        confirmButton = { TextButton(onClick = { exportingPlain = false; backup.authorizePlainExport(entry); exportPlain.launch("简记_明文_${entry.date ?: entry.id}.txt") }) { Text("确认本次导出") } },
+        dismissButton = { TextButton(onClick = { exportingPlain = false; backup.cancelPlainExport() }) { Text("取消") } })
     state.lastError?.let { error -> AlertDialog(onDismissRequest = { state.lastError = null }, title = { Text("操作未完成") }, text = { Text(error) }, confirmButton = { TextButton(onClick = { state.lastError = null }) { Text("知道了") } }) }
     if (converting) ConvertToDiaryDialog(state) { converting = false }
     if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("删除这条记录？") },

@@ -1,6 +1,9 @@
 package com.zpw.jianji.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -32,6 +35,9 @@ fun JianjiApp(state: RecordState = viewModel(factory = RecordState.factory(Local
     }
     val ai: AiViewModel = viewModel()
     val owner = LocalLifecycleOwner.current
+    val context = LocalContext.current
+    // Kept at the root: locking while the system picker is open removes EditorScreen, but this result must survive.
+    val picturePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> state.importPicture(context, uri) }
     DisposableEffect(owner, state) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) state.refreshToday()
@@ -41,6 +47,10 @@ fun JianjiApp(state: RecordState = viewModel(factory = RecordState.factory(Local
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
     BackHandler(enabled = state.page != Page.HOME) { state.back() }
+    // The system picker pauses the app and locks the session, so the chosen picture waits for re-authentication here.
+    if (state.pendingLockedImport != null) {
+        PasswordDialog("unlockImage", { if (state.pendingLockedImport != null) state.cancelLockedImport() }) { password, _ -> state.resumeLockedImport(password) }
+    }
     Surface(Modifier.fillMaxSize(), color = Paper) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().pointerInput(state.unlocked) {
             if(state.unlocked) awaitPointerEventScope { while(true) { awaitPointerEvent(PointerEventPass.Initial); state.lastInteraction = System.currentTimeMillis() } }
@@ -48,7 +58,7 @@ fun JianjiApp(state: RecordState = viewModel(factory = RecordState.factory(Local
             when (state.page) {
                 Page.HOME -> HomeScreen(state)
                 Page.READ -> ReadScreen(state, backup)
-                Page.EDIT -> EditorScreen(state)
+                Page.EDIT -> EditorScreen(state) { picturePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 Page.AI -> AiScreen(ai, state::back, { ai.editConfig(); state.page = Page.AI_CONFIG }, { state.page = Page.AI_HISTORY })
                 Page.AI_CONFIG -> AiConfigScreen(ai, state::back)
                 Page.AI_HISTORY -> AiHistoryScreen(ai, state::back)

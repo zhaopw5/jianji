@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import com.zpw.jianji.feature.editor.RecordState
 import com.zpw.jianji.feature.settings.BackupViewModel
+import com.zpw.jianji.core.security.SecureRecords
 import com.zpw.jianji.prototype.PreviewEntry
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -63,6 +64,44 @@ class BackupUiTest {
         compose.awaitRecordCondition { !backup.busy && backup.plan == null }
         assertEquals("中文 😀", runBlocking { state.repository.get(original.id)!!.body })
         compose.onNodeWithText("恢复完成：写入 1 条记录。", substring = true).assertExists()
+    }
+    @Test fun unlockedPlaintextExportRequiresSingleUseAuthorization() {
+        val state = ViewModelProvider(compose.activity)[RecordState::class.java]
+        val backup = ViewModelProvider(compose.activity)[BackupViewModel::class.java]
+        compose.awaitRecordCondition { state.ready }
+        val password = "first-password-123".toCharArray()
+        compose.runOnIdle { state.securityAction("setup", password.copyOf(), password.copyOf()) }
+        compose.awaitRecordCondition { !state.securityBusy && state.passwordConfigured }
+        val app = compose.activity.application as android.app.Application
+        val service = SecureRecords(app, state.repository)
+        val locked = runBlocking {
+            val plain = state.repository.save(PreviewEntry("plain-export", null, title = "明文标题", body = "明文正文内容"), 0)
+            service.encrypt(plain, password)
+        }
+        compose.runOnIdle { state.open(locked) }
+        compose.runOnIdle { state.securityAction("unlock", password.copyOf()) }
+        compose.awaitRecordCondition { !state.securityBusy && state.unlocked }
+        val entry = state.active!!
+        val uri = Uri.parse("content://test/plain.txt"); val output = ByteArrayOutputStream()
+        shadowOf(compose.activity.contentResolver).registerOutputStream(uri, output)
+        compose.runOnIdle { backup.authorizePlainExport(entry) }
+        compose.runOnIdle { backup.export(uri, "plaintext") }
+        compose.awaitRecordCondition { !backup.busy }
+        val text = output.toString("UTF-8")
+        assertTrue(text.contains("明文标题")); assertTrue(text.contains("明文正文内容"))
+        compose.runOnIdle { assertNull("授权一次性消费", backup.pendingPlainExport) }
+
+        // Without fresh authorization, a locked record must not be silently written out as plaintext.
+        val again = ByteArrayOutputStream(); val uri2 = Uri.parse("content://test/plain2.txt")
+        shadowOf(compose.activity.contentResolver).registerOutputStream(uri2, again)
+        compose.runOnIdle { backup.export(uri2, "plaintext") }
+        compose.awaitRecordCondition { !backup.busy }
+        assertEquals(0, again.size())
+        assertTrue(backup.status!!.startsWith("操作未完成"))
+
+        compose.runOnIdle { backup.authorizePlainExport(entry); backup.export(null, "plaintext") }
+        compose.runOnIdle { assertNull(backup.pendingPlainExport); assertTrue(backup.status!!.startsWith("已取消导出")) }
+        password.fill('\u0000')
     }
     @Test fun textExportPreservesUtf8() {
         val state = ViewModelProvider(compose.activity)[RecordState::class.java]

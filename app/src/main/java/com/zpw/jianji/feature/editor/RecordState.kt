@@ -24,6 +24,9 @@ import java.time.YearMonth
 import java.util.UUID
 import com.zpw.jianji.core.security.*
 
+/** Where a picture should be inserted after the system picker returned and the session was locked. */
+data class LockedImageImport(val recordId: String, val textId: String, val offset: Int, val uri: Uri)
+
 class RecordState(context: Context, val repository: RecordRepository, private val clock: Clock = Clock.systemDefaultZone(), private val closeDatabaseOnClear: Boolean = false) : ViewModel() {
     private val app = context.applicationContext
     private val preferences = UserPreferences(app)
@@ -72,6 +75,8 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     var focusRequestId by mutableStateOf<String?>(null)
     var imageBusy by mutableStateOf(false); private set
     var imageStatus by mutableStateOf<String?>(null)
+    /** A picture picked for a locked record. It survives the automatic lock only as a URI, never as plaintext. */
+    var pendingLockedImport by mutableStateOf<LockedImageImport?>(null); private set
     private var savedVersionState by mutableStateOf(0L)
     private var localVersionState by mutableStateOf(0L)
     val saveStatus: String get() = when {
@@ -267,12 +272,45 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         }
         changed()
     }
+    private data class PickerTarget(val recordId: String, val textId: String, val offset: Int)
+    private var pickerTarget: PickerTarget? = null
+    /** Captures the caret position before the picker opens, because returning may have locked the session. */
+    fun prepareEncryptedPicturePicker() {
+        val record = active ?: return
+        if (!record.locked) { pickerTarget = null; return }
+        val text = draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.id == focusedTextId }
+            ?: draftBlocks.filterIsInstance<DocumentBlock.Text>().lastOrNull() ?: return
+        pickerTarget = PickerTarget(record.id, text.id, draftValues[text.id]?.selection?.max ?: text.text.length)
+    }
     fun importPicture(context: Context, uri: Uri?) {
-        if (active?.locked == true) { imageStatus = "加密编辑暂不支持新增图片，可编辑文字或移除已有图片。"; return }
-        if (uri == null || !ready || page != Page.EDIT || imageBusy || busy) return
+        val target = pickerTarget
+        pickerTarget = null
+        if (uri == null || !ready || imageBusy) return
+        val record = active ?: return
+        if (target != null && target.recordId == record.id && record.locked) {
+            if (!unlocked || page != Page.EDIT) {
+                pendingLockedImport = LockedImageImport(record.id, target.textId, target.offset, uri)
+                imageStatus = "加密记录需要再次输入密码，才能把所选图片加密插入。"
+            } else {
+                importEncryptedPicture(uri, target.textId, target.offset)
+            }
+            return
+        }
+        if (busy || page != Page.EDIT) return
         if (draftBlocks.pictureCount() >= 12) { imageStatus = "每条记录最多插入 12 张图片。"; return }
-        val text = draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.id == focusedTextId } ?: draftBlocks.filterIsInstance<DocumentBlock.Text>().last()
+        val text = draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.id == focusedTextId }
+            ?: draftBlocks.filterIsInstance<DocumentBlock.Text>().lastOrNull() ?: return
         val offset = draftValues[text.id]?.selection?.max ?: text.text.length
+        if (record.locked) {
+            // Defensive path for a locked record whose target was not recorded (for example a rebuilt screen).
+            if (!unlocked) {
+                pendingLockedImport = LockedImageImport(record.id, text.id, offset, uri)
+                imageStatus = "加密记录需要再次输入密码，才能把所选图片加密插入。"
+                return
+            }
+            importEncryptedPicture(uri, text.id, offset)
+            return
+        }
         val token = editorToken; val generation = ++importToken
         imageBusy = true; imageStatus = null
         imageJob = viewModelScope.launch {
@@ -289,6 +327,126 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             finally {
                 withContext(NonCancellable + Dispatchers.IO) { imported?.let { runCatching { store?.delete(it) } } }
                 if (generation == importToken) imageBusy = false
+            }
+        }
+    }
+    /** Normalizes straight into memory and persists only ciphertext: no plaintext picture is written to disk. */
+    private fun importEncryptedPicture(uri: Uri, textId: String, offset: Int) {
+        val password = sessionPassword?.copyOf()
+        val recordId = active?.id
+        if (password == null || recordId == null) { imageStatus = "解锁状态已失效，请重新输入密码后再插入图片。"; return }
+        val token = editorToken; val generation = ++importToken
+        imageBusy = true; imageStatus = null
+        imageJob = viewModelScope.launch {
+            var imageName: String? = null
+            try {
+                val normalized = withContext(Dispatchers.IO) { LocalImages(app).normalizeImage(uri) }
+                if (token != editorToken || page != Page.EDIT || !unlocked || active?.id != recordId) { normalized.bytes.fill(0); return@launch }
+                val name = UUID.randomUUID().toString() + normalized.extension
+                imageName = name
+                unlockedImages[name] = normalized.bytes
+                addPicture(name, textId, offset)
+                imageStatus = "图片已插入，正在加密保存。"
+                imageBusy = false
+                launchSave()
+            } catch (_: CancellationException) { }
+            catch (_: Exception) {
+                imageName?.let { unlockedImages.remove(it)?.fill(0) }
+                imageStatus = "图片导入失败，请检查格式、20MB 限制与手机存储空间。原内容不变。"
+            } finally { password.fill('\u0000'); if (generation == importToken) imageBusy = false }
+        }
+    }
+    fun cancelLockedImport() {
+        pendingLockedImport = null
+        imageStatus = "已取消插入图片，没有写入或加密任何图片。"
+    }
+    /** Re-authenticates after the picker round trip, restores the edit position and encrypts the picture. */
+    fun resumeLockedImport(password: CharArray) {
+        val request = pendingLockedImport
+        if (request == null) { password.fill('\u0000'); return }
+        pendingLockedImport = null
+        imageBusy = true; imageStatus = "正在恢复解锁并加密图片…"
+        viewModelScope.launch {
+            var pendingPassword = password
+            var unlockedResult: UnlockedRecord? = null
+            var imageName: String? = null
+            try {
+                // The automatic final save may still be running; wait instead of dropping the picked picture.
+                var waited = 0L
+                while ((securityBusy || busy || saveBusy) && waited < 60_000) { delay(50); waited += 50 }
+                if (securityBusy || busy || saveBusy) {
+                    pendingLockedImport = request
+                    imageStatus = "最后修改仍在保存，请稍后再次输入密码完成插入。"
+                    return@launch
+                }
+                if (page != Page.READ && page != Page.EDIT) {
+                    imageStatus = "已离开记录页，本次未插入图片。"
+                    return@launch
+                }
+                if (active?.id != request.recordId) {
+                    imageStatus = "已切换到其他记录，本次未插入图片。"
+                    return@launch
+                }
+                securityBusy = true; busy = true
+                val current = withContext(Dispatchers.IO) { repository.get(request.recordId) } ?: error("记录不存在或已被删除")
+                check(current.locked) { "这条记录已经不再加密" }
+                val result = withContext(Dispatchers.IO) { secure.unlock(current, pendingPassword) }
+                unlockedResult = result
+                val normalized = withContext(Dispatchers.IO) { LocalImages(app).normalizeImage(request.uri) }
+                sessionPassword?.fill('\u0000'); sessionPassword = pendingPassword.copyOf()
+                unlockedImages.values.forEach { it.fill(0) }; unlockedImages.clear(); unlockedImages.putAll(result.images)
+                unlockedResult = null
+                unlocked = true; lastInteraction = System.currentTimeMillis()
+                beginDraft(result.record, true)
+                // addPicture refuses edits while the exit/save guard is set; the insert is our own atomic step.
+                busy = false
+                val target = draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.id == request.textId }
+                    ?: draftBlocks.filterIsInstance<DocumentBlock.Text>().lastOrNull() ?: error("找不到文字插入位置")
+                val name = UUID.randomUUID().toString() + normalized.extension
+                imageName = name
+                unlockedImages[name] = normalized.bytes
+                addPicture(name, target.id, request.offset)
+                imageStatus = "图片已插入，正在加密保存。"
+                imageStatus = if (persistNow()) "图片已加密加入记录。" else "图片已加入当前编辑，但尚未加密保存；请重试保存。"
+            } catch (_: javax.crypto.AEADBadTagException) {
+                imageName?.let { unlockedImages.remove(it)?.fill(0) }
+                imageStatus = "密码不正确，或这条记录使用了其他密码。图片未加入。"
+            } catch (e: Exception) {
+                imageName?.let { unlockedImages.remove(it)?.fill(0) }
+                if (unlocked) { clearSensitiveMemory(); active = active?.copy(locked = true); if (page == Page.EDIT) page = Page.READ }
+                imageStatus = "插入图片未完成：${e.message ?: "请检查密码与存储空间"}"
+            } finally {
+                unlockedResult?.close()
+                pendingPassword.fill('\u0000')
+                securityBusy = false; busy = false; imageBusy = false
+            }
+        }
+    }
+    /** Converts one imported record to the app's current password group without resetting any records. */
+    fun rekeyActive(newPassword: CharArray) {
+        val record = active
+        val oldPassword = sessionPassword?.copyOf()
+        if (record == null || !record.locked || !unlocked || oldPassword == null || page != Page.READ) {
+            oldPassword?.fill('\u0000'); newPassword.fill('\u0000'); return
+        }
+        if (securityBusy || busy || saveBusy) { oldPassword.fill('\u0000'); newPassword.fill('\u0000'); return }
+        securityBusy = true; busy = true; securityStatus = null
+        viewModelScope.launch {
+            try {
+                val updated = withContext(Dispatchers.IO) { secure.rekeyRecord(record, oldPassword, newPassword) }
+                clearSensitiveMemory()
+                val rows = withContext(Dispatchers.IO) { repository.list() }
+                entries.clear(); entries.addAll(rows)
+                active = updated
+                securityStatus = "这条记录已改用当前统一密码。现在可以执行批量改密。"
+            } catch (e: Exception) {
+                clearSensitiveMemory()
+                runCatching { withContext(Dispatchers.IO) { repository.list() } }.getOrNull()?.let { rows ->
+                    entries.clear(); entries.addAll(rows); active = record.let { r -> rows.firstOrNull { it.id == r.id } }
+                }
+                securityStatus = "改用密码未完成：${e.message ?: "请检查密码和存储空间"}。原密码仍可解锁。"
+            } finally {
+                oldPassword.fill('\u0000'); newPassword.fill('\u0000'); securityBusy = false; busy = false
             }
         }
     }
@@ -366,6 +524,10 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                     legacyCount = withContext(Dispatchers.IO) { LocalImages(app).legacyNames().size }
                     securityStatus = when (action) { "setup" -> "加密密码已设置"; "encrypt" -> "记录已加密"; "change" -> "全部加密记录密码已更新；旧备份仍使用旧密码"; else -> "已解除加密，记录现在是普通明文" }
                 }
+            } catch (e: PasswordGroupMismatchException) {
+                clearSensitiveMemory()
+                runCatching { withContext(Dispatchers.IO) { repository.list() } }.getOrNull()?.let { rows -> entries.clear(); entries.addAll(rows); active = record?.let { r -> rows.firstOrNull { it.id == r.id } } }
+                securityStatus = e.message
             } catch (_: Exception) {
                 clearSensitiveMemory()
                 runCatching { withContext(Dispatchers.IO) { repository.list() } }.getOrNull()?.let { rows -> entries.clear(); entries.addAll(rows); active = record?.let { r -> rows.firstOrNull { it.id == r.id } } }
