@@ -14,14 +14,33 @@ import kotlinx.coroutines.flow.map
 import com.zpw.jianji.core.export.BackupLimits
 import com.zpw.jianji.core.security.EncryptedPayload
 import com.zpw.jianji.core.export.BackupCodec
+import com.zpw.jianji.core.checklist.ChecklistCodec
 
 class RecordConflictException : Exception("记录已变化，请重新打开后重试")
 class RecordStorageException(cause: Throwable? = null) : Exception("保存失败，请保留当前内容并重试", cause)
 
 class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (String) -> File) {
     private val dao get() = db.records()
+    /** Decode one persisted block. Unknown or conflicting field combinations fail closed instead of becoming empty Text. */
+    private fun BlockEntity.toBlock(): DocumentBlock = when {
+        payload != null -> {
+            require(text == null && attachmentId == null) { "内容块字段冲突" }
+            ChecklistCodec.decode(payload!!, blockId)
+        }
+        attachmentId != null -> {
+            require(text == null) { "内容块字段冲突" }
+            DocumentBlock.Picture(attachmentId, blockId)
+        }
+        else -> DocumentBlock.Text(text.orEmpty(), blockId)
+    }
+    /** Encode one model block; the only place that writes the payload column. */
+    private fun DocumentBlock.toEntity(recordId: String, position: Int): BlockEntity = when (this) {
+        is DocumentBlock.Text -> BlockEntity(recordId, position, id, text, null)
+        is DocumentBlock.Picture -> BlockEntity(recordId, position, id, null, fileName)
+        is DocumentBlock.Checklist -> BlockEntity(recordId, position, id, null, null, ChecklistCodec.encode(this))
+    }
     private suspend fun load(): List<PreviewEntry> = dao.records().map { r ->
-        val blocks = (if (r.locked) emptyList() else dao.blocks(r.id)).map { b -> b.attachmentId?.let { DocumentBlock.Picture(it, b.blockId) } ?: DocumentBlock.Text(b.text.orEmpty(), b.blockId) }
+        val blocks = (if (r.locked) emptyList() else dao.blocks(r.id)).map { it.toBlock() }
         PreviewEntry(r.id, r.date?.let(LocalDate::parse), if(r.locked) "" else r.title, blocks.plainText(), r.locked, r.createdAt, blocks, r.updatedAt, r.revision, r.encryptedPayload)
     }
     suspend fun list(): List<PreviewEntry> = guarded { db.withTransaction { load() } }
@@ -40,6 +59,8 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         if ((old?.revision ?: 0) != expected || (old == null && expected != 0L)) throw RecordConflictException()
         if (old?.locked == true) throw RecordStorageException()
         BackupLimits.validateStructure(entry)
+        require(entry.date == null || entry.document().none { it is DocumentBlock.Checklist }) { "待办清单只能用于随手记" }
+        entry.document().filterIsInstance<DocumentBlock.Checklist>().forEach(ChecklistCodec::validate)
         require(entry.title.length <= maxOf(BackupLimits.MAX_TITLE_CHARS, old?.title?.length ?: 0))
         require(entry.document().size <= maxOf(BackupLimits.MAX_BLOCKS, old?.document()?.size ?: 0))
         require(entry.document().plainText().length <= maxOf(BackupLimits.MAX_TEXT_CHARS, old?.body?.length ?: 0))
@@ -58,7 +79,7 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
             .filterIsInstance<DocumentBlock.Picture>().map { it.fileName }.toSet()
         val oldImageBytes = all.flatMap { it.document().filterIsInstance<DocumentBlock.Picture>().map { p -> p.fileName } }.toSet().sumOf { attachmentResolver(it).length() }
         require(attachmentNames.sumOf { attachmentResolver(it).length() } <= maxOf(BackupLimits.MAX_TOTAL_IMAGE_BYTES, oldImageBytes))
-        if (old == null && entry.title.isBlank() && blocks.all { it is DocumentBlock.Text && it.text.isBlank() }) return entry.copy(revision = 0)
+        if (old == null && entry.title.isBlank() && blocks.isBlankContent()) return entry.copy(revision = 0)
         if (entry.date != null && all.any { it.date == entry.date && it.id != entry.id }) throw RecordConflictException()
         require(blocks.count { it is DocumentBlock.Picture } <= 12)
         require(blocks.map { it.id }.distinct().size == blocks.size)
@@ -76,7 +97,7 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         val record = RecordEntity(saved.id, saved.date?.toString(), saved.title, saved.locked, saved.createdAt, saved.updatedAt, saved.revision)
         if (old == null) dao.insert(record) else dao.update(record)
         dao.clearBlocks(saved.id)
-        dao.insertBlocks(blocks.mapIndexed { i, b -> BlockEntity(saved.id, i, b.id, (b as? DocumentBlock.Text)?.text, (b as? DocumentBlock.Picture)?.fileName) })
+        dao.insertBlocks(blocks.mapIndexed { i, b -> b.toEntity(saved.id, i) })
         return saved
     }
     suspend fun restoreBatch(records: List<PreviewEntry>, removeIds: Set<String>, expected: Map<String, Long>): List<PreviewEntry> = guarded { db.withTransaction {
@@ -86,6 +107,10 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         require(records.map { it.id }.distinct().size == records.size)
         require(records.none { incoming -> before.any { it.id == incoming.id && it.id !in removeIds } })
         records.forEach(BackupLimits::validateRecord)
+        records.forEach { record ->
+            require(record.date == null || record.document().none { it is DocumentBlock.Checklist }) { "待办清单只能用于随手记" }
+            record.document().filterIsInstance<DocumentBlock.Checklist>().forEach(ChecklistCodec::validate)
+        }
         val finalRecords = before.filterNot { it.id in removeIds } + records
         require(finalRecords.size <= BackupLimits.MAX_RECORDS)
         require(finalRecords.sumOf { it.title.length.toLong() + it.document().plainText().length } <= BackupLimits.MAX_TOTAL_TEXT_CHARS)
@@ -108,8 +133,7 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         records.forEach { incoming ->
             val revision = maxOf(incoming.revision, (expected[incoming.id] ?: 0) + 1, 1)
             dao.insert(RecordEntity(incoming.id, incoming.date?.toString(), incoming.title, incoming.locked, incoming.createdAt, incoming.updatedAt, revision, incoming.encryptedPayload))
-            dao.insertBlocks((if(incoming.locked) emptyList() else incoming.document()).mapIndexed { index, block -> BlockEntity(incoming.id, index, block.id,
-                (block as? DocumentBlock.Text)?.text, (block as? DocumentBlock.Picture)?.fileName) })
+            dao.insertBlocks((if(incoming.locked) emptyList() else incoming.document()).mapIndexed { index, block -> block.toEntity(incoming.id, index) })
         }
         load()
     } }
@@ -166,12 +190,18 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         val note = all.find { it.id == noteId } ?: throw RecordConflictException()
         if (expectedSourceRevision != null && note.revision != expectedSourceRevision) throw RecordConflictException()
         require(note.date == null && !note.locked)
+        require(note.document().none { it is DocumentBlock.Checklist }) { "待办清单不能转成日记" }
         val target = all.find { it.date == date }
         if (target?.revision != expectedTargetRevision) throw RecordConflictException()
         if (target == null) persist(note.copy(date = date), note.revision) else {
             require(append && !target.locked)
             val added = (if (note.title.isBlank()) emptyList() else listOf(DocumentBlock.Text(note.title))) + note.document()
-            val blocks = target.document() + added.map { when (it) { is DocumentBlock.Text -> it.copy(id = UUID.randomUUID().toString()); is DocumentBlock.Picture -> it.copy(id = UUID.randomUUID().toString()) } }
+            val blocks = target.document() + added.map { when (it) {
+                is DocumentBlock.Text -> it.copy(id = UUID.randomUUID().toString())
+                is DocumentBlock.Picture -> it.copy(id = UUID.randomUUID().toString())
+                // Confirmed product decision: checklist notes are not converted to diaries.
+                is DocumentBlock.Checklist -> throw RecordStorageException(UnsupportedOperationException("待办清单不能转成日记"))
+            } }
             dao.delete(note.id)
             val saved = persist(target.copy(blocks = blocks), target.revision)
             saved

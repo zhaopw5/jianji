@@ -1,0 +1,102 @@
+# 简记新增功能实施进度
+
+开始日期：2026-11-24
+当前分支：`work/record-encryption`
+开始时 HEAD：`45c351c4ef2b97147e64ec5b5cc21b9f5dd22f5d`
+
+## 任务状态
+
+| 任务 | 状态 | 完成日期 | 相关提交 | 测试结果 |
+|---|---|---|---|---|
+| 01 基线审查 | 已完成 | 2026-11-24 | 无（未提交） | 强制全量 77/77 通过；首次全量出现 1 次 UI 等待超时，隔离重跑通过 |
+| 02 数据模型方案 | 已完成（用户已确认） | 2026-11-24 | 无（未提交） | 仅设计，无代码改动；未运行测试 |
+| 03 Room 模型迁移 | 已完成 | 2026-11-24 | 无（未提交） | 定向 9/9；全量 85/85；Lint 0/6/3；构建成功 |
+| 04 Repository 映射 | 已完成 | 2026-11-24 | 无（未提交） | 定向 5/5；全量 90/90；Lint 0/6/3；构建成功 |
+| 05 加密兼容 | 未开始 | | | |
+| 06 JSON 备份恢复 | 未开始 | | | |
+| 07 TXT/ZIP 导出 | 未开始 | | | |
+| 08 待办阅读与勾选 | 未开始 | | | |
+| 09 待办编辑 | 未开始 | | | |
+| 10 AI 输出契约 | 未开始 | | | |
+| 11 AI 服务接入 | 未开始 | | | |
+| 12 AI 预览与保存 | 未开始 | | | |
+| 13 搜索数据层 | 未开始 | | | |
+| 14 搜索 UI | 未开始 | | | |
+| 15 字数统计 | 未开始 | | | |
+| 16 文档同步 | 未开始 | | | |
+| 17 集成回归 | 未开始 | | | |
+| 18 真机验收 | 未开始 | | | |
+
+## 最近一次执行记录
+
+### 任务 04 / Repository 待办读写映射
+
+- 实际修改：
+  - `prototype/DocumentBlock.kt`：`plainText()` 纳入 Checklist 的分组标题、事项、备注和原始文字；新增 `displayText()` 与 `isBlankContent()`。
+  - `core/repository/RecordRepository.kt`：新增 `BlockEntity.toBlock()`/`DocumentBlock.toEntity()`；`load/persist/restoreBatch` 支持 Checklist；保存前校验 Checklist、空清单不落库、待办只能用于随手记、拒绝待办转日记。
+  - `RecordRepositoryChecklistTest`（新增）：创建/读取、改文字、勾选、分组/事项重排、restoreBatch 保 ID、revision 冲突、删除、空清单、日记拒绝、锁定行不读普通块。
+- 测试命令：
+  - `:app:testDebugUnitTest --tests com.zpw.jianji.RecordRepositoryChecklistTest`
+  - `:app:cleanTestDebugUnitTest :app:testDebugUnitTest`
+  - `.\scripts\build.ps1`
+- 测试结果：
+  - 定向：5/5 通过（首次有一个测试断言写错“只反转分组未反转事项”，修正断言后通过，不是产品失败）。
+  - 强制全量：29 个测试类、90 个用例，90 通过，0 失败/错误/跳过。
+  - Lint：0 errors / 6 warnings / 3 hints。
+  - 构建：BUILD SUCCESSFUL；APK 27,224,128 字节，SHA-256 `8B635954BB97CA6E426204638D45B74AF6D92F25DD9208BB5451DC7FFF5CE579`（版本仍 0.6.1）。
+- 未解决问题：
+  - 加密、备份、导出、UI 遇 Checklist 仍是显式未实现保护分支（任务 05–08）。
+  - 未做设备测试；待办还不能从 App UI 创建/查看。
+  - `draftBody` 直接替换所有块的风险仍留给任务 08/09 防护。
+- 是否允许进入下一步：允许进入任务 05；等待用户明确指定任务文件，不自动开始。
+
+### 任务 03 / 待办数据模型与 Room migration
+
+- 实际修改：
+  - `prototype/DocumentBlock.kt`：新增 `Checklist`/`ChecklistGroup`/`ChecklistItem` 和 `progress()`。
+  - `core/checklist/ChecklistCodec.kt`（新增）：JSON 编解码、稳定 ID、顺序、完成状态、备注、原始文字和上限校验。
+  - `core/database/JianjiDatabase.kt`：`BlockEntity.payload` 可空列；schema 3；`MIGRATION_2_3`。
+  - `feature/editor/RecordState.kt`：注册 1→2→3 迁移。
+  - `BackupCodec`/`ReadableExport`/`SecureRecords`/`RecordScreens`/`RecordRepository.convert`：为 sealed 类型增加**显式未实现保护分支**，避免静默丢弃待办；不是功能实现，任务 05–08 会替换。
+  - `app/schemas/.../3.json`：Room 导出的 schema 3。
+  - 测试：`ChecklistModelTest`、`ChecklistMigrationTest`；`SecurityMigrationTest` 补注册 2→3。
+- 测试命令：
+  - `:app:testDebugUnitTest --tests com.zpw.jianji.ChecklistModelTest --tests com.zpw.jianji.ChecklistMigrationTest --tests com.zpw.jianji.SecurityMigrationTest`
+  - `:app:cleanTestDebugUnitTest :app:testDebugUnitTest`
+  - `.\scripts\build.ps1`
+- 测试结果：
+  - 定向：9/9 通过（模型 5、迁移 3、旧 schema1 迁移 1）。
+  - 强制全量：28 个测试类、85 个用例，85 通过，0 失败/错误/跳过。
+  - Lint：0 errors / 6 warnings / 3 hints（与 01 相同的既有提示）。
+  - 构建：BUILD SUCCESSFUL；APK `dist/jianji-0.6.1-preview-debug.apk`，27,224,128 字节，SHA-256 `BFD82762B3C6EDF007E7EE4C4B1BE1432BA116DF0C6B965CB792C5BBE7A28884`（版本号未改，仍 0.6.1）。
+- 未解决问题：
+  - Repository 的 `load/persist/restoreBatch` 尚未把 `payload` 映射成 `Checklist`（任务 04）；在此之前待办数据只能通过 DAO/编解码器读写，UI/加密/备份/导出会显式拒绝。
+  - 待办 UI、AI、搜索、字数统计仍未实现。
+  - 无真机；本步只验证主机数据库迁移。
+- 是否允许进入下一步：允许进入任务 04；等待用户明确指定任务文件，不自动开始。
+
+### 任务 02 / 产品与数据模型方案
+
+- 实际修改：新增 `DATA-DESIGN.md`；更新本 `PROGRESS.md` 与 `docs/learning.md`。未修改业务代码、数据库、版本号、APK 或签名。
+- 测试命令：无（本步只做设计，没有代码改动；当前代码仍是任务 01 的 0.6.1 基线）。
+- 测试结果：不适用；任务 01 记录的强制全量 77/77、Lint 0/6/3 仍是当前代码的有效基线。
+- 未解决问题：无（第 1–7 项已于 2026-11-24 由用户全部按推荐确认）。
+- 是否允许进入下一步：允许进入任务 03；等待用户明确指定任务文件，不自动开始。
+
+### 任务 01 / 当前仓库基线审查
+
+- 实际修改：新增 `BASELINE.md`、本 `PROGRESS.md`；更新 `docs/learning.md`。未修改业务代码。
+- 测试命令：
+  - `.\scripts\build.ps1`
+  - `gradle --no-daemon :app:cleanTestDebugUnitTest :app:testDebugUnitTest`（使用 build.ps1 相同的 JDK/Gradle/缓存环境）
+- 测试结果：
+  - 构建脚本：BUILD SUCCESSFUL（1m10s；test 任务为 UP-TO-DATE，因此另做强制重跑）。
+  - 第一次强制全量：77 个用例，1 个失败（`PrototypeFlowTest.draftIsSavedBeforeReturningToList`，10 秒 Compose 等待超时）。
+  - 同用例隔离重跑：通过。
+  - 第二次强制全量：26 个测试类、77 个用例，77 通过，0 失败/错误/跳过。
+  - Lint：0 errors / 6 warnings / 3 hints。
+- 未解决问题：
+  - UI 测试在整包负载下有一次 10 秒等待超时，暂记为测试稳定性问题，后续 UI 任务需观察。
+  - 无真机、未执行 androidTest；KDF/低内存/锁屏/异常中断仍待设备验收。
+  - 待办/搜索/字数统计尚无任何实现；数据模型与备份兼容问题见 `BASELINE.md` 第 5、6 节。
+- 是否允许进入下一步：允许进入任务 02（仅方案设计）；等待用户安排，不自动开始。

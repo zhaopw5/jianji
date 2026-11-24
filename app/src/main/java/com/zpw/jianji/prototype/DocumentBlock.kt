@@ -6,9 +6,71 @@ sealed interface DocumentBlock {
     val id: String
     data class Text(val text: String = "", override val id: String = UUID.randomUUID().toString()) : DocumentBlock
     data class Picture(val fileName: String, override val id: String = UUID.randomUUID().toString()) : DocumentBlock
+    data class Checklist(
+        val groups: List<ChecklistGroup> = emptyList(),
+        val sourceText: String? = null,
+        override val id: String = UUID.randomUUID().toString()
+    ) : DocumentBlock
 }
 
-fun List<DocumentBlock>.plainText(): String = filterIsInstance<DocumentBlock.Text>().filter { it.text.isNotEmpty() }.joinToString("\n\n") { it.text }
+data class ChecklistGroup(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String = "",
+    val items: List<ChecklistItem> = emptyList()
+)
+
+data class ChecklistItem(
+    val id: String = UUID.randomUUID().toString(),
+    val text: String = "",
+    val completed: Boolean = false,
+    val note: String? = null
+)
+
+/** Completed / total items in the checklist block itself. */
+fun DocumentBlock.Checklist.progress(): Pair<Int, Int> {
+    val total = groups.sumOf { it.items.size }
+    val done = groups.sumOf { group -> group.items.count { it.completed } }
+    return done to total
+}
+
+/** Flattened, human-readable text used by body/search/capacity. Checklist source and notes are included. */
+fun List<DocumentBlock>.plainText(): String = mapNotNull { block ->
+    when (block) {
+        is DocumentBlock.Text -> block.text.takeIf { it.isNotBlank() }
+        is DocumentBlock.Picture -> null
+        is DocumentBlock.Checklist -> block.displayText().takeIf { it.isNotBlank() }
+    }
+}.joinToString("\n\n")
+
+/** Text shown for one checklist block; group titles, item lines, notes and the original text. */
+fun DocumentBlock.Checklist.displayText(): String = buildString {
+    groups.forEach { group ->
+        if (group.title.isNotBlank()) append(group.title.trimEnd()).append('\n')
+        group.items.forEach { item ->
+            if (item.text.isNotBlank() || !item.note.isNullOrBlank()) {
+                append(if (item.completed) "[x] " else "[ ] ").append(item.text)
+                item.note?.takeIf { it.isNotBlank() }?.let { append("（").append(it).append("）") }
+                append('\n')
+            }
+        }
+    }
+    sourceText?.takeIf { it.isNotBlank() }?.let { append("原始内容：").append(it) }
+}.trim()
+
+/** True when a new record with this document would carry no user content and should not be persisted. */
+fun List<DocumentBlock>.isBlankContent(): Boolean = all { block ->
+    when (block) {
+        is DocumentBlock.Text -> block.text.isBlank()
+        is DocumentBlock.Picture -> false
+        is DocumentBlock.Checklist -> block.isBlankContent()
+    }
+}
+
+fun DocumentBlock.Checklist.isBlankContent(): Boolean =
+    sourceText.isNullOrBlank() && groups.all { group ->
+        group.title.isBlank() && group.items.all { item -> item.text.isBlank() && item.note.isNullOrBlank() }
+    }
+
 fun List<DocumentBlock>.pictureCount(): Int = count { it is DocumentBlock.Picture }
 
 /** Imported image-only documents need editable text slots without discarding any picture. */

@@ -577,7 +577,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 val app = context.applicationContext
                 val db = Room.databaseBuilder(app, JianjiDatabase::class.java, DATABASE_NAME)
-                    .addMigrations(JianjiDatabase.MIGRATION_1_2)
+                    .addMigrations(JianjiDatabase.MIGRATION_1_2, JianjiDatabase.MIGRATION_2_3)
                     .addCallback(object : androidx.room.RoomDatabase.Callback() {
                         override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) { db.execSQL("PRAGMA synchronous=FULL"); db.query("PRAGMA secure_delete=ON").use { check(it.moveToFirst() && it.getInt(0) == 1) } }
                     }).build()

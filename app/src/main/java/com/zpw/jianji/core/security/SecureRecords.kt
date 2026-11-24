@@ -47,7 +47,12 @@ class SecureRecords(private val context: Context, private val repository: Record
     }
     private fun document(record: PreviewEntry): ByteArray = JSONObject().put("title", record.title).put("blocks", JSONArray().apply {
         record.document().forEach { b -> put(JSONObject().put("id", b.id).apply {
-            when (b) { is DocumentBlock.Text -> put("type", "text").put("text", b.text); is DocumentBlock.Picture -> put("type", "image").put("fileName", b.fileName) }
+            when (b) {
+                is DocumentBlock.Text -> put("type", "text").put("text", b.text)
+                is DocumentBlock.Picture -> put("type", "image").put("fileName", b.fileName)
+                // Compile-safe placeholder: checklist encryption lands in task 05; do not write a half-empty document.
+                is DocumentBlock.Checklist -> throw UnsupportedOperationException("待办加密将在任务 05 实现")
+            }
         }) }
     }).toString().toByteArray(Charsets.UTF_8)
     private fun ciphertextPresent(envelope: CipherEnvelope): Boolean = runCatching {

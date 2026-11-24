@@ -128,3 +128,67 @@ PBKDF2 每次派生密钥都要跑 600000 轮，对每张图片重复做一次�
 ## 单次明文导出授权是什么
 
 加密记录平时不能被普通 TXT/ZIP/分享带走。确需明文时，解锁后可以在记录菜单选择“导出明文 TXT（本次授权）”：确认框会说明文件离开应用保护范围、图片不包含、授权只对这一次有效。确认后应用只把你的标题和正文写到你用系统文件选择器指定的位置，不在应用内另存一份；导出或取消后授权立即失效，下次必须重新解锁确认。这样既保留了一个可用的出口，也不会把“已解锁”永久变成“随时可明文导出”。
+
+## 基线审查：先证明起点，再设计数据模型
+
+2026-11-24 的增量计划第一步不是写功能，而是确认“当前的起点到底是哪一版”。计划是按 GitHub 上的 `45c351c` 制定的，本地仓库必须证明分支、HEAD、远端和工作区都一致；否则后面按旧文件路径或旧实现去改，就会把问题建在错误的地基上。本次核对结果：本地就在 `45c351c`，与 `origin/work/record-encryption` 相同，只有计划文档和 ZIP 未跟踪，没有业务代码未提交改动。
+
+**构建通过不等于测试刚刚跑过。** `build.ps1` 第一次输出成功，但 `testDebugUnitTest` 显示 `UP-TO-DATE`，意思是 Gradle 复用了上次结果，并没有重新执行。审查基线时必须用 `cleanTestDebugUnitTest` 强制重跑，才能说“这次真的跑过”。强制重跑还暴露了一次 UI 测试的 10 秒等待超时；隔离重跑和第二次完整重跑都通过，所以暂按“整包负载下的时序抖动”记录，而不是假装从未失败。以后看到“全绿”，要能区分是缓存全绿还是执行全绿。
+
+**为什么待办不能只在界面加一个复选框。** 当前一条记录的内容是 `RecordEntity` + 一串有序的 `BlockEntity`，界面投影成 `PreviewEntry`，内容块 `DocumentBlock` 只有 `Text` 和 `Picture`。这个“只有两种块”的假设散落在很多层：Repository 读取时把非图片块还原成文字，保存时只写 `text` 或 `attachmentId`；加密文档 JSON 只接受 `text/image`；备份格式只接受 `text/image`；TXT/ZIP 导出只认识这两种。只在 UI 层加一个待办类型，保存和恢复时数据会被静默丢掉。因此下一步必须先定数据模型，再动代码。
+
+**为什么优先扩展现有块模型，而不是新建一张待办表。** 待办要和文字、图片混排，顺序必须由同一套块序列维护；加密、备份、搜索也都以这条记录为单位。第二张表会带来“两套顺序、两套事务、两套备份”的同步问题。是否给 `BlockEntity` 加列、加 JSON payload、还是单独建表，是任务 02 要回答的设计题，不是现在就能拍板的实现细节。
+
+**搜索和加密的边界。** 锁定记录在数据库里标题、正文、块都是空的，只剩密文；搜索必须在查询层显式排除 `locked`，不能依赖“空字符串自然搜不到”，更不能为了搜索去解密或建明文索引。待办文字如果进入搜索，也必须服从同一规则。
+
+**字数和 AI 同理。** 字数统计要先定义“什么算一个字”（中文、空白、emoji、标题、待办是否计入），否则 UI 数字没有可验证的含义。AI 整理可以复用现有 `AiClient` 的协议、SSE 和诊断能力，但不能沿用“纯聊天、无法访问记录”的固定指令，也不能把模型输出直接写入数据库；必须先预览、人工确认，再走现有的 revision 保存路径。
+
+自己复验这一节的方法：运行 `scripts/build.ps1`，再运行 `:app:cleanTestDebugUnitTest :app:testDebugUnitTest`；查看 `app/build/test-results/testDebugUnitTest/*.xml` 的用例数；打开 `app/schemas/.../2.json` 看表结构；在 `app/src` 搜索 `todo`、`搜索`、`字数`，确认当前没有实现。
+
+## 待办为什么做成“一个 Checklist 块”
+
+一条记录现在是一串有顺序的内容块。待办清单如果单独建一张表，就会出现两套顺序：正文块按 `BlockEntity.position` 排，待办事项按另一张表排，插入一句说明或一张图时很难说明它到底在清单的第几项前后。把整份清单作为一个 `DocumentBlock.Checklist` 块放进原来的块序列，顺序、事务、revision、加密文档和备份都还是同一套，这是最省心的做法。
+
+清单内部再用 `ChecklistGroup` 和 `ChecklistItem` 表达分组与事项。每个事项有稳定 ID、文字、完成状态和可选备注；`sourceText` 保存 AI 整理前的原始文字。分组和事项的顺序就是列表顺序，不需要额外的 position 字段。
+
+数据库只给 `BlockEntity` 加一个可空 `payload` 列：Text 行的 `text` 有值，Picture 行的 `attachmentId` 有值，Checklist 行的 `payload` 是 JSON。旧行 `payload` 为 NULL，迁移不需要回填。没有急着加 `kind` 列，是因为当前只有一种“用 payload 的块”；等未来出现第二种时再加显式类型，避免现在引入默认值和回填风险。代价是 `load()` 必须把“两个字段都非空”的异常行当成损坏，不能猜。
+
+**真正容易出错的是文本投影，而不是 JSON。** `plainText()` 现在只拼 Text 块；如果 Checklist 不进入这个投影，首页摘要、复制全文、容量统计、搜索和备份总字数都会漏掉清单内容。方案要求把分组标题、事项、备注、原始文字都纳入同一个投影，并让 `BackupLimits` 和 `RecordRepository` 的容量计算一起改。这样“清单内容算不算正文”只有一个答案。
+
+**加密和备份要按能力升级，而不是一刀切。** 含 Checklist 的记录使用 `EncryptedPayload.version=2`，纯文字/图片记录仍写 1，这样旧加密记录和新普通记录都保持可读；备份在没有清单时继续写格式 2，只有含清单或 v2 密文时才写格式 3。旧 App 读格式 3 会明确拒绝，不会半套恢复；新 App 必须读 1/2/3。这个“条件升级”比所有备份都升 3 多一点分支，但保留了普通备份的旧版兼容。
+
+**阅读页快速勾选需要单独保存路径。** 现有 `changed()` 只在 `Page.EDIT` 生效；阅读页勾选如果复用它不会保存。方案要求阅读页直接调用 repository 保存（普通记录）或 `saveUnlocked`（已解锁的加密记录），并遵守 revision 冲突。未解锁的锁定记录只能只读，不能把完成状态偷偷写回普通表。
+
+**AI 仍然受原有边界约束。** AI 整理只处理用户主动提交的普通记录文字；锁定记录即使已解锁也不发送到 AI，避免把密文内容变成外部请求。模型输出先解析成 Checklist 草稿并预览，用户确认后才写入，且保留 `sourceText` 作为原始内容。
+
+这些决定已于 2026-11-24 由用户确认（全部按推荐），任务 03 已按此实施。
+
+## schema 3：为什么只给 BlockEntity 加一列
+
+待办清单的完整内容（分组、事项、完成状态、备注、原始文字）作为 `DocumentBlock.Checklist` 的一个 JSON payload 保存。数据库没有新建待办表，`BlockEntity` 只多了一个可空 `payload` 列：
+
+- Text 行：`text` 有值，`payload` 为 NULL。
+- Picture 行：`attachmentId` 有值，`payload` 为 NULL。
+- Checklist 行：`payload` 是 JSON，`text` 和 `attachmentId` 都为 NULL。
+
+这样 schema 2→3 的迁移只需要 `ALTER TABLE BlockEntity ADD COLUMN payload TEXT`，旧行不需要回填；迁移测试直接从 `2.json` 建旧库，再用 Room 打开新版本，验证日记/随手记数量、标题、正文、图片顺序和旧块类型都不变。没有 `fallbackToDestructiveMigration`，也没有清空数据库。
+
+**为什么还出现了几个“未实现”分支。** 给 sealed 的 `DocumentBlock` 加 `Checklist` 后，加密、备份、导出、编辑页和转换的 `when` 必须处理这个新类型。任务 03 不允许提前实现 05–08 的功能，所以这些位置暂时显式抛错或留空，而不是写一个“看起来成功、实际丢掉待办”的分支。这样的中间状态是刻意的：待办数据能在 DAO/编解码器层创建和读回，但还不能通过 UI 创建，也不能加密或备份；任务 04 先补 Repository 映射，05–08 再逐层打开。
+
+**编解码器为什么单独拿出来。** `ChecklistCodec` 只负责 JSON 与校验：稳定 ID、分组/事项顺序、完成状态、备注、原始文字、字段集合和上限。数据库、加密文档和备份将来都复用它，避免三处各写一套解析；未知字段、重复 ID、超限都直接拒绝，不能降级成空清单。
+
+当前边界：Repository 已在任务 04 映射 payload；加密、备份、导出和 UI 仍显式拒绝待办，任务 05–08 继续。
+
+## Repository 映射：待办文字到底算不算“正文”
+
+任务 04 把 `BlockEntity.payload` 真正接回了 `DocumentBlock.Checklist`。映射集中成两个函数：`toBlock()` 按“payload / attachmentId / 都没有”判断是 Checklist / Picture / Text；`toEntity()` 按块类型写回三列。字段组合冲突（例如 payload 和 attachmentId 同时存在）会直接失败，不会猜成空文字。
+
+**`plainText()` 的选择是“待办文字算正文”。** 它现在把分组标题、`[ ]/[x] 事项`、事项备注和 `原始内容` 都拼进正文。这样首页摘要、复制全文、单条容量统计、备份总字数和将来的搜索都看到同一份文字，不会出现“数据库有清单、界面却显示暂无正文”的分裂。代价是这些文字会出现在摘要里，UI 以后可以单独渲染清单进度，但数据层只有一个投影。
+
+**锁定记录不读普通块。** `load()` 对 `locked == true` 的记录直接使用空块列表，即使有人把 Checklist payload 写进普通 `BlockEntity` 也不会被读出来；测试专门插了一条这样的记录，断言 `blocks` 为空、正文为空、没有 Checklist。待办文字只应存在于密文文档中，加密在任务 05 处理。
+
+**空清单和归属。** 新建但完全空白的 Checklist 不产生正式记录（沿用空草稿规则）；待办只能用于随手记，存成日记会被拒绝；已确认“待办不能转日记”，`convert()` 在事务前就拒绝。`restoreBatch()` 恢复时保留分组/事项 ID、顺序和完成状态，不会重新生成 ID 或丢失勾选。
+
+**一个测试失败的教训。** 第一次跑 Repository 测试时，我反转了分组却忘了反转事项，断言期望 `[item-2,item-1]`，实际仍是 `[item-1,item-2]`。这是测试断言写错，不是产品失败；修正为同时反转分组和事项后通过。写测试时“测什么就改什么”，不要顺手只改一半。
+
+自己复验：运行 `:app:testDebugUnitTest --tests com.zpw.jianji.RecordRepositoryChecklistTest`，再强制跑全量；重点看 `RecordRepositoryChecklistTest` 里的 `blankChecklist...`、`staleRevision...` 和 `lockedRow...` 三个用例。

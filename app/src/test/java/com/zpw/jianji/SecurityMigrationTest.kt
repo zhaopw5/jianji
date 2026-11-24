@@ -36,7 +36,7 @@ class SecurityMigrationTest {
    override fun onUpgrade(db:SupportSQLiteDatabase,oldVersion:Int,newVersion:Int) {}
   }).build())
   helper.writableDatabase; helper.close()
-  val db=Room.databaseBuilder(context,JianjiDatabase::class.java,name).addMigrations(JianjiDatabase.MIGRATION_1_2).build()
+  val db=Room.databaseBuilder(context,JianjiDatabase::class.java,name).addMigrations(JianjiDatabase.MIGRATION_1_2, JianjiDatabase.MIGRATION_2_3).build()
   try { val record=RecordRepository(db){context.getFileStreamPath(it)}.get("old")!!
    assertEquals("旧标题",record.title); assertEquals("旧正文",record.body); assertNull(record.encryptedPayload); assertNull(db.records().password())
   } finally { db.close();context.deleteDatabase(name) }

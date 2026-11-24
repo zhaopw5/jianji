@@ -59,6 +59,8 @@ object BackupCodec {
                 when (b) {
                     is DocumentBlock.Text -> writer.name("type").value("text").name("text").value(b.text)
                     is DocumentBlock.Picture -> writer.name("type").value("image").name("fileName").value(b.fileName)
+                    // Compile-safe placeholder: serialization lands in task 06; fail loudly instead of writing an incomplete block.
+                    is DocumentBlock.Checklist -> throw UnsupportedOperationException("待办备份将在任务 06 实现")
                 }
                 writer.endObject()
             }

@@ -14,7 +14,12 @@ object ReadableExport {
             entry.date?.let { append(it).append('\n') }
             append("创建时间：").append(java.time.Instant.ofEpochMilli(entry.createdAt)).append('\n')
             append("修改时间：").append(java.time.Instant.ofEpochMilli(entry.updatedAt)).append("\n\n")
-            entry.document().forEach { append(when(it) { is DocumentBlock.Text -> it.text; is DocumentBlock.Picture -> "[图片：${it.fileName}]" }).append("\n\n") }
+            entry.document().forEach { append(when(it) {
+                is DocumentBlock.Text -> it.text
+                is DocumentBlock.Picture -> "[图片：${it.fileName}]"
+                // Task 07 replaces this with a real checklist rendering.
+                is DocumentBlock.Checklist -> throw UnsupportedOperationException("待办导出将在任务 07 实现")
+            }).append("\n\n") }
         }
     }
     private fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
@@ -36,6 +41,7 @@ object ReadableExport {
                 entry.document().forEach { when(it) {
                     is DocumentBlock.Text -> append("<pre>").append(escape(it.text)).append("</pre>")
                     is DocumentBlock.Picture -> { names.add(it.fileName); append("<img alt=\"图片\" src=\"../images/").append(it.fileName).append("\">") }
+                    is DocumentBlock.Checklist -> throw UnsupportedOperationException("待办导出将在任务 07 实现")
                 } }
                 append("</body></html>")
             }

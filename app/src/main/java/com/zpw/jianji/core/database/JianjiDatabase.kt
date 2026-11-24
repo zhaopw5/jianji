@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.Flow
 data class RecordEntity(@PrimaryKey val id: String, val date: String?, val title: String, val locked: Boolean, val createdAt: Long, val updatedAt: Long, val revision: Long, @ColumnInfo(defaultValue = "NULL") val encryptedPayload: String? = null)
 
 @Entity(primaryKeys = ["recordId", "position"], foreignKeys = [ForeignKey(entity = RecordEntity::class, parentColumns = ["id"], childColumns = ["recordId"], onDelete = ForeignKey.CASCADE)], indices = [Index(value = ["recordId", "blockId"], unique = true)])
-data class BlockEntity(val recordId: String, val position: Int, val blockId: String, val text: String?, val attachmentId: String?)
+data class BlockEntity(val recordId: String, val position: Int, val blockId: String, val text: String?, val attachmentId: String?, val payload: String? = null)
 
 @Entity
 data class AttachmentEntity(@PrimaryKey val fileName: String, val width: Int, val height: Int, val bytes: Long, val sha256: String, val mimeType: String, val state: String = "READY")
@@ -32,13 +32,19 @@ interface RecordDao {
 @Entity
 data class PasswordEntity(@PrimaryKey val id: Int = 1, val verifier: String)
 
-@Database(entities = [RecordEntity::class, BlockEntity::class, AttachmentEntity::class, PasswordEntity::class], version = 2, exportSchema = true)
+@Database(entities = [RecordEntity::class, BlockEntity::class, AttachmentEntity::class, PasswordEntity::class], version = 3, exportSchema = true)
 abstract class JianjiDatabase : RoomDatabase() { abstract fun records(): RecordDao
     companion object {
         val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE RecordEntity ADD COLUMN encryptedPayload TEXT DEFAULT NULL")
                 db.execSQL("CREATE TABLE IF NOT EXISTS PasswordEntity (id INTEGER NOT NULL, verifier TEXT NOT NULL, PRIMARY KEY(id))")
+            }
+        }
+        val MIGRATION_2_3 = object : androidx.room.migration.Migration(2, 3) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                // Nullable on purpose: existing Text/Picture rows keep NULL and retain their old meaning.
+                db.execSQL("ALTER TABLE BlockEntity ADD COLUMN payload TEXT")
             }
         }
     }
