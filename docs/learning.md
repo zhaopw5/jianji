@@ -195,7 +195,7 @@ PBKDF2 每次派生密钥都要跑 600000 轮，对每张图片重复做一次�
 
 ## 复审修复：失败之前不要先做不可逆的事
 
-审查者发现 `SecureRecords.encrypt()` 先 `clearControlledCopies()`、再 `seal()`；而 `seal()` 里的 Checklist 分支会抛“尚未实现”。这意味着一次注定失败的加密，可能已经删掉恢复点、分享缓存和旧预览图。修复不是把异常吞掉，而是把“能不能加密”的检查提到最前面：`requireEncryptionSupported()` 在 `finishPendingCleanup()` 之前调用，`seal()` 自己也在写任何密文之前再检查一次。原则是：**先证明操作可完成，再做不可逆清理。**
+审查者发现 `SecureRecords.encrypt()` 先 `clearControlledCopies()`、再 `seal()`；而 `seal()` 里的 Checklist 分支会抛“尚未实现”。这意味着一次注定失败的加密，可能已经删掉恢复点、分享缓存和旧预览图。复审时先把“能不能加密”的检查提到最前面，原则是：**先证明操作可完成，再做不可逆清理。** 任务 05 实现 Checklist 加密后，这个“未实现”异常被 v2 序列化取代；v1 文档仍拒绝 Checklist，失败时 `seal()` 也会删除本次新生成的密文。
 
 **严格 JSON 不能靠 `JSONObject.getString()`。** `org.json` 会把数字悄悄转成字符串，也会在重复键时只保留最后一个；用它做“严格校验”是名不副实。这里换成一个只服务于清单 payload 的小解析器：显式区分字符串、布尔、数字和 null，对象解析时检查重复键，拒绝尾随逗号、非法转义和非 1 版本。payload 已有 1 MiB 上限，解析前先检查大小，解析时再限制嵌套深度。
 
@@ -207,4 +207,28 @@ PBKDF2 每次派生密钥都要跑 600000 轮，对每张图片重复做一次�
 
 **进度分母要定义清楚。** 空白占位事项不应让“1/3”看起来像有 3 个任务。`progress()` 只统计有文字或备注的事项；空白占位和空白已完成项都排除，只有备注的事项仍算有效内容。规则写进 KDoc、设计文档和测试。
 
-复审验证：定向 4 类 / 19 用例 19/19；全量 30 类 / 96 用例 96/96；Lint 0/6/3；构建成功。修复随本轮复审提交一并推送。
+复审验证：定向 4 类 / 19 用例 19/19；全量 30 类 / 96 用例 96/96；Lint 0/6/3；构建成功。复审修复已推送。
+
+## 任务 05：Checklist 进入加密文档，但版本不能丢
+
+任务 05 把 Checklist 放进原有的加密 JSON 文档，而不是另建密文：
+
+```json
+{ "id": "...", "type": "checklist", "payload": { "version": 1, "sourceText": "...", "groups": [...] } }
+```
+
+`SecureRecords.document()` 用 `ChecklistCodec` 生成 payload，再作为嵌套对象写入文档；`unlock()` 先检查 `payload.version`，v1 文档出现 `checklist` 直接拒绝，v2 才交给 `ChecklistCodec.decode()` 严格解析。这样分组、事项、勾选、备注和原始语音都只在 GCM 密文里；普通 `BlockEntity` 仍为空。
+
+**外层 `EncryptedPayload.version` 必须原样保存。** 第一次测试 v2 往返时，`seal()` 明明写了 2，`parse()` 却返回 1；原因是 `parse()` 构造 `EncryptedPayload` 时没把 JSON 里的 version 传进去，落回默认值。修复后 v1/v2 都能正确读，v2 的 Checklist 才能被识别。这个 bug 说明“版本字段写进去”和“解析时读出来”必须成对测试，不能只测 JSON 字符串包含 `"version":2`。
+
+**版本选择按内容。** 普通文字/图片记录仍写 v1，尽量保持旧 App 可读；只有包含 Checklist 才写 v2。AES-GCM、PBKDF2 600000 轮、AAD 和密钥管理参数没有任何改动。
+
+**测试要覆盖失败面。** `EncryptedChecklistTest` 不只测正确密码往返，还检查：
+- 锁定后普通表、WAL/SHM、`encryptedPayload` 都没有待办明文；
+- 错误密码失败、翻转密文字节失败；
+- 把 v2 降级成 v1 后，含 Checklist 文档被拒绝；
+- 修改内容、改密、解除加密后清单仍在。
+
+边界：备份格式 3 仍是任务 06；可读导出是任务 07；UI 是任务 08/09。没有真机安全验收，不能把 Robolectric 结果说成手机验收。
+
+任务 05 验证：定向 4/4；全量 31 类 / 97 用例 97/97；Lint 0/6/3；构建成功。

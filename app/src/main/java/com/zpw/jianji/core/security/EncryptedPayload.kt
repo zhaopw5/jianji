@@ -8,7 +8,7 @@ data class EncryptedImage(val token: String, val envelope: CipherEnvelope)
 data class EncryptedPayload(val contextId: String, val document: CipherEnvelope, val images: List<EncryptedImage>, val version: Int = 1) {
     fun envelopes(): List<CipherEnvelope> = listOf(document) + images.map { it.envelope }
     fun validate() {
-        require(version == 1 && UUID.fromString(contextId).toString() == contextId)
+        require(version in 1..2 && UUID.fromString(contextId).toString() == contextId)
         require(images.size <= 12 && images.map { it.token }.distinct().size == images.size)
         images.forEach { require(it.token.matches(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(png|jpg)"))) }
         envelopes().forEach { it.validate() }
@@ -31,15 +31,16 @@ data class EncryptedPayload(val contextId: String, val document: CipherEnvelope,
             require(raw.length <= 65536)
             val json = JSONObject(raw)
             require(json.keys().asSequence().toSet() == setOf("version", "contextId", "document", "images"))
-            require(json.get("version") is Int && json.getInt("version") == 1)
+            require(json.get("version") is Int && json.getInt("version") in 1..2)
             val images = json.getJSONArray("images")
             require(images.length() <= 12)
+            val version = json.getInt("version")
             return EncryptedPayload(json.getString("contextId"), CipherEnvelope.fromJson(json.getJSONObject("document")),
                 (0 until images.length()).map { i ->
                     val image = images.getJSONObject(i)
                     require(image.keys().asSequence().toSet() == setOf("token", "envelope"))
                     EncryptedImage(image.getString("token"), CipherEnvelope.fromJson(image.getJSONObject("envelope")))
-                }).also { it.validate() }
+                }, version = version).also { it.validate() }
         }
     }
 }

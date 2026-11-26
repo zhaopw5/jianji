@@ -5,6 +5,7 @@ import com.zpw.jianji.core.database.PasswordEntity
 import com.zpw.jianji.core.repository.RecordRepository
 import com.zpw.jianji.core.images.LocalImages
 import com.zpw.jianji.core.export.BackupLimits
+import com.zpw.jianji.core.checklist.ChecklistCodec
 import com.zpw.jianji.prototype.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -50,18 +51,10 @@ class SecureRecords(private val context: Context, private val repository: Record
             when (b) {
                 is DocumentBlock.Text -> put("type", "text").put("text", b.text)
                 is DocumentBlock.Picture -> put("type", "image").put("fileName", b.fileName)
-                // Compile-safe placeholder: checklist encryption lands in task 05; do not write a half-empty document.
-                is DocumentBlock.Checklist -> throw UnsupportedOperationException("待办加密将在任务 05 实现")
+                is DocumentBlock.Checklist -> put("type", "checklist").put("payload", JSONObject(ChecklistCodec.encode(b)))
             }
         }) }
     }).toString().toByteArray(Charsets.UTF_8)
-    private fun requireEncryptionSupported(record: PreviewEntry) {
-        record.document().forEach { block ->
-            if (block is DocumentBlock.Checklist) {
-                throw UnsupportedOperationException("待办加密将在任务 05 实现")
-            }
-        }
-    }
     private fun ciphertextPresent(envelope: CipherEnvelope): Boolean = runCatching {
         val file = crypto.file(envelope); file.isFile && file.length() == envelope.bytes
     }.getOrDefault(false)
@@ -69,8 +62,8 @@ class SecureRecords(private val context: Context, private val repository: Record
     private fun seal(record: PreviewEntry, password: CharArray, sourceBytes: Map<String, ByteArray>?,
                      reuse: Map<String, EncryptedImage> = emptyMap()): PreviewEntry {
         val plain = record.copy(locked = false, encryptedPayload = null)
-        requireEncryptionSupported(plain)
         BackupLimits.validateRecord(plain)
+        val documentVersion = if (plain.document().any { it is DocumentBlock.Checklist }) 2 else 1
         val generated = mutableListOf<CipherEnvelope>()
         try {
             val pictures = plain.document().filterIsInstance<DocumentBlock.Picture>().map { it.fileName }.distinct().map { token ->
@@ -94,7 +87,7 @@ class SecureRecords(private val context: Context, private val repository: Record
             val doc = try { crypto.encryptBytes(bytes, password, record.id + ":document") } finally { bytes.fill(0) }
             generated.add(doc)
             crypto.decryptBytes(doc, password, record.id + ":document", 16 * 1024 * 1024).fill(0)
-            val payload = EncryptedPayload(UUID.randomUUID().toString(), doc, pictures)
+            val payload = EncryptedPayload(UUID.randomUUID().toString(), doc, pictures, version = documentVersion)
             return record.copy(title = "", body = "", blocks = emptyList(), locked = true, encryptedPayload = payload.toJson())
         } catch (e: Throwable) { generated.forEach { crypto.file(it).delete() }; throw e }
     }
@@ -112,6 +105,13 @@ class SecureRecords(private val context: Context, private val repository: Record
                 when (b.getString("type")) {
                     "text" -> { require(b.keys().asSequence().toSet() == setOf("id", "type", "text")); DocumentBlock.Text(b.getString("text"), b.getString("id")) }
                     "image" -> { require(b.keys().asSequence().toSet() == setOf("id", "type", "fileName")); DocumentBlock.Picture(b.getString("fileName"), b.getString("id")) }
+                    "checklist" -> {
+                        require(payload.version >= 2) { "旧加密格式不支持待办清单" }
+                        require(b.keys().asSequence().toSet() == setOf("id", "type", "payload"))
+                        val checklistPayload = b.get("payload")
+                        require(checklistPayload is JSONObject) { "待办载荷格式无效" }
+                        ChecklistCodec.decode(checklistPayload.toString(), b.getString("id"))
+                    }
                     else -> error("未知加密内容格式")
                 }
             }
@@ -134,8 +134,6 @@ class SecureRecords(private val context: Context, private val repository: Record
     suspend fun encrypt(record: PreviewEntry, password: CharArray): PreviewEntry = SensitiveOperations.mutex.withLock {
         verifyDefault(password)
         val current = repository.get(record.id) ?: error("记录不存在")
-        // Fail before finishPendingCleanup()/clearControlledCopies(): a failed seal must not delete recovery points.
-        requireEncryptionSupported(current)
         finishPendingCleanup()
         check(!current.locked && current.revision == record.revision)
         val sourceNames = current.document().filterIsInstance<DocumentBlock.Picture>().map { it.fileName }.toSet()

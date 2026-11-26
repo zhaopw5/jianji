@@ -44,6 +44,8 @@ class SecureRecordsTest {
             service.setup(password)
             val initial = repository.save(PreviewEntry(UUID.randomUUID().toString(), null, title = "secret title", blocks = listOf(DocumentBlock.Text("secret body"), DocumentBlock.Picture(token))), 0)
             val sealed = service.encrypt(initial, password)
+            // Text/picture-only records stay on v1 so pre-existing encrypted records remain readable.
+            assertEquals(1, EncryptedPayload.parse(sealed.encryptedPayload!!).version)
             assertFalse(source.exists())
             val row = db.records().records().single()
             assertEquals("", row.title)
