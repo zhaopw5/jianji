@@ -26,11 +26,10 @@ data class ChecklistItem(
     val note: String? = null
 )
 
-/** Completed / total items in the checklist block itself. */
+/** Completed / total meaningful items. Blank placeholders (no text and no note) are excluded. */
 fun DocumentBlock.Checklist.progress(): Pair<Int, Int> {
-    val total = groups.sumOf { it.items.size }
-    val done = groups.sumOf { group -> group.items.count { it.completed } }
-    return done to total
+    val items = groups.flatMap { it.items }.filter { it.text.isNotBlank() || !it.note.isNullOrBlank() }
+    return items.count { it.completed } to items.size
 }
 
 /** Flattened, human-readable text used by body/search/capacity. Checklist source and notes are included. */

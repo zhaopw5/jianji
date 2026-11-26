@@ -25,8 +25,9 @@
 |---|---|
 | 分支 | `work/record-encryption` |
 | 代码提交 | `affad71`（本报告将另提一个文档提交） |
-| 与远端 | 已推送，`origin/work/record-encryption` 同一提交 |
-| 工作区 | 代码/文档已提交；仅根目录计划 ZIP `jianji-enhancement-plan-2026-11-24.zip` 未跟踪、未提交 |
+| 本轮复审修复 | 2026-11-26，随本轮复审提交一并推送 |
+| 与远端 | 历史远端为 `9bd0855`；本轮复审修复随后单独提交并推送 |
+| 工作区 | 本轮复审修复已提交；根目录计划 ZIP `jianji-enhancement-plan-2026-11-24.zip` 未跟踪 |
 | 版本 | `0.6.1-preview`，未改 versionCode/versionName |
 | 数据库 | schema 3（从 2 显式迁移） |
 | 备份格式 | 仍为 2（待办备份在任务 06 处理） |
@@ -136,12 +137,14 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 
 ## 8. 当前构建与测试证据
 
+> 2026-11-26 复审修复后更新。本轮修复随复审提交一并推送；本节数字来自复审后的强制全量、Lint 和构建。
+
 | 项目 | 结果 |
 |---|---|
-| 全量单元测试 | 29 类 / 90 用例，90 通过，0 失败 |
+| 全量单元测试 | 30 类 / 96 用例，96 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,224,128 字节，SHA-256 `8B635954BB97CA6E426204638D45B74AF6D92F25DD9208BB5451DC7FFF5CE579` |
+| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,300,451 字节，SHA-256 `1CB73EED3DA45D6ED84601D29BB6CE0B5F0C48B41BD1FD1EC71EBDF99D38ABA7` |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -158,31 +161,59 @@ gradle --no-daemon :app:cleanTestDebugUnitTest :app:testDebugUnitTest
 
 - 代码：`prototype/DocumentBlock.kt`、`core/checklist/ChecklistCodec.kt`、`core/database/JianjiDatabase.kt`、`core/repository/RecordRepository.kt`、`feature/editor/RecordState.kt`；保护分支涉及 `SecureRecords`、`BackupCodec`、`ReadableExport`、`RecordScreens`。
 - schema：`app/schemas/com.zpw.jianji.core.database.JianjiDatabase/3.json`。
-- 测试：`ChecklistModelTest`、`ChecklistMigrationTest`、`RecordRepositoryChecklistTest`、`SecurityMigrationTest`。
+- 测试：`ChecklistModelTest`、`ChecklistMigrationTest`、`RecordRepositoryChecklistTest`、`ChecklistSafetyTest`、`SecurityMigrationTest`。
 - 文档：`BASELINE.md`、`DATA-DESIGN.md`、`PROGRESS.md`、`docs/learning.md`。
 
 ## 10. 已知边界与风险（请审查者重点看）
 
 1. **功能尚未端到端可用**：没有待办 UI、没有加密/备份/导出支持；任务 05–08 未开始。不能把本报告理解为“待办功能完成”。
-2. **保护分支是刻意失败**：加密/备份/导出遇 Checklist 会抛错，编辑页留空；这是为了保持 sealed 类型穷尽且不静默丢数据。请检查这些分支是否确实只影响 Checklist、不影响旧 Text/Picture。
+2. **保护分支是刻意失败**：加密/备份/导出遇 Checklist 会抛错；编辑/阅读页已改为明确的“尚未实现”提示，不再静默留空。请检查这些分支是否只影响 Checklist、不影响旧 Text/Picture。
 3. **备份/加密格式尚未升级**：当前备份仍写格式 2，加密仍为 payload v1；待办备份/加密是任务 05/06 的内容。设计文档中的格式 3 与 payload v2 尚未实现。
 4. **旧 App 兼容**：任务 03/04 没有改变 schema 2 旧记录的读取；旧 App 仍能读普通备份/普通加密记录。含 Checklist 的数据目前无法通过 App 备份/加密，因此还谈不上旧 App 兼容。
-5. **`draftBody` 风险仍在**：现有 setter 会把所有块替换成一个 Text；如果未来在 Checklist 页误用会清空清单。任务 04 未改 UI/状态，留给任务 08/09 防护。
-6. **测试稳定性**：任务 01 曾出现一次 10 秒 UI 等待超时，隔离和第二次全量通过；任务 17 前应继续观察。
-7. **未做真机**：所有结果为主机 Robolectric/构建；没有手机安装、迁移、选择器或性能证据。
+5. **draftBody 已加保护**：含 Checklist 时 setter 拒绝整段替换并设置明确错误；真正的 Checklist 编辑接口仍待任务 08/09。
+6. **进度规则已明确**：`progress()` 只统计有文字或备注的事项；空白占位不计入分母。该规则已写入代码注释、设计文档和测试。
+7. **测试稳定性**：任务 01 曾出现一次 10 秒 UI 等待超时，隔离和第二次全量通过；本轮全量 96/96 通过，但 UI 等待抖动仍需在任务 17 前继续观察。
+8. **未做真机**：所有结果为主机 Robolectric/构建；没有手机安装、迁移、选择器或性能证据。
 
 ## 11. 审查建议
 
-建议对照 `affad71` 提交检查：
+建议对照 `affad71` 提交和本轮复审修复提交检查：
 
 - `3.json` 是否只多出 `payload`，旧表/索引是否未变；
 - `MIGRATION_2_3` 是否只 `ALTER TABLE ADD COLUMN`，无回填/清库；
-- `ChecklistCodec` 的字段白名单、ID/上限校验是否足够；
+- `ChecklistCodec` 是否真正拒绝重复键、数字冒充字符串和 `version` 非 1 的情况；
 - `RecordRepository.toBlock/toEntity` 是否覆盖所有字段组合，未知组合是否失败；
 - `plainText()` 是否把原始文字/备注纳入正文，以及锁定记录是否确实跳过普通块；
-- `RecordRepositoryChecklistTest` 是否覆盖了任务 04 要求的创建、修改、勾选、排序、恢复、冲突、删除和旧记录回归；
+- `RecordRepositoryChecklistTest` 是否覆盖创建、修改、勾选、排序、恢复、冲突、删除、单清单上限和旧记录回归；
+- `SecureRecords.encrypt()` 是否在 `finishPendingCleanup()`/`clearControlledCopies()` 之前拒绝 Checklist；
+- `RecordScreens` 的 Checklist 分支是否有明确提示，`draftBody` 是否拒绝覆盖，`progress()` 是否排除空白事项；
 - 加密/备份/导出/UI 的保护分支是否只对 Checklist 生效，是否会在任务 05–08 被正确替换。
 
-## 12. 未开始
+## 12. 复审修复（2026-11-26）
+
+审查者指出 6 个问题；本轮只做修复，不开始任务 05–18。修复随本轮复审提交一并推送。
+
+| 编号 | 问题 | 修复 |
+|---|---|---|
+| 1 | 加密失败前可能已清理恢复点/缓存 | `SecureRecords` 新增 `requireEncryptionSupported()`；`encrypt()` 在 `finishPendingCleanup()` 之前、`seal()` 在写任何密文之前拒绝 Checklist |
+| 2 | 数据层未限制一条随手记一个 Checklist | `RecordRepository.requireAtMostOneChecklist()` 同时用于 `persist()` 和 `restoreBatch()` |
+| 3 | `ChecklistCodec` 依赖 `getString()` 隐式转换 | 改为严格 JSON 解析器：拒绝重复键、错误类型、非 1 版本、尾随逗号/非法转义；保留原字段白名单和上限 |
+| 4 | 编辑/阅读页 `Checklist -> Unit` | 两处改为 `InfoNote`，明确显示“待办清单编辑/显示尚未实现” |
+| 5 | `draftBody` 可能整段清空 Checklist | setter 检测到 Checklist 时拒绝替换并设置明确 `saveError` |
+| 6 | `progress()` 把空白事项计入分母 | 只统计文字或备注非空的事项；仅备注的事项仍计入，空白占位和空白已完成项排除 |
+
+测试补充：
+
+- `ChecklistModelTest`：错误类型（source/title/id/version/completed/note）、重复顶层/嵌套键、空白事项进度。
+- `RecordRepositoryChecklistTest`：`persist` 和 `restoreBatch` 多清单拒绝。
+- `ChecklistSafetyTest`（新增）：
+  - 在三个受清理目录放哨兵文件，确认 Checklist 加密失败不会删除它们；
+  - 通过 `RecordState` 验证 `draftBody` 不会替换 Checklist。
+- 定向：4 个测试类、19 个用例，19/19 通过。
+- 强制全量：30 个测试类、96 个用例，96/96 通过。
+- Lint：0 errors / 6 warnings / 3 hints；`scripts/build.ps1` 成功。
+- 定向测试第一次有 1 个断言失败：我用 `JSONObject.put("version", 1.0)` 造样例，`org.json` 把它序列化成 `1`，解析器接受后断言未抛错；改成 `1.5` 后通过。这是测试样例构造问题，不是解析器把 `1.0` 当成了合法版本。
+
+## 13. 未开始
 
 任务 05–18 均未开始。下一步按指导书是任务 05（加密序列化兼容）；在用户明确指定前不自动实施。

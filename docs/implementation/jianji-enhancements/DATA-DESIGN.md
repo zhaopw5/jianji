@@ -163,7 +163,7 @@ fun List<DocumentBlock>.plainText(): String
 ```kotlin
 fun PreviewEntry.hasChecklist(): Boolean = document().any { it is DocumentBlock.Checklist }
 fun PreviewEntry.checklist(): DocumentBlock.Checklist? = document().filterIsInstance<DocumentBlock.Checklist>().firstOrNull()
-fun DocumentBlock.Checklist.progress(): Pair<Int, Int> // 已完成 / 总数
+fun DocumentBlock.Checklist.progress(): Pair<Int, Int> // 已完成 / 有文字或备注的事项；空白占位不计入
 ```
 
 不新增 `RecordEntity.kind`，避免两套真相。
@@ -461,15 +461,16 @@ fun PreviewEntry.searchableText(): String = title + "\n" + document().plainText(
 用户已于 2026-11-24 确认：**第 1–7 项全部按推荐**，没有修改项。以下为任务 03 起的实施依据：
 
 1. 清单只属于随手记；含 Checklist 的记录不提供“转成日记”。任务 04 在 `convert()` 拒绝。
-2. 一条随手记最多一个 Checklist 块（v1）；数据结构支持未来扩展多个。
+2. 一条随手记最多一个 Checklist 块（v1）；数据结构支持未来扩展多个。Repository 已在 `persist()`/`restoreBatch()` 强制。
 3. 补充说明放在事项级（`item.note`）；清单级说明用 Text 块。
 4. 入口是随手记页的「＋ 待办清单」文字按钮，不是第三个 Tab，也不改 FAB 语义。
 5. AI 整理只处理普通记录；锁定记录即使解锁也不发送到 AI。
 6. 备份按内容升级：无清单仍写格式 2（旧 App 可读），含清单写格式 3；含清单的加密记录使用 `EncryptedPayload.version=2`。旧 App 不能读含待办的备份/新加密记录，这是明确的兼容边界。
 7. 清单上限按 50 组 / 200 事项 / 事项 500 字 / payload 1 MiB；实施时集中为常量并写边界测试。
 
-## 12. 本步边界
+## 12. 实施状态
 
-- 本文件只做设计，没有修改 Kotlin 源码、Room schema、版本号、APK、签名或数据库。
-- 未运行构建/测试；当前代码仍是任务 01 验证过的 0.6.1 基线（77/77，Lint 0/6/3）。
-- 第 11 节已确认。任务 03 已实施：`BlockEntity.payload`、schema 3、`MIGRATION_2_3` 和迁移/模型测试完成。任务 04 已实施：Repository `load/persist/restoreBatch` 已映射 Checklist，`plainText()` 已纳入待办文字并测试锁定记录不读普通块。加密、备份、导出和 UI 的待办分支仍未实现，任务 05–08 继续。
+- 任务 03 已实施：`BlockEntity.payload`、schema 3、`MIGRATION_2_3` 和迁移/模型测试完成。
+- 任务 04 已实施：Repository `load/persist/restoreBatch` 已映射 Checklist，`plainText()` 已纳入待办文字并测试锁定记录不读普通块。
+- 2026-11-26 复审修复：加密失败前先拒绝 Checklist、单清单上限、严格 JSON 类型/重复键、UI 未支持提示、`draftBody` 防覆盖、进度排除空白事项。
+- 当前边界：加密、备份、导出和 UI 的待办功能仍未实现，任务 05–08 继续。复审修复随本轮复审提交一并推送。

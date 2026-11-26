@@ -61,7 +61,7 @@ fun EditorScreen(state: RecordState, onPickPicture: () -> Unit) {
                         }
                         is DocumentBlock.Picture -> RecordPicture(block, if (state.imageBusy || state.busy) null else { { state.removeDraftPicture(block.id) } }, state.unlockedImages[block.fileName])
                         // Task 08 replaces this with the checklist editor.
-                        is DocumentBlock.Checklist -> Unit
+                        is DocumentBlock.Checklist -> InfoNote("待办清单编辑尚未实现；清单内容暂不在此页显示，其他内容仍会保存。")
                     }
                 }
             }
@@ -140,7 +140,7 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                         is DocumentBlock.Text -> if (block.text.isNotEmpty()) Text(block.text, style = MaterialTheme.typography.bodyLarge)
                         is DocumentBlock.Picture -> RecordPicture(block, encryptedBytes = state.unlockedImages[block.fileName])
                         // Task 08 replaces this with the checklist reading view.
-                        is DocumentBlock.Checklist -> Unit
+                        is DocumentBlock.Checklist -> InfoNote("待办清单显示尚未实现；清单内容暂不在此页显示。")
                     }
                 }
                 if (entry.body.isBlank() && entry.document().pictureCount() == 0) Text("暂无正文", color = Muted)

@@ -55,6 +55,13 @@ class SecureRecords(private val context: Context, private val repository: Record
             }
         }) }
     }).toString().toByteArray(Charsets.UTF_8)
+    private fun requireEncryptionSupported(record: PreviewEntry) {
+        record.document().forEach { block ->
+            if (block is DocumentBlock.Checklist) {
+                throw UnsupportedOperationException("待办加密将在任务 05 实现")
+            }
+        }
+    }
     private fun ciphertextPresent(envelope: CipherEnvelope): Boolean = runCatching {
         val file = crypto.file(envelope); file.isFile && file.length() == envelope.bytes
     }.getOrDefault(false)
@@ -62,6 +69,7 @@ class SecureRecords(private val context: Context, private val repository: Record
     private fun seal(record: PreviewEntry, password: CharArray, sourceBytes: Map<String, ByteArray>?,
                      reuse: Map<String, EncryptedImage> = emptyMap()): PreviewEntry {
         val plain = record.copy(locked = false, encryptedPayload = null)
+        requireEncryptionSupported(plain)
         BackupLimits.validateRecord(plain)
         val generated = mutableListOf<CipherEnvelope>()
         try {
@@ -126,6 +134,8 @@ class SecureRecords(private val context: Context, private val repository: Record
     suspend fun encrypt(record: PreviewEntry, password: CharArray): PreviewEntry = SensitiveOperations.mutex.withLock {
         verifyDefault(password)
         val current = repository.get(record.id) ?: error("记录不存在")
+        // Fail before finishPendingCleanup()/clearControlledCopies(): a failed seal must not delete recovery points.
+        requireEncryptionSupported(current)
         finishPendingCleanup()
         check(!current.locked && current.revision == record.revision)
         val sourceNames = current.document().filterIsInstance<DocumentBlock.Picture>().map { it.fileName }.toSet()

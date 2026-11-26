@@ -85,4 +85,47 @@ class ChecklistModelTest {
         ))
         assertThrows(ChecklistFormatException::class.java) { ChecklistCodec.encode(longItem) }
     }
+
+    @Test fun nonStringAndNonBooleanFieldsAreNotCoerced() {
+        val base = ChecklistCodec.encode(sample())
+        fun rejects(mutate: (JSONObject) -> Unit) {
+            val json = JSONObject(base)
+            mutate(json)
+            assertThrows(ChecklistFormatException::class.java) { ChecklistCodec.decode(json.toString(), "block-1") }
+        }
+        rejects { it.put("sourceText", 123) }
+        rejects { it.put("version", 1.5) }
+        rejects { it.getJSONArray("groups").getJSONObject(0).put("id", 123) }
+        rejects { it.getJSONArray("groups").getJSONObject(0).put("title", 123) }
+        rejects {
+            it.getJSONArray("groups").getJSONObject(0).getJSONArray("items").getJSONObject(0).put("text", 123)
+        }
+        rejects {
+            it.getJSONArray("groups").getJSONObject(0).getJSONArray("items").getJSONObject(0).put("completed", "true")
+        }
+        rejects {
+            it.getJSONArray("groups").getJSONObject(0).getJSONArray("items").getJSONObject(0).put("note", 123)
+        }
+    }
+
+    @Test fun duplicateJsonKeysAreRejected() {
+        val duplicateTopLevel = """{"version":1,"sourceText":null,"sourceText":"重复","groups":[]}"""
+        assertThrows(ChecklistFormatException::class.java) { ChecklistCodec.decode(duplicateTopLevel, "block-1") }
+
+        val duplicateNested = """{"version":1,"sourceText":null,"groups":[{"id":"group","title":"标题","items":[{"id":"item","text":"一","text":"二","completed":false,"note":null}]}]}"""
+        assertThrows(ChecklistFormatException::class.java) { ChecklistCodec.decode(duplicateNested, "block-1") }
+    }
+
+    @Test fun blankItemsAreExcludedFromProgressButNoteOnlyItemsCount() {
+        val checklist = sample().copy(groups = listOf(
+            ChecklistGroup("group", "统计", listOf(
+                ChecklistItem("done", "完成项", completed = true),
+                ChecklistItem("todo", "未完成项"),
+                ChecklistItem("blank", "", completed = false),
+                ChecklistItem("blank-done", "", completed = true),
+                ChecklistItem("note-only", "", note = "只有备注")
+            ))
+        ))
+        assertEquals(1 to 3, checklist.progress())
+    }
 }

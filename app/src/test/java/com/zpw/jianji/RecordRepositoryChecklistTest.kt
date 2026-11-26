@@ -131,6 +131,27 @@ class RecordRepositoryChecklistTest {
         } finally { db.close() }
     }
 
+    @Test fun moreThanOneChecklistIsRejectedOnSaveAndRestore() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, JianjiDatabase::class.java).allowMainThreadQueries().build()
+        val repo = repo(db)
+        try {
+            val twoChecklists = listOf(sample("block-one"), sample("block-two"))
+            var saveRejected = false
+            try {
+                repo.save(PreviewEntry("two-checklists", null, blocks = twoChecklists), 0)
+            } catch (_: RecordStorageException) { saveRejected = true }
+            assertTrue("一条随手记最多只能有一个待办清单", saveRejected)
+            assertNull(repo.get("two-checklists"))
+
+            var restoreRejected = false
+            try {
+                repo.restoreBatch(listOf(PreviewEntry("restored-two-checklists", null, blocks = twoChecklists)), emptySet(), emptyMap())
+            } catch (_: RecordStorageException) { restoreRejected = true }
+            assertTrue("恢复也必须拒绝多个待办清单", restoreRejected)
+            assertNull(repo.get("restored-two-checklists"))
+        } finally { db.close() }
+    }
+
     @Test fun lockedRowDoesNotExposeChecklistFromOrdinaryBlocks() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, JianjiDatabase::class.java).allowMainThreadQueries().build()
         val repo = repo(db)

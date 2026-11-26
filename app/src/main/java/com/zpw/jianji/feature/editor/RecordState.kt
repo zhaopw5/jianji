@@ -69,7 +69,14 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     var draftBlocks by mutableStateOf<List<DocumentBlock>>(listOf(DocumentBlock.Text())); private set
     var draftBody: String
         get() = draftBlocks.plainText()
-        set(value) { if (!busy) { draftBlocks = listOf(DocumentBlock.Text(value)); draftValues.clear(); changed() } }
+        set(value) {
+            if (busy) return
+            if (draftBlocks.any { it is DocumentBlock.Checklist }) {
+                saveError = "当前记录包含待办清单，不能通过整段文字替换；请使用待办编辑功能。"
+                return
+            }
+            draftBlocks = listOf(DocumentBlock.Text(value)); draftValues.clear(); changed()
+        }
     val draftValues = mutableStateMapOf<String, TextFieldValue>()
     var focusedTextId by mutableStateOf<String?>(null)
     var focusRequestId by mutableStateOf<String?>(null)

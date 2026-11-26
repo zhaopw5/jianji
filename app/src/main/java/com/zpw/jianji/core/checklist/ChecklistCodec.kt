@@ -19,6 +19,8 @@ object ChecklistLimits {
 
 class ChecklistFormatException(message: String) : IllegalArgumentException(message)
 
+private const val MAX_JSON_DEPTH = 64
+
 /**
  * Encodes/decodes the JSON stored in BlockEntity.payload.
  * The block ID is stored by BlockEntity itself and is therefore passed in/out separately.
@@ -60,35 +62,37 @@ object ChecklistCodec {
             throw ChecklistFormatException("待办内容超过大小限制")
         }
         try {
-            val json = JSONObject(raw)
-            requireKeys(json, setOf("version", "sourceText", "groups"))
-            if (json.get("version") !is Int || json.getInt("version") != 1) {
-                throw ChecklistFormatException("不支持的待办格式版本")
-            }
-            val sourceText = if (json.isNull("sourceText")) null else json.getString("sourceText")
-            val groupsJson = json.getJSONArray("groups")
-            if (groupsJson.length() > ChecklistLimits.MAX_GROUPS) throw ChecklistFormatException("待办分组过多")
+            val root = StrictJsonParser(raw).parse().requireObject("待办数据")
+            requireKeys(root.values.keys, setOf("version", "sourceText", "groups"))
+            val version = root.values.getValue("version").requireNumber("待办格式版本")
+            if (version.raw != "1") throw ChecklistFormatException("不支持的待办格式版本")
+
+            val sourceValue = root.values.getValue("sourceText")
+            val sourceText = if (sourceValue is JsonValue.Null) null else sourceValue.requireString("待办原始文字")
+            val groupsJson = root.values.getValue("groups").requireArray("待办分组")
+            if (groupsJson.values.size > ChecklistLimits.MAX_GROUPS) throw ChecklistFormatException("待办分组过多")
+
             var itemCount = 0
-            val groups = (0 until groupsJson.length()).map { index ->
-                val groupJson = groupsJson.getJSONObject(index)
-                requireKeys(groupJson, setOf("id", "title", "items"))
-                val itemsJson = groupJson.getJSONArray("items")
-                itemCount += itemsJson.length()
+            val groups = groupsJson.values.map { groupValue ->
+                val groupJson = groupValue.requireObject("待办分组")
+                requireKeys(groupJson.values.keys, setOf("id", "title", "items"))
+                val itemsJson = groupJson.values.getValue("items").requireArray("待办事项")
+                itemCount += itemsJson.values.size
                 if (itemCount > ChecklistLimits.MAX_ITEMS) throw ChecklistFormatException("待办事项过多")
-                val items = (0 until itemsJson.length()).map { itemIndex ->
-                    val itemJson = itemsJson.getJSONObject(itemIndex)
-                    requireKeys(itemJson, setOf("id", "text", "completed", "note"))
-                    if (itemJson.get("completed") !is Boolean) throw ChecklistFormatException("待办完成状态无效")
+                val items = itemsJson.values.map { itemValue ->
+                    val itemJson = itemValue.requireObject("待办事项")
+                    requireKeys(itemJson.values.keys, setOf("id", "text", "completed", "note"))
+                    val noteValue = itemJson.values.getValue("note")
                     ChecklistItem(
-                        id = itemJson.getString("id"),
-                        text = itemJson.getString("text"),
-                        completed = itemJson.getBoolean("completed"),
-                        note = if (itemJson.isNull("note")) null else itemJson.getString("note")
+                        id = itemJson.values.getValue("id").requireString("事项 ID"),
+                        text = itemJson.values.getValue("text").requireString("事项文字"),
+                        completed = itemJson.values.getValue("completed").requireBoolean("待办完成状态"),
+                        note = if (noteValue is JsonValue.Null) null else noteValue.requireString("事项备注")
                     )
                 }
                 ChecklistGroup(
-                    id = groupJson.getString("id"),
-                    title = groupJson.getString("title"),
+                    id = groupJson.values.getValue("id").requireString("分组 ID"),
+                    title = groupJson.values.getValue("title").requireString("分组标题"),
                     items = items
                 )
             }
@@ -126,7 +130,207 @@ object ChecklistCodec {
         if (!safeId.matches(value)) throw ChecklistFormatException("$what ID 无效")
     }
 
-    private fun requireKeys(json: JSONObject, expected: Set<String>) {
-        if (json.keys().asSequence().toSet() != expected) throw ChecklistFormatException("待办字段不完整或包含未知字段")
+    private fun requireKeys(keys: Set<String>, expected: Set<String>) {
+        if (keys != expected) throw ChecklistFormatException("待办字段不完整或包含未知字段")
     }
+
+    private fun JsonValue.requireObject(what: String): JsonValue.Obj =
+        this as? JsonValue.Obj ?: throw ChecklistFormatException("$what 必须是对象")
+
+    private fun JsonValue.requireArray(what: String): JsonValue.Arr =
+        this as? JsonValue.Arr ?: throw ChecklistFormatException("$what 必须是数组")
+
+    private fun JsonValue.requireString(what: String): String =
+        (this as? JsonValue.Str)?.value ?: throw ChecklistFormatException("$what 必须是字符串")
+
+    private fun JsonValue.requireBoolean(what: String): Boolean =
+        (this as? JsonValue.Bool)?.value ?: throw ChecklistFormatException("$what 必须是布尔值")
+
+    private fun JsonValue.requireNumber(what: String): JsonValue.Num =
+        this as? JsonValue.Num ?: throw ChecklistFormatException("$what 必须是数字")
+}
+
+/**
+ * Small strict JSON reader used only for checklist payloads.
+ *
+ * org.json's JSONObject silently keeps the last duplicate key and getString() coerces numbers,
+ * so it cannot enforce the storage contract. This parser rejects duplicates and exposes real
+ * JSON types; values are bounded by the payload-size check before parsing.
+ */
+private class StrictJsonParser(private val source: String) {
+    private var index = 0
+
+    fun parse(): JsonValue {
+        skipWhitespace()
+        val value = parseValue(0)
+        skipWhitespace()
+        if (index != source.length) fail("JSON 末尾存在多余字符")
+        return value
+    }
+
+    private fun parseValue(depth: Int): JsonValue {
+        if (depth > MAX_JSON_DEPTH) fail("JSON 嵌套过深")
+        skipWhitespace()
+        if (index >= source.length) fail("JSON 提前结束")
+        return when (val c = source[index]) {
+            '{' -> parseObject(depth + 1)
+            '[' -> parseArray(depth + 1)
+            '"' -> JsonValue.Str(parseString())
+            't' -> { expectLiteral("true"); JsonValue.Bool(true) }
+            'f' -> { expectLiteral("false"); JsonValue.Bool(false) }
+            'n' -> { expectLiteral("null"); JsonValue.Null }
+            '-', in '0'..'9' -> JsonValue.Num(parseNumber())
+            else -> fail("JSON 值无效")
+        }
+    }
+
+    private fun parseObject(depth: Int): JsonValue.Obj {
+        expect('{')
+        skipWhitespace()
+        val values = LinkedHashMap<String, JsonValue>()
+        if (peek('}')) { index++; return JsonValue.Obj(values) }
+        while (true) {
+            skipWhitespace()
+            if (!peek('"')) fail("JSON 对象键必须是字符串")
+            val key = parseString()
+            if (values.containsKey(key)) fail("待办字段重复：$key")
+            skipWhitespace()
+            expect(':')
+            skipWhitespace()
+            values[key] = parseValue(depth)
+            skipWhitespace()
+            when {
+                peek(',') -> {
+                    index++
+                    skipWhitespace()
+                    if (peek('}')) fail("JSON 对象不能有尾随逗号")
+                }
+                peek('}') -> { index++; return JsonValue.Obj(values) }
+                else -> fail("JSON 对象缺少逗号或右括号")
+            }
+        }
+    }
+
+    private fun parseArray(depth: Int): JsonValue.Arr {
+        expect('[')
+        skipWhitespace()
+        val values = mutableListOf<JsonValue>()
+        if (peek(']')) { index++; return JsonValue.Arr(values) }
+        while (true) {
+            values.add(parseValue(depth))
+            skipWhitespace()
+            when {
+                peek(',') -> {
+                    index++
+                    skipWhitespace()
+                    if (peek(']')) fail("JSON 数组不能有尾随逗号")
+                }
+                peek(']') -> { index++; return JsonValue.Arr(values) }
+                else -> fail("JSON 数组缺少逗号或右括号")
+            }
+        }
+    }
+
+    private fun parseString(): String {
+        expect('"')
+        val result = StringBuilder()
+        while (true) {
+            if (index >= source.length) fail("JSON 字符串未结束")
+            when (val c = source[index++]) {
+                '"' -> return result.toString()
+                '\\' -> {
+                    if (index >= source.length) fail("JSON 字符串转义未结束")
+                    when (val escaped = source[index++]) {
+                        '"', '\\', '/' -> result.append(escaped)
+                        'b' -> result.append('\b')
+                        'f' -> result.append('\u000C')
+                        'n' -> result.append('\n')
+                        'r' -> result.append('\r')
+                        't' -> result.append('\t')
+                        'u' -> {
+                            if (index + 4 > source.length) fail("JSON Unicode 转义不完整")
+                            var code = 0
+                            repeat(4) { code = code * 16 + hexDigit(source[index++]) }
+                            result.append(code.toChar())
+                        }
+                        else -> fail("JSON 字符串转义无效")
+                    }
+                }
+                else -> {
+                    if (c < ' ') fail("JSON 字符串包含控制字符")
+                    result.append(c)
+                }
+            }
+        }
+    }
+
+    private fun parseNumber(): String {
+        val start = index
+        if (peek('-')) index++
+        if (index >= source.length) fail("JSON 数字不完整")
+        when {
+            peek('0') -> {
+                index++
+                if (index < source.length && isAsciiDigit(source[index])) fail("JSON 数字不能有前导零")
+            }
+            source[index] in '1'..'9' -> while (index < source.length && isAsciiDigit(source[index])) index++
+            else -> fail("JSON 数字无效")
+        }
+        if (peek('.')) {
+            index++
+            if (index >= source.length || !isAsciiDigit(source[index])) fail("JSON 小数不完整")
+            while (index < source.length && isAsciiDigit(source[index])) index++
+        }
+        if (peek('e') || peek('E')) {
+            index++
+            if (peek('+') || peek('-')) index++
+            if (index >= source.length || !isAsciiDigit(source[index])) fail("JSON 指数不完整")
+            while (index < source.length && isAsciiDigit(source[index])) index++
+        }
+        return source.substring(start, index)
+    }
+
+    private fun expectLiteral(literal: String) {
+        if (index + literal.length > source.length) fail("JSON 字面量不完整")
+        for (offset in literal.indices) {
+            if (source[index + offset] != literal[offset]) fail("JSON 字面量无效")
+        }
+        index += literal.length
+    }
+
+    private fun hexDigit(c: Char): Int = when (c) {
+        in '0'..'9' -> c - '0'
+        in 'a'..'f' -> c - 'a' + 10
+        in 'A'..'F' -> c - 'A' + 10
+        else -> fail("JSON Unicode 转义无效")
+    }
+
+    private fun skipWhitespace() {
+        while (index < source.length) {
+            when (source[index]) {
+                ' ', '\t', '\n', '\r' -> index++
+                else -> return
+            }
+        }
+    }
+
+    private fun peek(expected: Char): Boolean = index < source.length && source[index] == expected
+
+    private fun expect(expected: Char) {
+        if (!peek(expected)) fail("JSON 缺少 '$expected'")
+        index++
+    }
+
+    private fun isAsciiDigit(c: Char): Boolean = c in '0'..'9'
+
+    private fun fail(message: String): Nothing = throw ChecklistFormatException(message)
+}
+
+private sealed interface JsonValue {
+    data class Obj(val values: LinkedHashMap<String, JsonValue>) : JsonValue
+    data class Arr(val values: List<JsonValue>) : JsonValue
+    data class Str(val value: String) : JsonValue
+    data class Num(val raw: String) : JsonValue
+    data class Bool(val value: Boolean) : JsonValue
+    data object Null : JsonValue
 }

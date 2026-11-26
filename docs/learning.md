@@ -192,3 +192,19 @@ PBKDF2 每次派生密钥都要跑 600000 轮，对每张图片重复做一次�
 **一个测试失败的教训。** 第一次跑 Repository 测试时，我反转了分组却忘了反转事项，断言期望 `[item-2,item-1]`，实际仍是 `[item-1,item-2]`。这是测试断言写错，不是产品失败；修正为同时反转分组和事项后通过。写测试时“测什么就改什么”，不要顺手只改一半。
 
 自己复验：运行 `:app:testDebugUnitTest --tests com.zpw.jianji.RecordRepositoryChecklistTest`，再强制跑全量；重点看 `RecordRepositoryChecklistTest` 里的 `blankChecklist...`、`staleRevision...` 和 `lockedRow...` 三个用例。
+
+## 复审修复：失败之前不要先做不可逆的事
+
+审查者发现 `SecureRecords.encrypt()` 先 `clearControlledCopies()`、再 `seal()`；而 `seal()` 里的 Checklist 分支会抛“尚未实现”。这意味着一次注定失败的加密，可能已经删掉恢复点、分享缓存和旧预览图。修复不是把异常吞掉，而是把“能不能加密”的检查提到最前面：`requireEncryptionSupported()` 在 `finishPendingCleanup()` 之前调用，`seal()` 自己也在写任何密文之前再检查一次。原则是：**先证明操作可完成，再做不可逆清理。**
+
+**严格 JSON 不能靠 `JSONObject.getString()`。** `org.json` 会把数字悄悄转成字符串，也会在重复键时只保留最后一个；用它做“严格校验”是名不副实。这里换成一个只服务于清单 payload 的小解析器：显式区分字符串、布尔、数字和 null，对象解析时检查重复键，拒绝尾随逗号、非法转义和非 1 版本。payload 已有 1 MiB 上限，解析前先检查大小，解析时再限制嵌套深度。
+
+**数据不变量要落在 Repository。** “一条随手记最多一个 Checklist”不能只写在设计文档里；`persist()` 和 `restoreBatch()` 都调用同一个 `requireAtMostOneChecklist()`，这样 UI、恢复和未来接口都绕不过去。`restoreBatch()` 在事务内、删除旧行之前就校验，失败不会留下半套数据。
+
+**UI 不能把“未实现”表现成“内容没了”。** `Checklist -> Unit` 在阅读页等于整块消失，用户会以为数据丢失。现在编辑页和阅读页都显示明确的“待办清单编辑/显示尚未实现”；这不是功能，但能让边界可见。
+
+**`draftBody` 的整段替换必须防 Checklist。** setter 原来把所有块替换成一个 Text；对含 Checklist 的记录调用会清空清单。现在检测到 Checklist 就拒绝替换并设置明确错误。真正的清单编辑接口仍留给任务 08/09。
+
+**进度分母要定义清楚。** 空白占位事项不应让“1/3”看起来像有 3 个任务。`progress()` 只统计有文字或备注的事项；空白占位和空白已完成项都排除，只有备注的事项仍算有效内容。规则写进 KDoc、设计文档和测试。
+
+复审验证：定向 4 类 / 19 用例 19/19；全量 30 类 / 96 用例 96/96；Lint 0/6/3；构建成功。修复随本轮复审提交一并推送。
