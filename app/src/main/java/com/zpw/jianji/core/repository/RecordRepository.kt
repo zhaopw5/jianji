@@ -63,14 +63,14 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         ChecklistDocumentRules.validate(entry)
         require(entry.title.length <= maxOf(BackupLimits.MAX_TITLE_CHARS, old?.title?.length ?: 0))
         require(entry.document().size <= maxOf(BackupLimits.MAX_BLOCKS, old?.document()?.size ?: 0))
-        require(entry.document().plainText().length <= maxOf(BackupLimits.MAX_TEXT_CHARS, old?.body?.length ?: 0))
+        require(BackupLimits.blockTextLength(entry.document()) <= maxOf(BackupLimits.MAX_TEXT_CHARS.toLong(), old?.let { BackupLimits.blockTextLength(it.document()) } ?: 0L))
         entry.document().filterIsInstance<DocumentBlock.Text>().forEach { text ->
             val previousBytes = old?.document()?.filterIsInstance<DocumentBlock.Text>()?.firstOrNull { it.id == text.id }?.text?.toByteArray(Charsets.UTF_8)?.size ?: 0
             require(text.text.toByteArray(Charsets.UTF_8).size <= maxOf(BackupLimits.MAX_BLOCK_TEXT_BYTES, previousBytes))
         }
         require(all.size < BackupLimits.MAX_RECORDS || old != null)
-        val oldTotalText = all.sumOf { it.title.length.toLong() + it.body.length }
-        val newTotalText = all.filterNot { it.id == entry.id }.sumOf { it.title.length.toLong() + it.body.length } + entry.title.length + entry.document().plainText().length
+        val oldTotalText = all.sumOf { BackupLimits.recordTextLength(it) }
+        val newTotalText = all.filterNot { it.id == entry.id }.sumOf { BackupLimits.recordTextLength(it) } + BackupLimits.recordTextLength(entry)
         require(newTotalText <= maxOf(BackupLimits.MAX_TOTAL_TEXT_CHARS, oldTotalText))
         val oldTotalBlocks = all.sumOf { it.document().size.toLong() }
         require(oldTotalBlocks - (old?.document()?.size ?: 0) + entry.document().size <= maxOf(BackupLimits.MAX_TOTAL_BLOCKS.toLong(), oldTotalBlocks))

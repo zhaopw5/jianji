@@ -66,7 +66,7 @@ class BackupEngine(context: Context, private val repository: RecordRepository) {
         if (a.locked || b.locked) {
             if (!a.locked || !b.locked || a.id != b.id || a.date != b.date) return false
             val x = EncryptedPayload.parse(requireNotNull(a.encryptedPayload)); val y = EncryptedPayload.parse(requireNotNull(b.encryptedPayload))
-            return x.contextId == y.contextId && x.envelopes().map { it.sha256 } == y.envelopes().map { it.sha256 }
+            return x.version == y.version && x.contextId == y.contextId && x.envelopes().map { it.sha256 } == y.envelopes().map { it.sha256 }
         }
         if (a.title != b.title || a.date != b.date || a.createdAt != b.createdAt || a.updatedAt != b.updatedAt) return false
         val x = a.document(); val y = b.document()
@@ -74,6 +74,7 @@ class BackupEngine(context: Context, private val repository: RecordRepository) {
         return x.zip(y).all { (left, right) -> when {
             left is DocumentBlock.Text && right is DocumentBlock.Text -> left.text == right.text
             left is DocumentBlock.Picture && right is DocumentBlock.Picture -> runCatching { BackupCodec.hash(source.getValue(left.fileName)) == BackupCodec.hash(images.file(right.fileName)) }.getOrDefault(false)
+            left is DocumentBlock.Checklist && right is DocumentBlock.Checklist -> left == right
             else -> false
         } }
     }

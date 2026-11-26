@@ -1,24 +1,25 @@
-# 简记增量功能工作报告（任务 01–05）
+# 简记增量功能工作报告（任务 01–06）
 
-- 报告日期：2026-11-24（2026-11-26 更新任务 05）
-- 审查范围：审查者提供的 `docs/implementation/jianji-enhancements/` 指导书中的任务 01–05
+- 报告日期：2026-11-24（2026-11-26 更新任务 05/06）
+- 审查范围：审查者提供的 `docs/implementation/jianji-enhancements/` 指导书中的任务 01–06
 - 当前分支：`work/record-encryption`
-- 代码提交：`affad7149d874ad9d090ec12246ffe8f7ba141ce`（任务 03/04）；任务 05 随本轮提交
+- 代码提交：`affad7149d874ad9d090ec12246ffe8f7ba141ce`（任务 03/04）；05/05-R/06 随各自提交
 - 基线提交：`45c351c4ef2b97147e64ec5b5cc21b9f5dd22f5d`
 - 仓库：https://github.com/zhaopw5/jianji
 - 当前版本：`0.6.1-preview`（versionCode 12，未改版本号）
 
 ## 1. 结论
 
-任务 01–05 已完成：
+任务 01–06 已完成：
 
 1. **01 基线审查**：确认本地与 GitHub 基线一致，建立可复查的构建/测试结果。
 2. **02 产品与数据模型方案**：产出 `DATA-DESIGN.md`，7 项产品/格式决定经用户确认（全部按推荐）。
 3. **03 数据模型与 Room migration**：新增 `DocumentBlock.Checklist`、`ChecklistCodec`、`BlockEntity.payload`、Room schema 3 和 `MIGRATION_2_3`。
 4. **04 Repository 映射**：`load/persist/restoreBatch` 已支持 Checklist；`plainText()` 明确纳入待办文字；新增 Repository 测试。
-5. **05 加密序列化兼容 / 05-R 复审修复**：Checklist 进入现有加密文档；含 Checklist 写 `EncryptedPayload.version=2`，普通图文仍写 v1；旧 v1 解锁兼容。05-R 修复了明文测试假阴性、失败清理误删复用密文、规则不统一、v2 文档宽松解析和清理前预检查问题。
+5. **05/05-R 加密序列化兼容**：Checklist 进入加密文档；含 Checklist 写 v2，普通图文仍 v1；修复明文测试、失败清理、统一规则、v2 文档严格解析和清理前预检查。
+6. **06 JSON 备份恢复兼容**：格式 3 支持普通/加密 Checklist；格式 1/2 继续读，格式 2 拒绝 Checklist/v2；恢复点、撤销、冲突预览、重复导入、附件和事务回滚均覆盖。
 
-**任务 06–18 未开始。** 待办已能在数据层加密/解锁，但还没有备份格式 3、可读导出和待办 UI；不能称为端到端待办功能完成。
+**任务 07–18 未开始。** 待办已能保存、加密和完整 JSON 备份恢复，但还没有可读 ZIP/TXT 的待办渲染和待办 UI。
 
 ## 2. 仓库与提交状态
 
@@ -47,6 +48,7 @@
 | 04 Repository 映射 | 完成 | `load/persist/restoreBatch`、`plainText`、Repository 测试 | 定向 5/5；全量 90/90 |
 | 05 加密序列化兼容 | 完成 | Checklist 文档序列化、v1/v2 兼容、加密测试 | 初次定向 4/4；全量 97/97 |
 | 05-R 加密安全复审修复 | 完成 | UTF-8 明文阳性对照、失败清理、共享规则、严格 v2 文档、预检查 | 定向 21/21；全量 100/100 |
+| 06 JSON 备份恢复 | 完成 | 格式 3、Checklist/v2 兼容、恢复点/撤销/冲突/重复导入 | 定向 18/18；全量 106/106 |
 
 ## 4. 任务 01：基线审查
 
@@ -141,14 +143,14 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 
 ## 8. 当前构建与测试证据
 
-> 2026-11-26 任务 05-R 后更新。任务 05-R 随本轮提交推送；本节数字来自任务 05-R 后的强制全量、Lint 和构建。
+> 2026-11-26 任务 06 后更新。任务 06 随本轮提交推送；本节数字来自任务 06 后的强制全量、Lint 和构建。
 
 | 项目 | 结果 |
 |---|---|
-| 全量单元测试 | 31 类 / 100 用例，100 通过，0 失败 |
+| 全量单元测试 | 32 类 / 106 用例，106 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,377,546 字节，SHA-256 `92F0A21D2F492652CA9663B97905661DB2DE6B07E8F4F9F5F74D9D1E600245BE` |
+| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,377,599 字节，SHA-256 `C83005430A509340D912755974691F215FD25978EEF291193A632078006637EC` |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -165,23 +167,23 @@ gradle --no-daemon :app:cleanTestDebugUnitTest :app:testDebugUnitTest
 
 - 代码：`prototype/DocumentBlock.kt`、`core/checklist/ChecklistCodec.kt`、`core/database/JianjiDatabase.kt`、`core/repository/RecordRepository.kt`、`feature/editor/RecordState.kt`；保护分支涉及 `SecureRecords`、`BackupCodec`、`ReadableExport`、`RecordScreens`。
 - schema：`app/schemas/com.zpw.jianji.core.database.JianjiDatabase/3.json`。
-- 测试：`ChecklistModelTest`、`ChecklistMigrationTest`、`RecordRepositoryChecklistTest`、`ChecklistSafetyTest`、`EncryptedChecklistTest`、`SecureRecordsTest`、`SecurityMigrationTest`。
+- 测试：`ChecklistModelTest`、`ChecklistMigrationTest`、`RecordRepositoryChecklistTest`、`ChecklistSafetyTest`、`EncryptedChecklistTest`、`SecureRecordsTest`、`ChecklistBackupTest`、`SecurityMigrationTest`。
 - 文档：`BASELINE.md`、`DATA-DESIGN.md`、`PROGRESS.md`、`docs/learning.md`。
 
 ## 10. 已知边界与风险（请审查者重点看）
 
-1. **功能尚未端到端可用**：加密已完成，但没有待办 UI；备份格式 3、可读导出和 UI 仍是任务 06–08。不能把本报告理解为“待办功能完成”。
-2. **保护分支只覆盖未完成层**：备份/导出遇 Checklist 仍抛错；编辑/阅读页显示明确的“尚未实现”提示，不再静默留空。加密路径已支持 Checklist。
-3. **备份格式尚未升级**：当前备份仍写格式 2；含 Checklist 的加密记录使用 payload v2，但备份格式 3 是任务 06。任务 05 没有实现备份格式 3。
-4. **旧 App 兼容**：普通图文加密记录仍写 v1，旧 v1 记录可解锁；含 Checklist 的记录为 v2，旧 App 不能读，这是设计明确的兼容边界。
+1. **功能尚未端到端可用**：保存、加密和完整 JSON 备份/恢复已完成；可读 ZIP/TXT 的待办渲染和待办 UI 仍是任务 07–09。不能把本报告理解为“待办 UI 完成”。
+2. **保护分支只覆盖未完成层**：可读导出遇 Checklist 仍抛错；编辑/阅读页显示明确的“尚未实现”提示，不再静默留空。加密和 JSON 备份路径已支持 Checklist。
+3. **备份格式已升级**：普通图文/v1 加密仍写格式 2；普通 Checklist 或 v2 加密记录写格式 3。格式 2 遇到 Checklist/v2 必须拒绝。
+4. **旧 App 兼容**：普通图文加密记录仍写 v1，旧 v1 记录可解锁；含 Checklist 的记录为 v2、备份为格式 3，旧 App 不能读，这是设计明确的兼容边界。
 5. **draftBody 已加保护**：含 Checklist 时 setter 拒绝整段替换并设置明确错误；真正的 Checklist 编辑接口仍待任务 08/09。
 6. **进度规则已明确**：`progress()` 只统计有文字或备注的事项；空白占位不计入分母。该规则已写入代码注释、设计文档和测试。
-7. **测试稳定性**：任务 01 曾出现一次 10 秒 UI 等待超时，隔离和第二次全量通过；任务 05-R 后全量 100/100 通过，但 UI 等待抖动仍需在任务 17 前继续观察。
+7. **测试稳定性**：任务 01 曾出现一次 10 秒 UI 等待超时，隔离和第二次全量通过；任务 06 后全量 106/106 通过，但 UI 等待抖动仍需在任务 17 前继续观察。
 8. **未做真机**：所有结果为主机 Robolectric/构建；没有手机安装、迁移、选择器或性能证据。
 
 ## 11. 审查建议
 
-建议对照 `affad71` 提交、本轮复审修复提交和任务 05 提交检查：
+建议对照 `affad71` 提交、05-R 提交、06 提交检查：
 
 - `3.json` 是否只多出 `payload`，旧表/索引是否未变；
 - `MIGRATION_2_3` 是否只 `ALTER TABLE ADD COLUMN`，无回填/清库；
@@ -196,7 +198,10 @@ gradle --no-daemon :app:cleanTestDebugUnitTest :app:testDebugUnitTest
 - `saveUnlocked()` 失败时是否只清理本次新生成的密文，复用图片密文是否保留；
 - 加密 Checklist 后普通表、WAL/SHM、`encryptedPayload` 是否无待办明文，且阳性对照能证明测试有检测能力；
 - `RecordScreens` 的 Checklist 分支是否有明确提示，`draftBody` 是否拒绝覆盖，`progress()` 是否排除空白事项；
-- 备份/导出/UI 的保护分支是否只影响未完成层，是否会在任务 06–08 被正确替换。
+- `BackupCodec` 是否按内容选择 2/3，格式 2 是否拒绝 Checklist/v2，格式 3 是否读取格式 1/2；
+- `BackupLimits` 的文字总量是否包含 Checklist，恢复点和撤销是否复用同一容量口径；
+- `BackupEngine.equivalent`、冲突预览、重复导入、附件重映射和事务回滚是否覆盖 Checklist；
+- 导出/UI 的保护分支是否只影响未完成层，是否会在任务 07–09 被正确替换。
 
 ## 12. 复审修复（2026-11-26）
 
@@ -248,8 +253,7 @@ gradle --no-daemon :app:cleanTestDebugUnitTest :app:testDebugUnitTest
 
 ### 13.3 边界
 
-- 任务 06 的备份格式 3 未实现；当前备份仍写格式 2，加密待办不应被当作已完成备份兼容。
-- 任务 07 的可读导出、任务 08/09 的 UI 未实现。
+- 任务 06 已完成，见第 14 节；任务 07 的可读导出、任务 08/09 的 UI 仍未实现。
 - 没有真机安全验收；不能把主机 Robolectric 结果称为手机验收。
 
 ### 13.4 05-R 复审修复
@@ -266,6 +270,49 @@ gradle --no-daemon :app:cleanTestDebugUnitTest :app:testDebugUnitTest
 
 05-R 验证：定向 5 类 / 21 用例 21/21；全量 31 类 / 100 用例 100/100；Lint 0/6/3；构建成功；APK SHA-256 `92F0A21D2F492652CA9663B97905661DB2DE6B07E8F4F9F5F74D9D1E600245BE`。
 
-## 14. 未开始
+## 14. 任务 06：JSON 备份格式 3（2026-11-26）
 
-任务 06–18 均未开始。下一步按指导书是任务 06（JSON 备份恢复兼容）；在用户明确指定前不自动实施。
+### 14.1 格式选择与编解码
+
+- 普通图文记录、v1 加密记录仍写 `schemaVersion=2`。
+- 只要存在普通 Checklist 或 `EncryptedPayload.version>=2` 的锁定记录，整份备份写 `schemaVersion=3`。
+- 格式 3 的普通 Checklist 块为 `{"id","type":"checklist","payload":{...}}`，payload 与数据库 `BlockEntity.payload` 同构。
+- 锁定 Checklist 仍只保存 `encryptedPayload` 密文，blocks 为空；附件仍是 `UUID.bin` 密文。
+- 读取接受 1/2/3；格式 1/2 出现 Checklist 或 v2 加密载荷直接拒绝；格式 3 仍读取旧普通记录、v1 密文和附件。
+- Checklist payload 复用 `ChecklistCodec` 严格解析；`BackupCodec` 流式读取保留原始重复字段，再交给严格解析器，没有另写一套校验逻辑。
+
+### 14.2 容量、恢复点和撤销
+
+- `BackupLimits` 新增 `blockTextLength`/`recordTextLength`；文字总量包含 Checklist 的完整显示文字，普通保存、加密保存、恢复点和撤销恢复共用同一口径。
+- 保留旧超限记录可缩小保存的既有处理；新的 Checklist 不能借助加密状态绕过容量限制。
+- `BackupEngine.equivalent()` 支持 Checklist 内容比较和 v2 版本比较；重复导入/冲突预览不再把 Checklist 当未知块。
+- 恢复点、撤销恢复、冲突预览、重复导入、附件重映射和事务回滚都使用同一格式选择；含 Checklist 的恢复点自然写格式 3。
+- 恢复失败时数据库事务回滚，本机记录和附件引用保持原状。
+
+### 14.3 测试
+
+新增 `ChecklistBackupTest`（6 个用例）：
+
+- 普通 Checklist 格式 3 往返，分组/事项顺序、完成状态、备注、原始语音一致；格式 2 降级拒绝。
+- 重复导入、冲突预览、替换、恢复点和撤销；恢复点内容含 Checklist，实际走格式 3。
+- 加密 Checklist + 图片：备份只含 v2 密文，恢复到新库后仍用原密码解锁，附件重映射后字节一致。
+- 格式 2 中的 v2 加密记录拒绝。
+- Checklist payload 重复字段拒绝（严格解析复用）。
+- 格式 3 恢复事务失败回滚，本机记录不变。
+- 容量测试证明 Checklist 文字计入 `MAX_TEXT_CHARS`。
+
+相关定向测试：`ChecklistBackupTest` 6/6，`BackupRoundTripTest`/`EncryptedBackupTest` 旧格式回归通过；合计 18 个相关用例通过。
+
+强制全量：**32 个测试类、106 个用例，106/106 通过**。
+Lint：0 errors / 6 warnings / 3 hints；`scripts/build.ps1` 成功。
+APK：27,377,599 字节，SHA-256 `C83005430A509340D912755974691F215FD25978EEF291193A632078006637EC`。
+
+### 14.4 边界
+
+- 任务 07 的可读 ZIP/TXT 尚未渲染 Checklist；任务 08/09 的待办 UI 未实现。
+- 旧 App 不能读取格式 3 中的 Checklist/v2 记录；格式 2 仍保持普通图文/v1 兼容。
+- 没有真机验收；恢复点/撤销/附件/事务只在主机 Robolectric 中验证。
+
+## 15. 未开始
+
+任务 07–18 均未开始。下一步按指导书是任务 07（TXT/ZIP 可读导出）；在用户明确指定前不自动实施。

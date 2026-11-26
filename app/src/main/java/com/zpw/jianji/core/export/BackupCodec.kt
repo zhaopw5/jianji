@@ -6,7 +6,10 @@ import android.util.JsonReader
 import android.util.JsonToken
 import android.util.JsonWriter
 import com.zpw.jianji.prototype.*
+import com.zpw.jianji.core.checklist.ChecklistCodec
 import com.zpw.jianji.core.security.EncryptedPayload
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.*
 import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
@@ -31,9 +34,13 @@ object BackupCodec {
         require(records.size <= BackupLimits.MAX_RECORDS) { "记录数量超过当前备份格式限制" }
         records.forEach { BackupLimits.validateRecord(it) }
         require(records.sumOf { it.document().size.toLong() } <= BackupLimits.MAX_TOTAL_BLOCKS)
-        require(records.sumOf { it.title.length.toLong() + it.document().plainText().length } <= BackupLimits.MAX_TOTAL_TEXT_CHARS)
+        require(records.sumOf { BackupLimits.recordTextLength(it) } <= BackupLimits.MAX_TOTAL_TEXT_CHARS)
         require(records.map { it.id }.distinct().size == records.size)
         val dates = records.mapNotNull { it.date }; require(dates.distinct().size == dates.size)
+        val schemaVersion = if (records.any { record ->
+                if (record.locked) EncryptedPayload.parse(requireNotNull(record.encryptedPayload)).version >= 2
+                else record.document().any { it is DocumentBlock.Checklist }
+            }) 3 else 2
         val names = records.flatMap(::references).toSet()
         var bytes = 0L
         val files = names.associateWith { name -> imageFile(name).also { file ->
@@ -47,7 +54,7 @@ object BackupCodec {
             override fun write(b: ByteArray, off: Int, len: Int) { written += len; require(written <= BackupLimits.MAX_FILE_BYTES); out.write(b, off, len) }
         }
         val writer = JsonWriter(OutputStreamWriter(bounded, Charsets.UTF_8))
-        writer.beginObject().name("schemaVersion").value(2).name("appVersion").value(appVersion)
+        writer.beginObject().name("schemaVersion").value(schemaVersion).name("appVersion").value(appVersion)
             .name("exportedAt").value(System.currentTimeMillis()).name("records").beginArray()
         records.forEach { r ->
             checkCancelled()
@@ -59,8 +66,10 @@ object BackupCodec {
                 when (b) {
                     is DocumentBlock.Text -> writer.name("type").value("text").name("text").value(b.text)
                     is DocumentBlock.Picture -> writer.name("type").value("image").name("fileName").value(b.fileName)
-                    // Compile-safe placeholder: serialization lands in task 06; fail loudly instead of writing an incomplete block.
-                    is DocumentBlock.Checklist -> throw UnsupportedOperationException("待办备份将在任务 06 实现")
+                    is DocumentBlock.Checklist -> {
+                        writer.name("type").value("checklist").name("payload")
+                        writeChecklistPayload(writer, b)
+                    }
                 }
                 writer.endObject()
             }
@@ -79,6 +88,39 @@ object BackupCodec {
             writer.endArray().endObject()
         }
         writer.endArray().endObject(); writer.flush()
+    }
+
+    private fun writeChecklistPayload(writer: JsonWriter, checklist: DocumentBlock.Checklist) {
+        writeJsonValue(writer, JSONObject(ChecklistCodec.encode(checklist)))
+    }
+
+    private fun writeJsonValue(writer: JsonWriter, value: Any?) {
+        when (value) {
+            null, JSONObject.NULL -> writer.nullValue()
+            is JSONObject -> {
+                writer.beginObject()
+                val keys = value.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    writer.name(key)
+                    writeJsonValue(writer, value.get(key))
+                }
+                writer.endObject()
+            }
+            is JSONArray -> {
+                writer.beginArray()
+                for (index in 0 until value.length()) writeJsonValue(writer, value.get(index))
+                writer.endArray()
+            }
+            is String -> writer.value(value)
+            is Boolean -> writer.value(value)
+            is Int -> writer.value(value.toLong())
+            is Long -> writer.value(value)
+            is Double -> writer.value(value)
+            is Float -> writer.value(value.toDouble())
+            is Number -> writer.value(value.toDouble())
+            else -> error("待办备份字段类型不支持")
+        }
     }
     fun read(input: InputStream, stagingRoot: File, checkCancelled: () -> Unit = {}): DecodedBackup {
         check(stagingRoot.mkdirs() || stagingRoot.isDirectory)
@@ -108,7 +150,7 @@ object BackupCodec {
             while (reader.hasNext()) {
                 checkCancelled(); val key = reader.nextName(); require(seen.add(key))
                 when (key) {
-                    "schemaVersion" -> { val v = reader.integer(); require(v in 1L..2L); schema = v.toInt() }
+                    "schemaVersion" -> { val v = reader.integer(); require(v in 1L..3L); schema = v.toInt() }
                     "appVersion" -> require(reader.string().length <= 100)
                     "exportedAt" -> require(reader.integer() >= 0)
                     "records" -> {
@@ -116,7 +158,7 @@ object BackupCodec {
                         var textChars = 0L; var blockCount = 0L
                         while (reader.hasNext()) {
                             require(records.size < BackupLimits.MAX_RECORDS)
-                            val record = readRecord(reader, presence); textChars += record.title.length.toLong() + record.body.length; blockCount += record.document().size
+                            val record = readRecord(reader, presence); textChars += BackupLimits.recordTextLength(record); blockCount += record.document().size
                             require(blockCount <= BackupLimits.MAX_TOTAL_BLOCKS)
                             require(textChars <= BackupLimits.MAX_TOTAL_TEXT_CHARS); records.add(record); checkCancelled()
                         }
@@ -179,8 +221,12 @@ object BackupCodec {
             val dates = records.mapNotNull { it.date }; require(dates.distinct().size == dates.size) { "重复日记日期" }
             val referenced = records.flatMap(::references).toSet()
             require(referenced == files.keys) { "图片引用不完整" }
-            require(presence.all { it == (schema == 2) })
+            require(presence.all { it == (schema >= 2) })
             if (schema == 1) require(records.none { it.locked } && files.keys.none { it.endsWith(".bin") })
+            if (schema < 3) {
+                require(records.none { record -> record.document().any { it is DocumentBlock.Checklist } }) { "格式 1/2 不支持 Checklist" }
+                require(records.none { record -> record.locked && EncryptedPayload.parse(requireNotNull(record.encryptedPayload)).version >= 2 }) { "格式 1/2 不支持 v2 加密记录" }
+            }
             verifyEncrypted(records, files)
             return DecodedBackup(records, files, directory)
         } catch (e: Throwable) { directory.deleteRecursively(); throw e }
@@ -194,6 +240,36 @@ object BackupCodec {
         val token = nextString()
         require(token.matches(Regex("-?(0|[1-9][0-9]*)")))
         return token.toLong()
+    }
+
+    /** Preserve duplicate object keys so ChecklistCodec's strict parser can reject them. */
+    private fun JsonReader.readJsonValue(): String = buildString { appendJsonValue(this) }
+
+    private fun JsonReader.appendJsonValue(out: StringBuilder) {
+        when (peek()) {
+            JsonToken.BEGIN_OBJECT -> {
+                out.append('{'); beginObject(); var first = true
+                while (hasNext()) {
+                    if (!first) out.append(','); first = false
+                    out.append(JSONObject.quote(nextName())).append(':')
+                    appendJsonValue(out)
+                }
+                endObject(); out.append('}')
+            }
+            JsonToken.BEGIN_ARRAY -> {
+                out.append('['); beginArray(); var first = true
+                while (hasNext()) {
+                    if (!first) out.append(','); first = false
+                    appendJsonValue(out)
+                }
+                endArray(); out.append(']')
+            }
+            JsonToken.STRING -> out.append(JSONObject.quote(nextString()))
+            JsonToken.NUMBER -> out.append(nextString())
+            JsonToken.BOOLEAN -> out.append(nextBoolean())
+            JsonToken.NULL -> { nextNull(); out.append("null") }
+            else -> error("待办备份字段类型不支持")
+        }
     }
     private fun readRecord(reader: JsonReader, presence: MutableList<Boolean>): PreviewEntry {
         val seen = mutableSetOf<String>(); var id = ""; var date: LocalDate? = null; var title = ""; var created = 0L; var updated = 0L; var revision = 0L
@@ -215,20 +291,42 @@ object BackupCodec {
                     reader.beginArray(); var chars = 0L
                     while (reader.hasNext()) {
                         require(blocks.size < BackupLimits.MAX_BLOCKS)
-                        val fields = linkedMapOf<String, String>(); reader.beginObject()
+                        val fields = linkedMapOf<String, String>(); var payloadJson: String? = null
+                        reader.beginObject()
                         while (reader.hasNext()) {
-                            val field = reader.nextName(); require(field in setOf("id", "type", "text", "fileName") && !fields.containsKey(field))
-                            fields[field] = reader.string().also {
-                                require(it.length <= when (field) { "id" -> 128; "type" -> 16; "fileName" -> 40; else -> BackupLimits.MAX_TEXT_CHARS })
+                            val field = reader.nextName()
+                            require(field in setOf("id", "type", "text", "fileName", "payload") && !fields.containsKey(field) && !(field == "payload" && payloadJson != null))
+                            if (field == "payload") {
+                                payloadJson = reader.readJsonValue()
+                            } else {
+                                fields[field] = reader.string().also {
+                                    require(it.length <= when (field) { "id" -> 128; "type" -> 16; "fileName" -> 40; else -> BackupLimits.MAX_TEXT_CHARS })
+                                }
                             }
                         }
                         reader.endObject()
                         val blockId = fields["id"] ?: error("缺少内容 ID")
-                        blocks.add(when (fields["type"]) {
-                            "text" -> { require(fields.keys == setOf("id", "type", "text")); val text = fields.getValue("text"); chars += text.length; require(chars <= BackupLimits.MAX_TEXT_CHARS); DocumentBlock.Text(text, blockId) }
-                            "image" -> { require(fields.keys == setOf("id", "type", "fileName")); DocumentBlock.Picture(fields.getValue("fileName"), blockId) }
+                        val block = when (fields["type"]) {
+                            "text" -> {
+                                require(payloadJson == null)
+                                require(fields.keys == setOf("id", "type", "text"))
+                                val text = fields.getValue("text"); chars += text.length
+                                require(chars <= BackupLimits.MAX_TEXT_CHARS)
+                                DocumentBlock.Text(text, blockId)
+                            }
+                            "image" -> {
+                                require(payloadJson == null)
+                                require(fields.keys == setOf("id", "type", "fileName"))
+                                DocumentBlock.Picture(fields.getValue("fileName"), blockId)
+                            }
+                            "checklist" -> {
+                                require(payloadJson != null) { "缺少待办载荷" }
+                                require(fields.keys == setOf("id", "type"))
+                                ChecklistCodec.decode(requireNotNull(payloadJson), blockId)
+                            }
                             else -> error("未知内容类型")
-                        })
+                        }
+                        blocks.add(block)
                     }
                     reader.endArray()
                 }
