@@ -6,6 +6,11 @@ import com.zpw.jianji.core.repository.RecordRepository
 import com.zpw.jianji.core.images.LocalImages
 import com.zpw.jianji.core.export.BackupLimits
 import com.zpw.jianji.core.checklist.ChecklistCodec
+import com.zpw.jianji.core.checklist.ChecklistDocumentRules
+import com.zpw.jianji.core.checklist.StrictJson
+import com.zpw.jianji.core.checklist.requireArray
+import com.zpw.jianji.core.checklist.requireObject
+import com.zpw.jianji.core.checklist.requireString
 import com.zpw.jianji.prototype.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -59,10 +64,19 @@ class SecureRecords(private val context: Context, private val repository: Record
         val file = crypto.file(envelope); file.isFile && file.length() == envelope.bytes
     }.getOrDefault(false)
 
+    /** Validate model, capacity and serialization before any irreversible cleanup. */
+    private fun preflightDocument(record: PreviewEntry) {
+        BackupLimits.validateRecord(record)
+        ChecklistDocumentRules.validate(record)
+        document(record).fill(0)
+    }
+
     private fun seal(record: PreviewEntry, password: CharArray, sourceBytes: Map<String, ByteArray>?,
                      reuse: Map<String, EncryptedImage> = emptyMap()): PreviewEntry {
         val plain = record.copy(locked = false, encryptedPayload = null)
         BackupLimits.validateRecord(plain)
+        ChecklistDocumentRules.validate(plain)
+        document(plain).fill(0)
         val documentVersion = if (plain.document().any { it is DocumentBlock.Checklist }) 2 else 1
         val generated = mutableListOf<CipherEnvelope>()
         try {
@@ -97,25 +111,36 @@ class SecureRecords(private val context: Context, private val repository: Record
         val bytes = crypto.decryptBytes(payload.document, password, record.id + ":document", 16 * 1024 * 1024)
         val decodedImages = linkedMapOf<String, ByteArray>()
         try {
-            val json = JSONObject(String(bytes, Charsets.UTF_8))
-            require(json.keys().asSequence().toSet() == setOf("title", "blocks"))
-            val array = json.getJSONArray("blocks"); require(array.length() <= BackupLimits.MAX_BLOCKS)
-            val blocks = (0 until array.length()).map { i ->
-                val b = array.getJSONObject(i)
-                when (b.getString("type")) {
-                    "text" -> { require(b.keys().asSequence().toSet() == setOf("id", "type", "text")); DocumentBlock.Text(b.getString("text"), b.getString("id")) }
-                    "image" -> { require(b.keys().asSequence().toSet() == setOf("id", "type", "fileName")); DocumentBlock.Picture(b.getString("fileName"), b.getString("id")) }
+            val root = StrictJson.parse(String(bytes, Charsets.UTF_8)).requireObject("加密文档")
+            require(root.values.keys == setOf("title", "blocks"))
+            val blocksJson = root.values.getValue("blocks").requireArray("内容块")
+            require(blocksJson.values.size <= BackupLimits.MAX_BLOCKS)
+            val blocks = blocksJson.values.map { blockValue ->
+                val b = blockValue.requireObject("内容块")
+                val type = b.values.getValue("type").requireString("内容块类型")
+                val id = b.values.getValue("id").requireString("内容块 ID")
+                when (type) {
+                    "text" -> {
+                        require(b.values.keys == setOf("id", "type", "text"))
+                        DocumentBlock.Text(b.values.getValue("text").requireString("文字"), id)
+                    }
+                    "image" -> {
+                        require(b.values.keys == setOf("id", "type", "fileName"))
+                        DocumentBlock.Picture(b.values.getValue("fileName").requireString("图片文件名"), id)
+                    }
                     "checklist" -> {
                         require(payload.version >= 2) { "旧加密格式不支持待办清单" }
-                        require(b.keys().asSequence().toSet() == setOf("id", "type", "payload"))
-                        val checklistPayload = b.get("payload")
-                        require(checklistPayload is JSONObject) { "待办载荷格式无效" }
-                        ChecklistCodec.decode(checklistPayload.toString(), b.getString("id"))
+                        require(b.values.keys == setOf("id", "type", "payload"))
+                        ChecklistCodec.decode(b.values.getValue("payload").requireObject("待办载荷"), id)
                     }
                     else -> error("未知加密内容格式")
                 }
             }
-            val plain = record.copy(title = json.getString("title"), body = blocks.plainText(), blocks = blocks, locked = false, encryptedPayload = null)
+            val plain = record.copy(
+                title = root.values.getValue("title").requireString("标题"),
+                body = blocks.plainText(), blocks = blocks, locked = false, encryptedPayload = null
+            )
+            ChecklistDocumentRules.validate(plain)
             BackupLimits.validateRecord(plain)
             require(blocks.filterIsInstance<DocumentBlock.Picture>().map { it.fileName }.toSet() == payload.images.map { it.token }.toSet())
             require(payload.images.sumOf { it.envelope.bytes - 16 } <= 64L * 1024 * 1024) { "加密图片总量超过当前解锁内存限制" }
@@ -134,8 +159,9 @@ class SecureRecords(private val context: Context, private val repository: Record
     suspend fun encrypt(record: PreviewEntry, password: CharArray): PreviewEntry = SensitiveOperations.mutex.withLock {
         verifyDefault(password)
         val current = repository.get(record.id) ?: error("记录不存在")
-        finishPendingCleanup()
         check(!current.locked && current.revision == record.revision)
+        preflightDocument(current)
+        finishPendingCleanup()
         val sourceNames = current.document().filterIsInstance<DocumentBlock.Picture>().map { it.fileName }.toSet()
         val shared = repository.list().filter { it.id != record.id && !it.locked }.flatMap { it.document().filterIsInstance<DocumentBlock.Picture>().map { p -> p.fileName } }.toSet()
         check(sourceNames.intersect(shared).isEmpty()) { "图片被其他普通记录共用，请先移除共用副本再加密" }
@@ -197,8 +223,10 @@ class SecureRecords(private val context: Context, private val repository: Record
         val sealed = seal(current.copy(title = title, body = blocks.plainText(), blocks = blocks), password, imageBytes,
             currentPayload.images.associateBy { it.token })
         val newPayload = EncryptedPayload.parse(requireNotNull(sealed.encryptedPayload))
+        val oldFiles = currentPayload.envelopes().map { it.fileName }.toSet()
+        val newlyGenerated = newPayload.envelopes().filter { it.fileName !in oldFiles }
         val saved = try { repository.sealBatch(listOf(sealed), mapOf(current.id to current.revision)).first { it.id == current.id } }
-        catch (e: Throwable) { newPayload.envelopes().forEach { runCatching { crypto.file(it).delete() } }; throw e }
+        catch (e: Throwable) { newlyGenerated.forEach { runCatching { crypto.file(it).delete() } }; throw e }
         deleteSupersededCiphertext(currentPayload, saved)
         saved
     }

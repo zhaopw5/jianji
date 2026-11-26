@@ -16,7 +16,7 @@
 2. **02 产品与数据模型方案**：产出 `DATA-DESIGN.md`，7 项产品/格式决定经用户确认（全部按推荐）。
 3. **03 数据模型与 Room migration**：新增 `DocumentBlock.Checklist`、`ChecklistCodec`、`BlockEntity.payload`、Room schema 3 和 `MIGRATION_2_3`。
 4. **04 Repository 映射**：`load/persist/restoreBatch` 已支持 Checklist；`plainText()` 明确纳入待办文字；新增 Repository 测试。
-5. **05 加密序列化兼容**：Checklist 进入现有加密文档；含 Checklist 写 `EncryptedPayload.version=2`，普通图文仍写 v1；旧 v1 解锁兼容。
+5. **05 加密序列化兼容 / 05-R 复审修复**：Checklist 进入现有加密文档；含 Checklist 写 `EncryptedPayload.version=2`，普通图文仍写 v1；旧 v1 解锁兼容。05-R 修复了明文测试假阴性、失败清理误删复用密文、规则不统一、v2 文档宽松解析和清理前预检查问题。
 
 **任务 06–18 未开始。** 待办已能在数据层加密/解锁，但还没有备份格式 3、可读导出和待办 UI；不能称为端到端待办功能完成。
 
@@ -45,7 +45,8 @@
 | 02 产品与数据模型方案 | 完成 | `DATA-DESIGN.md`；7 项决定已确认 | 仅设计，无代码/测试 |
 | 03 数据模型与迁移 | 完成 | Checklist 类型、Codec、`payload`、schema 3、`MIGRATION_2_3` | 定向 9/9；全量 85/85 |
 | 04 Repository 映射 | 完成 | `load/persist/restoreBatch`、`plainText`、Repository 测试 | 定向 5/5；全量 90/90 |
-| 05 加密序列化兼容 | 完成 | Checklist 文档序列化、v1/v2 兼容、加密测试 | 定向 4/4；全量 97/97 |
+| 05 加密序列化兼容 | 完成 | Checklist 文档序列化、v1/v2 兼容、加密测试 | 初次定向 4/4；全量 97/97 |
+| 05-R 加密安全复审修复 | 完成 | UTF-8 明文阳性对照、失败清理、共享规则、严格 v2 文档、预检查 | 定向 21/21；全量 100/100 |
 
 ## 4. 任务 01：基线审查
 
@@ -140,14 +141,14 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 
 ## 8. 当前构建与测试证据
 
-> 2026-11-26 任务 05 后更新。任务 05 修复随本轮提交推送；本节数字来自任务 05 后的强制全量、Lint 和构建。
+> 2026-11-26 任务 05-R 后更新。任务 05-R 随本轮提交推送；本节数字来自任务 05-R 后的强制全量、Lint 和构建。
 
 | 项目 | 结果 |
 |---|---|
-| 全量单元测试 | 31 类 / 97 用例，97 通过，0 失败 |
+| 全量单元测试 | 31 类 / 100 用例，100 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,300,451 字节，SHA-256 `4612757465A0C836EE819601CE31261DC36821975D7E550339CF00221DF9D09A` |
+| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,377,546 字节，SHA-256 `92F0A21D2F492652CA9663B97905661DB2DE6B07E8F4F9F5F74D9D1E600245BE` |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -175,7 +176,7 @@ gradle --no-daemon :app:cleanTestDebugUnitTest :app:testDebugUnitTest
 4. **旧 App 兼容**：普通图文加密记录仍写 v1，旧 v1 记录可解锁；含 Checklist 的记录为 v2，旧 App 不能读，这是设计明确的兼容边界。
 5. **draftBody 已加保护**：含 Checklist 时 setter 拒绝整段替换并设置明确错误；真正的 Checklist 编辑接口仍待任务 08/09。
 6. **进度规则已明确**：`progress()` 只统计有文字或备注的事项；空白占位不计入分母。该规则已写入代码注释、设计文档和测试。
-7. **测试稳定性**：任务 01 曾出现一次 10 秒 UI 等待超时，隔离和第二次全量通过；任务 05 后全量 97/97 通过，但 UI 等待抖动仍需在任务 17 前继续观察。
+7. **测试稳定性**：任务 01 曾出现一次 10 秒 UI 等待超时，隔离和第二次全量通过；任务 05-R 后全量 100/100 通过，但 UI 等待抖动仍需在任务 17 前继续观察。
 8. **未做真机**：所有结果为主机 Robolectric/构建；没有手机安装、迁移、选择器或性能证据。
 
 ## 11. 审查建议
@@ -190,7 +191,10 @@ gradle --no-daemon :app:cleanTestDebugUnitTest :app:testDebugUnitTest
 - `RecordRepositoryChecklistTest` 是否覆盖创建、修改、勾选、排序、恢复、冲突、删除、单清单上限和旧记录回归；
 - `SecureRecords.document()`/`unlock()` 是否只在 v2 文档接受 Checklist，v1 文档拒绝；
 - `EncryptedPayload.parse()` 是否保留 version，而不是回落到默认 1；
-- 加密 Checklist 后普通表、WAL/SHM、`encryptedPayload` 是否无待办明文；
+- `SecureRecords.unlock()` 是否用 `StrictJson` 解析完整 v2 文档，而不是先经宽松 `JSONObject`；
+- `ChecklistDocumentRules` 是否被 `persist`、`restoreBatch`、`seal`、`unlock` 共用；
+- `saveUnlocked()` 失败时是否只清理本次新生成的密文，复用图片密文是否保留；
+- 加密 Checklist 后普通表、WAL/SHM、`encryptedPayload` 是否无待办明文，且阳性对照能证明测试有检测能力；
 - `RecordScreens` 的 Checklist 分支是否有明确提示，`draftBody` 是否拒绝覆盖，`progress()` 是否排除空白事项；
 - 备份/导出/UI 的保护分支是否只影响未完成层，是否会在任务 06–08 被正确替换。
 
@@ -237,16 +241,30 @@ gradle --no-daemon :app:cleanTestDebugUnitTest :app:testDebugUnitTest
   - 修改事项、改密、解除加密后 Checklist 仍完整。
 - `SecureRecordsTest` 明确断言普通 TEXT/IMAGE 记录仍为 `version=1`，原有解锁、改密、解除加密路径继续通过。
 - `ChecklistSafetyTest` 保留 `draftBody` 防覆盖测试。
-- 定向：`EncryptedChecklistTest`、`SecureRecordsTest`、`ChecklistSafetyTest`，4/4 通过。
-- 强制全量：31 个测试类、97 个用例，97/97 通过。
+- 定向：`EncryptedChecklistTest`、`EncryptedEditingTest`、`SecureRecordsTest`、`ChecklistModelTest`、`ChecklistSafetyTest`，21/21 通过。
+- 强制全量：31 个测试类、100 个用例，100/100 通过。
 - Lint：0 errors / 6 warnings / 3 hints；`scripts/build.ps1` 成功。
-- APK：27,300,451 字节，SHA-256 `4612757465A0C836EE819601CE31261DC36821975D7E550339CF00221DF9D09A`。
+- APK：27,377,546 字节，SHA-256 `92F0A21D2F492652CA9663B97905661DB2DE6B07E8F4F9F5F74D9D1E600245BE`。
 
 ### 13.3 边界
 
 - 任务 06 的备份格式 3 未实现；当前备份仍写格式 2，加密待办不应被当作已完成备份兼容。
 - 任务 07 的可读导出、任务 08/09 的 UI 未实现。
 - 没有真机安全验收；不能把主机 Robolectric 结果称为手机验收。
+
+### 13.4 05-R 复审修复
+
+审查者指出任务 05 的五个边界问题；本轮只修 05-R，不开始 06。
+
+| 问题 | 修复 |
+|---|---|
+| 中文明文扫描用 ISO-8859-1 搜索中文，存在假阴性 | 改为 UTF-8 字节序列搜索；加密前先对同一 DB/WAL 做阳性对照，要求全部标记可检出；加密后再断言不可检出 |
+| `saveUnlocked()` 失败时删除 `newPayload` 全部密文，可能误删复用图片 | 只删除不在 `currentPayload` 中的新密文；新增 SQLite `BEFORE UPDATE` 故障注入测试，确认原记录、原图片密文、原清单均可完整解锁且无新密文遗留 |
+| 加密保存绕过 Repository 的 Checklist 约束 | 新增 `ChecklistDocumentRules`，普通保存、`seal()`、`unlock()`、`restoreBatch()` 共用单清单、仅随手记、ID/上限规则；增加 `saveUnlocked` 多清单拒绝测试 |
+| v2 文档先经 `JSONObject` 会丢失重复字段 | 抽出 `StrictJson`，`unlock()` 直接严格解析 v2 文档；`ChecklistCodec` 直接解码已严格解析的 payload；增加重复字段、错误类型、v1 降级拒绝测试 |
+| `encrypt()` 在 `clearControlledCopies()` 后才验证可序列化 | `encrypt()` 先检查 revision、容量、Checklist 规则并执行文档序列化预检查，再 `finishPendingCleanup()`/`clearControlledCopies()`；增加预检查失败不清理哨兵目录测试 |
+
+05-R 验证：定向 5 类 / 21 用例 21/21；全量 31 类 / 100 用例 100/100；Lint 0/6/3；构建成功；APK SHA-256 `92F0A21D2F492652CA9663B97905661DB2DE6B07E8F4F9F5F74D9D1E600245BE`。
 
 ## 14. 未开始
 

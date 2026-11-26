@@ -4,9 +4,12 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.zpw.jianji.core.database.JianjiDatabase
+import com.zpw.jianji.core.database.BlockEntity
+import com.zpw.jianji.core.checklist.ChecklistCodec
 import com.zpw.jianji.core.images.LocalImages
 import com.zpw.jianji.core.repository.RecordRepository
 import com.zpw.jianji.core.security.EncryptedPayload
+import com.zpw.jianji.core.security.RecordCrypto
 import com.zpw.jianji.core.security.SecureRecords
 import com.zpw.jianji.prototype.ChecklistGroup
 import com.zpw.jianji.prototype.ChecklistItem
@@ -47,6 +50,23 @@ class EncryptedChecklistTest {
             }
         }
     }
+    private fun databaseFiles(name: String): List<File> {
+        val dbFile = context.getDatabasePath(name)
+        return listOf(dbFile, File(dbFile.path + "-wal"), File(dbFile.path + "-shm")).filter { it.exists() }
+    }
+    private fun containsUtf8(file: File, marker: String): Boolean {
+        val needle = marker.toByteArray(Charsets.UTF_8)
+        val bytes = file.readBytes()
+        if (needle.isEmpty()) return true
+        for (start in 0..(bytes.size - needle.size)) {
+            var matches = true
+            for (offset in needle.indices) {
+                if (bytes[start + offset] != needle[offset]) { matches = false; break }
+            }
+            if (matches) return true
+        }
+        return false
+    }
 
     @Test fun checklistV2EncryptsWithoutPlaintextAndRoundTrips() = runBlocking {
         val name = "encrypted-checklist-${UUID.randomUUID()}.db"
@@ -62,6 +82,12 @@ class EncryptedChecklistTest {
                 PreviewEntry("todo", null, title = "秘密标题", blocks = listOf(DocumentBlock.Text("秘密说明"), checklist)),
                 0
             )
+            val markers = listOf("秘密标题", "秘密说明", "秘密购物组", "秘密牛奶", "秘密备注", "秘密原始语音")
+            val dbFilesBefore = databaseFiles(name)
+            assertTrue(
+                "阳性对照失败：加密前数据库应能检出明文字节",
+                markers.all { marker -> dbFilesBefore.any { containsUtf8(it, marker) } }
+            )
             val sealed = secure.encrypt(saved, password)
             remember(sealed, cipherFiles)
             assertEquals(2, EncryptedPayload.parse(sealed.encryptedPayload!!).version)
@@ -76,11 +102,9 @@ class EncryptedChecklistTest {
             assertTrue(locked.blocks.isEmpty())
             assertEquals("", locked.body)
 
-            val dbFile = context.getDatabasePath(name)
-            listOf(dbFile, File(dbFile.path + "-wal"), File(dbFile.path + "-shm")).filter { it.exists() }.forEach { file ->
-                val raw = file.readBytes().toString(Charsets.ISO_8859_1)
-                listOf("秘密标题", "秘密说明", "秘密购物组", "秘密牛奶", "秘密备注", "秘密原始语音").forEach { marker ->
-                    assertFalse("数据库明文残留：$marker", raw.contains(marker))
+            databaseFiles(name).forEach { file ->
+                markers.forEach { marker ->
+                    assertFalse("数据库 UTF-8 明文残留：$marker", containsUtf8(file, marker))
                 }
             }
 
@@ -129,6 +153,83 @@ class EncryptedChecklistTest {
         }
     }
 
+    @Test fun encryptRejectsInvalidDocumentBeforeCleanup() = runBlocking {
+        val name = "encrypted-checklist-preflight-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val secure = SecureRecords(context, repository)
+        val password = "checklist-password-123".toCharArray()
+        val sentinels = listOf(
+            File(context.noBackupFilesDir, "backup-work/sentinel.txt"),
+            File(context.cacheDir, "shared-records/sentinel.txt"),
+            File(context.noBackupFilesDir, "preview-images/sentinel.txt")
+        )
+        try {
+            secure.setup(password)
+            val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(sample())), 0)
+            db.records().insertBlocks(listOf(BlockEntity(saved.id, 1, "second-block", null, null, ChecklistCodec.encode(sample().copy(id = "second-block")))))
+            sentinels.forEach { it.parentFile?.mkdirs(); it.writeText("must survive preflight failure") }
+
+            var rejected = false
+            try { secure.encrypt(repository.get(saved.id)!!, password) } catch (_: Exception) { rejected = true }
+            assertTrue("多个 Checklist 必须在清理前被拒绝", rejected)
+            sentinels.forEach { assertTrue("预检查失败不能清理 ${it.path}", it.exists()) }
+        } finally {
+            sentinels.forEach { it.delete() }
+            password.fill('\u0000')
+            db.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun v2DocumentRejectsDuplicateAndWrongTypeFields() = runBlocking {
+        val name = "encrypted-checklist-json-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val secure = SecureRecords(context, repository)
+        val password = "checklist-password-123".toCharArray()
+        val cipherFiles = mutableSetOf<File>()
+        try {
+            secure.setup(password)
+            val saved = repository.save(PreviewEntry("todo", null, title = "秘密标题", blocks = listOf(sample())), 0)
+            val sealed = secure.encrypt(saved, password)
+            remember(sealed, cipherFiles)
+            val payload = EncryptedPayload.parse(sealed.encryptedPayload!!)
+            val crypto = RecordCrypto(File(context.noBackupFilesDir, "record-images"))
+            val plain = crypto.decryptBytes(payload.document, password, "todo:document")
+            val raw = String(plain, Charsets.UTF_8).also { plain.fill(0) }
+
+            fun installDocument(document: String) {
+                val envelope = crypto.encryptBytes(document.toByteArray(Charsets.UTF_8), password, "todo:document")
+                cipherFiles.add(File(context.noBackupFilesDir, "record-images/${envelope.fileName}"))
+                val badPayload = EncryptedPayload(payload.contextId, envelope, payload.images, version = 2).toJson()
+                db.openHelper.writableDatabase.execSQL(
+                    "UPDATE RecordEntity SET encryptedPayload=? WHERE id=?",
+                    arrayOf(badPayload, "todo")
+                )
+            }
+
+            val duplicate = raw.replaceFirst("{", """{"title":"重复",""")
+            assertNotEquals("测试构造的重复字段必须改变文档", raw, duplicate)
+            installDocument(duplicate)
+            var duplicateRejected = false
+            try { secure.unlock(repository.get("todo")!!, password).close() } catch (_: Exception) { duplicateRejected = true }
+            assertTrue("v2 文档重复字段必须拒绝", duplicateRejected)
+
+            val wrongType = raw.replaceFirst("\"title\":\"秘密标题\"", "\"title\":123")
+            assertNotEquals("测试构造的错误类型必须改变文档", raw, wrongType)
+            installDocument(wrongType)
+            var typeRejected = false
+            try { secure.unlock(repository.get("todo")!!, password).close() } catch (_: Exception) { typeRejected = true }
+            assertTrue("v2 文档错误类型必须拒绝", typeRejected)
+        } finally {
+            password.fill('\u0000')
+            cipherFiles.forEach { it.delete() }
+            db.close()
+            context.deleteDatabase(name)
+        }
+    }
+
     @Test fun checklistV2SurvivesEditPasswordChangeAndRemoveEncryption() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, JianjiDatabase::class.java).allowMainThreadQueries().build()
         val repository = repo(db)
@@ -142,6 +243,17 @@ class EncryptedChecklistTest {
             val saved = repository.save(PreviewEntry("todo", null, title = "秘密标题", blocks = listOf(checklist)), 0)
             val sealed = secure.encrypt(saved, password)
             remember(sealed, cipherFiles)
+
+            var multiChecklistRejected = false
+            try {
+                secure.saveUnlocked(
+                    sealed, "秘密标题",
+                    listOf(checklist.copy(id = "second-block"), checklist.copy(id = "third-block")),
+                    emptyMap(), password
+                )
+            } catch (_: Exception) { multiChecklistRejected = true }
+            assertTrue("加密保存必须遵守单清单约束", multiChecklistRejected)
+            assertEquals(sealed, repository.get("todo"))
 
             val edited = checklist.copy(groups = checklist.groups.map { group ->
                 group.copy(items = group.items.map { item ->

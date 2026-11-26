@@ -15,6 +15,7 @@ import com.zpw.jianji.core.export.BackupLimits
 import com.zpw.jianji.core.security.EncryptedPayload
 import com.zpw.jianji.core.export.BackupCodec
 import com.zpw.jianji.core.checklist.ChecklistCodec
+import com.zpw.jianji.core.checklist.ChecklistDocumentRules
 
 class RecordConflictException : Exception("记录已变化，请重新打开后重试")
 class RecordStorageException(cause: Throwable? = null) : Exception("保存失败，请保留当前内容并重试", cause)
@@ -39,9 +40,6 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         is DocumentBlock.Picture -> BlockEntity(recordId, position, id, null, fileName)
         is DocumentBlock.Checklist -> BlockEntity(recordId, position, id, null, null, ChecklistCodec.encode(this))
     }
-    private fun requireAtMostOneChecklist(record: PreviewEntry) {
-        require(record.document().count { it is DocumentBlock.Checklist } <= 1) { "一条随手记最多只能有一个待办清单" }
-    }
     private suspend fun load(): List<PreviewEntry> = dao.records().map { r ->
         val blocks = (if (r.locked) emptyList() else dao.blocks(r.id)).map { it.toBlock() }
         PreviewEntry(r.id, r.date?.let(LocalDate::parse), if(r.locked) "" else r.title, blocks.plainText(), r.locked, r.createdAt, blocks, r.updatedAt, r.revision, r.encryptedPayload)
@@ -62,9 +60,7 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         if ((old?.revision ?: 0) != expected || (old == null && expected != 0L)) throw RecordConflictException()
         if (old?.locked == true) throw RecordStorageException()
         BackupLimits.validateStructure(entry)
-        requireAtMostOneChecklist(entry)
-        require(entry.date == null || entry.document().none { it is DocumentBlock.Checklist }) { "待办清单只能用于随手记" }
-        entry.document().filterIsInstance<DocumentBlock.Checklist>().forEach(ChecklistCodec::validate)
+        ChecklistDocumentRules.validate(entry)
         require(entry.title.length <= maxOf(BackupLimits.MAX_TITLE_CHARS, old?.title?.length ?: 0))
         require(entry.document().size <= maxOf(BackupLimits.MAX_BLOCKS, old?.document()?.size ?: 0))
         require(entry.document().plainText().length <= maxOf(BackupLimits.MAX_TEXT_CHARS, old?.body?.length ?: 0))
@@ -112,9 +108,7 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         require(records.none { incoming -> before.any { it.id == incoming.id && it.id !in removeIds } })
         records.forEach(BackupLimits::validateRecord)
         records.forEach { record ->
-            requireAtMostOneChecklist(record)
-            require(record.date == null || record.document().none { it is DocumentBlock.Checklist }) { "待办清单只能用于随手记" }
-            record.document().filterIsInstance<DocumentBlock.Checklist>().forEach(ChecklistCodec::validate)
+            ChecklistDocumentRules.validate(record)
         }
         val finalRecords = before.filterNot { it.id in removeIds } + records
         require(finalRecords.size <= BackupLimits.MAX_RECORDS)

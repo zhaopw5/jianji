@@ -18,6 +18,8 @@ import com.zpw.jianji.core.security.PasswordGroupMismatchException
 import com.zpw.jianji.core.security.SecureRecords
 import com.zpw.jianji.feature.editor.RecordState
 import com.zpw.jianji.prototype.DocumentBlock
+import com.zpw.jianji.prototype.ChecklistGroup
+import com.zpw.jianji.prototype.ChecklistItem
 import com.zpw.jianji.prototype.Page
 import com.zpw.jianji.prototype.PreviewEntry
 import com.zpw.jianji.prototype.pictureCount
@@ -208,6 +210,51 @@ class EncryptedEditingTest {
             assertTrue(failed)
             assertEquals(sealed, repository.get(sealed.id))
             assertEquals(binsBefore, ciphertextNames())
+        } finally { password.fill('\u0000'); db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun transactionFailureKeepsReusedChecklistImage() = runBlocking {
+        val name = "eftx-${UUID.randomUUID().toString().take(8)}"
+        val db = newDb(name); val repository = repo(db)
+        val service = SecureRecords(context, repository)
+        val password = "first-password-123".toCharArray()
+        val token = plainImage()
+        val checklist = DocumentBlock.Checklist(
+            id = "checklist-block",
+            sourceText = "原始语音",
+            groups = listOf(ChecklistGroup("group", "工作", listOf(ChecklistItem("item", "改前事项"))))
+        )
+        try {
+            service.setup(password)
+            val originalBytes = LocalImages(context).file(token).readBytes()
+            val plain = repository.save(PreviewEntry(UUID.randomUUID().toString(), null, title = "原子", blocks = listOf(checklist, DocumentBlock.Picture(token))), 0)
+            val sealed = service.encrypt(plain, password)
+            val oldPayload = EncryptedPayload.parse(sealed.encryptedPayload!!)
+            val oldImage = LocalImages(context).file(oldPayload.images.single().envelope.fileName)
+            assertTrue(oldImage.isFile)
+            val binsBefore = ciphertextNames()
+
+            db.openHelper.writableDatabase.execSQL(
+                "CREATE TRIGGER fail_record_update BEFORE UPDATE ON RecordEntity BEGIN SELECT RAISE(ABORT, 'injected failure'); END"
+            )
+            val edited = checklist.copy(groups = listOf(ChecklistGroup("group", "工作", listOf(ChecklistItem("item", "改后事项")))))
+            var failed = false
+            try {
+                service.saveUnlocked(sealed, "新标题", listOf(edited, DocumentBlock.Picture(token)), emptyMap(), password)
+            } catch (_: Exception) { failed = true }
+            db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_record_update")
+            assertTrue(failed)
+
+            val current = repository.get(sealed.id)!!
+            assertEquals(sealed.encryptedPayload, current.encryptedPayload)
+            assertEquals(sealed.revision, current.revision)
+            service.unlock(current, password).use { unlocked ->
+                val restored = unlocked.record.document().filterIsInstance<DocumentBlock.Checklist>().single()
+                assertEquals("改前事项", restored.groups.single().items.single().text)
+                assertArrayEquals(originalBytes, unlocked.images.getValue(token))
+            }
+            assertTrue("失败保存不能删除原图片密文", oldImage.isFile)
+            assertEquals("失败保存不能遗留新密文", binsBefore, ciphertextNames())
         } finally { password.fill('\u0000'); db.close(); context.deleteDatabase(name) }
     }
 

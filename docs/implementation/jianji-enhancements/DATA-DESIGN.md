@@ -474,4 +474,5 @@ fun PreviewEntry.searchableText(): String = title + "\n" + document().plainText(
 - 任务 04 已实施：Repository `load/persist/restoreBatch` 已映射 Checklist，`plainText()` 已纳入待办文字并测试锁定记录不读普通块。
 - 2026-11-26 复审修复：单清单上限、严格 JSON 类型/重复键、UI 未支持提示、`draftBody` 防覆盖、进度排除空白事项。
 - 任务 05 已实施：Checklist 进入加密文档；含 Checklist 写 `EncryptedPayload.version=2`，普通图文仍写 1；v1 文档禁止 Checklist，旧 v1 记录继续解锁。
-- 当前边界：备份格式 3、可读导出和 UI 仍未实现，任务 06–08 继续。任务 05 随本轮提交推送。
+- 任务 05-R 已实施：`ChecklistDocumentRules` 统一普通保存/加密保存/解锁/恢复约束；v2 文档由 `StrictJson` 严格解析；失败保存只清理新生成密文；`encrypt()` 在不可逆清理前做序列化预检查。
+- 当前边界：备份格式 3、可读导出和 UI 仍未实现，任务 06–08 继续。任务 05-R 随本轮提交推送。
