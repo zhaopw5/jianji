@@ -270,3 +270,13 @@ PBKDF2 每次派生密钥都要跑 600000 轮，对每张图片重复做一次�
 **删除新密文前先查引用。** `saveUnlocked()` 的 catch 原来直接删除本次生成的文件；如果事务提交结果不确定，可能删掉数据库已经引用的密文。现在 `cleanupFailedSeal()` 先调用 `referencedAttachments()`：查询成功才删除未引用文件；查询失败就全部保留，交给后续安全回收。`saveUnlocked`、`rekeyRecord`、`changePassword` 共用这一逻辑。测试覆盖仍被引用、无引用可回收、查询失败保留三种情况，原有事务回滚测试继续保留。
 
 06-R 验证：定向 4 类 / 25 用例 25/25；全量 32 类 / 109 用例 109/109；Lint 0/6/3；构建成功。
+
+## 任务 07：可读导出不是“把内部 JSON 打印出来”
+
+Checklist 的 TXT 不是 `displayText()` 的简单复制：分组标题、`[ ]`/`[x]`、事项顺序、备注和“原始语音记录”需要清楚区分。实现放在 `ReadableExport.checklistText()`，普通 TXT、系统分享和单次授权明文 TXT 共用 `text()`；复制全文共用 `copyText()`，避免每个入口各写一套格式。
+
+HTML 用户文本全部经过 `escape()`：标题、分组、事项、备注、原始文字和图片文件名。Checklist 使用只读 `<input type="checkbox" disabled [checked]>`，没有 JavaScript，也不引用外部资源；图片只通过 ZIP 内部 `../images/` 路径出现。HTML 注入测试专门覆盖 `<script>`、`<img onerror>`、引号和 `&`。
+
+安全边界不变：普通 TXT、系统分享、复制全文和批量 ZIP 都要求或过滤 `locked` 记录；即使记录在内存中已解锁，它仍是 `locked=true`，不会走普通导出。单次授权明文 TXT 仍只授权当前记录，Checklist 只是同一文本投影的一部分，不扩大授权范围。
+
+任务 07 验证：定向 `ReadableChecklistExportTest` 3/3；全量 33 类 / 112 用例 112/112；Lint 0/6/3；构建成功。边界：待办 UI 未做；16MiB 容量实测限制已记录到任务 17/18，不能把主机小数据测试当成真机容量验收。

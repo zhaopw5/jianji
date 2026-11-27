@@ -477,4 +477,5 @@ fun PreviewEntry.searchableText(): String = title + "\n" + document().plainText(
 - 任务 05-R 已实施：`ChecklistDocumentRules` 统一普通保存/加密保存/解锁/恢复约束；v2 文档由 `StrictJson` 严格解析；失败保存只清理新生成密文；`encrypt()` 在不可逆清理前做序列化预检查。
 - 任务 06 已实施：备份格式 3 支持普通/加密 Checklist；普通图文和 v1 加密仍写格式 2；格式 1/2 继续读并拒绝非法 Checklist/v2；恢复点、撤销、冲突预览、重复导入、附件和事务回滚使用同一格式选择。
 - 任务 06-R 已实施：payload 流式读取实时限制 UTF-8 字节/深度；恢复批次统一使用 `recordTextLength`；失败密文清理先查数据库引用，查询不确定时保留。
-- 当前边界：任务 07 的可读 ZIP/TXT 待办渲染和任务 08/09 的 UI 未实现；任务 06-R 随本轮提交推送。
+- 任务 07 已实施：TXT/HTML 统一渲染 Checklist（`[ ]`/`[x]`、分组、备注、原始语音）；HTML 转义且只读；普通分享/可读 ZIP 跳过锁定记录，单次授权范围不变。
+- 当前边界：任务 08/09 的待办 UI 未实现；任务 07 随本轮提交推送。

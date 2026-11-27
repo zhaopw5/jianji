@@ -7,6 +7,21 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 object ReadableExport {
+    fun checklistText(checklist: DocumentBlock.Checklist): String = buildString {
+        checklist.groups.forEach { group ->
+            if (group.title.isNotBlank()) append(group.title.trimEnd()).append('\n')
+            group.items.forEach { item ->
+                append(if (item.completed) "[x] " else "[ ] ").append(item.text)
+                item.note?.takeIf { it.isNotBlank() }?.let { append("\n    备注：").append(it) }
+                append('\n')
+            }
+            append('\n')
+        }
+        checklist.sourceText?.takeIf { it.isNotBlank() }?.let {
+            append("原始语音记录：\n").append(it).append('\n')
+        }
+    }.trimEnd()
+
     fun text(entry: PreviewEntry): String {
         require(!entry.locked)
         return buildString {
@@ -17,12 +32,49 @@ object ReadableExport {
             entry.document().forEach { append(when(it) {
                 is DocumentBlock.Text -> it.text
                 is DocumentBlock.Picture -> "[图片：${it.fileName}]"
-                // Task 07 replaces this with a real checklist rendering.
-                is DocumentBlock.Checklist -> throw UnsupportedOperationException("待办导出将在任务 07 实现")
+                is DocumentBlock.Checklist -> checklistText(it)
             }).append("\n\n") }
         }
     }
+
+    /** Text copied by the reading screen; pictures are intentionally omitted like the old behavior. */
+    fun copyText(entry: PreviewEntry): String {
+        require(!entry.locked)
+        val body = entry.document().mapNotNull { block ->
+            when (block) {
+                is DocumentBlock.Text -> block.text.takeIf { it.isNotBlank() }
+                is DocumentBlock.Picture -> null
+                is DocumentBlock.Checklist -> checklistText(block).takeIf { it.isNotBlank() }
+            }
+        }.joinToString("\n\n")
+        return listOf(entry.title, body).filter { it.isNotBlank() }.joinToString("\n\n")
+    }
+
     private fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
+
+    private fun checklistHtml(checklist: DocumentBlock.Checklist): String = buildString {
+        append("<section class=\"checklist\">")
+        checklist.groups.forEach { group ->
+            if (group.title.isNotBlank()) append("<h2>").append(escape(group.title)).append("</h2>")
+            append("<ul>")
+            group.items.forEach { item ->
+                append("<li><label><input type=\"checkbox\" disabled")
+                if (item.completed) append(" checked")
+                append("> <span>").append(escape(item.text)).append("</span></label>")
+                item.note?.takeIf { it.isNotBlank() }?.let {
+                    append("<small class=\"note\">备注：").append(escape(it)).append("</small>")
+                }
+                append("</li>")
+            }
+            append("</ul>")
+        }
+        checklist.sourceText?.takeIf { it.isNotBlank() }?.let {
+            append("<div class=\"source\"><strong>原始语音记录：</strong><pre>")
+                .append(escape(it)).append("</pre></div>")
+        }
+        append("</section>")
+    }
+
     fun zip(records: List<PreviewEntry>, imageFile: (String) -> File, output: OutputStream, checkCancelled: () -> Unit = {}) {
         val zip = ZipOutputStream(object : java.io.FilterOutputStream(output) {
             override fun close() { flush() }
@@ -36,12 +88,12 @@ object ReadableExport {
             BackupLimits.validateStructure(entry)
             put("records/${entry.id}.txt", text(entry))
             val html = buildString {
-                append("<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>body{max-width:760px;margin:32px auto;padding:16px;background:#f7f6f2;color:#252923;font:16px/1.8 sans-serif}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}img{max-width:100%;height:auto}small{color:#73786f}</style><body><h1>").append(escape(entry.title)).append("</h1>")
+                append("<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>body{max-width:760px;margin:32px auto;padding:16px;background:#f7f6f2;color:#252923;font:16px/1.8 sans-serif}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}img{max-width:100%;height:auto}small{color:#73786f}.checklist{margin:18px 0;padding:14px 18px;border:1px solid #d8d5ca;border-radius:8px;background:#fff}.checklist h2{font-size:18px;margin:14px 0 8px}.checklist ul{list-style:none;padding:0}.checklist li{margin:8px 0}.checklist span{white-space:pre-wrap}.checklist .note{display:block;margin-left:26px;color:#73786f}.checklist .source{margin-top:14px;color:#73786f}</style><body><h1>").append(escape(entry.title)).append("</h1>")
                 append("<small>").append(escape(entry.date?.toString() ?: "随手记")).append(" · ").append(java.time.Instant.ofEpochMilli(entry.updatedAt)).append("</small>")
                 entry.document().forEach { when(it) {
                     is DocumentBlock.Text -> append("<pre>").append(escape(it.text)).append("</pre>")
-                    is DocumentBlock.Picture -> { names.add(it.fileName); append("<img alt=\"图片\" src=\"../images/").append(it.fileName).append("\">") }
-                    is DocumentBlock.Checklist -> throw UnsupportedOperationException("待办导出将在任务 07 实现")
+                    is DocumentBlock.Picture -> { names.add(it.fileName); append("<img alt=\"图片\" src=\"../images/").append(escape(it.fileName)).append("\">") }
+                    is DocumentBlock.Checklist -> append(checklistHtml(it))
                 } }
                 append("</body></html>")
             }

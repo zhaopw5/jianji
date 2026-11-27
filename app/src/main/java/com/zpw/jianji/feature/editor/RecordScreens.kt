@@ -104,7 +104,7 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                 QuietMenu(menu, { menu = false }) {
                     if (!entry.locked) {
                         if (entry.date == null) QuietMenuItem(text = { Text("转成日记") }, onClick = { menu = false; state.refreshToday(); converting = true })
-                        QuietMenuItem(text = { Text("复制全文") }, onClick = { clipboard.setPrimaryClip(ClipData.newPlainText("简记试用文字", listOf(entry.title, entry.body).filter { it.isNotBlank() }.joinToString("\n\n"))); menu = false; notice = if (entry.document().pictureCount() > 0) "已复制文字，图片不包含在剪贴板中。" else "已复制文字" })
+                        QuietMenuItem(text = { Text("复制全文") }, onClick = { clipboard.setPrimaryClip(ClipData.newPlainText("简记试用文字", ReadableExport.copyText(entry))); menu = false; notice = if (entry.document().pictureCount() > 0) "已复制文字，图片不包含在剪贴板中。" else "已复制文字" })
                         QuietMenuItem(text = { Text("导出 TXT") }, onClick = { menu = false; backup.pendingTextRecord = entry; exportText.launch("简记_${entry.date ?: entry.id}.txt") })
                         QuietMenuItem(text = { Text("系统分享") }, onClick = {
                             menu = false
