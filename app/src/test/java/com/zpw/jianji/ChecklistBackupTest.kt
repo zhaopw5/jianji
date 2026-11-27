@@ -4,10 +4,12 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.zpw.jianji.core.checklist.ChecklistLimits
 import com.zpw.jianji.core.database.JianjiDatabase
 import com.zpw.jianji.core.export.*
 import com.zpw.jianji.core.images.LocalImages
 import com.zpw.jianji.core.repository.RecordRepository
+import com.zpw.jianji.core.repository.requireRestoreTextCapacity
 import com.zpw.jianji.core.security.EncryptedPayload
 import com.zpw.jianji.core.security.SecureRecords
 import com.zpw.jianji.prototype.ChecklistGroup
@@ -179,6 +181,31 @@ class ChecklistBackupTest {
             }
             assertEquals(local, repository.get(local.id))
         } finally { database.close() }
+    }
+
+    @Test fun streamedChecklistPayloadEnforcesSizeAndDepth() {
+        val raw = bytes(listOf(plainRecord())).toString(Charsets.UTF_8)
+        val oversized = raw.replaceFirst(
+            "\"sourceText\":\"原始语音\"",
+            "\"sourceText\":\"" + "x".repeat(ChecklistLimits.MAX_PAYLOAD_BYTES + 1024) + "\""
+        )
+        assertNotEquals(raw, oversized)
+        assertThrows(Exception::class.java) { BackupCodec.read(oversized.byteInputStream(), staging) }
+
+        val nested = "[".repeat(ChecklistLimits.MAX_JSON_DEPTH + 2) + "null" + "]".repeat(ChecklistLimits.MAX_JSON_DEPTH + 2)
+        val deep = raw.replaceFirst("\"sourceText\":\"原始语音\"", "\"sourceText\":$nested")
+        assertNotEquals(raw, deep)
+        val error = assertThrows(IllegalArgumentException::class.java) { BackupCodec.read(deep.byteInputStream(), staging) }
+        assertTrue(error.message.orEmpty().contains("嵌套"))
+    }
+
+    @Test fun restoreTotalTextBoundaryUsesSharedLength() {
+        val records = listOf(
+            PreviewEntry("a", null, blocks = listOf(DocumentBlock.Text("12345"))),
+            PreviewEntry("b", null, blocks = listOf(DocumentBlock.Text("67890")))
+        )
+        requireRestoreTextCapacity(records, 10)
+        assertThrows(IllegalArgumentException::class.java) { requireRestoreTextCapacity(records, 9) }
     }
 
     @Test fun checklistTextCountsTowardRecordCapacity() {

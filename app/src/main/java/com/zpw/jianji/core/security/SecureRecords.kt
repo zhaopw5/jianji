@@ -60,6 +60,18 @@ class SecureRecords(private val context: Context, private val repository: Record
             }
         }) }
     }).toString().toByteArray(Charsets.UTF_8)
+    /** Only delete ciphertext that the committed database does not reference. */
+    internal suspend fun cleanupFailedSeal(
+        envelopes: List<CipherEnvelope>,
+        referencedProvider: suspend () -> Set<String> = { repository.referencedAttachments() }
+    ) {
+        if (envelopes.isEmpty()) return
+        // If the database state cannot be read reliably, retain the files for later safe collection.
+        val referenced = runCatching { referencedProvider() }.getOrNull() ?: return
+        envelopes.forEach { envelope ->
+            if (envelope.fileName !in referenced) runCatching { crypto.file(envelope).delete() }
+        }
+    }
     private fun ciphertextPresent(envelope: CipherEnvelope): Boolean = runCatching {
         val file = crypto.file(envelope); file.isFile && file.length() == envelope.bytes
     }.getOrDefault(false)
@@ -226,7 +238,7 @@ class SecureRecords(private val context: Context, private val repository: Record
         val oldFiles = currentPayload.envelopes().map { it.fileName }.toSet()
         val newlyGenerated = newPayload.envelopes().filter { it.fileName !in oldFiles }
         val saved = try { repository.sealBatch(listOf(sealed), mapOf(current.id to current.revision)).first { it.id == current.id } }
-        catch (e: Throwable) { newlyGenerated.forEach { runCatching { crypto.file(it).delete() } }; throw e }
+        catch (e: Throwable) { cleanupFailedSeal(newlyGenerated); throw e }
         deleteSupersededCiphertext(currentPayload, saved)
         saved
     }
@@ -253,7 +265,7 @@ class SecureRecords(private val context: Context, private val repository: Record
         val sealed = unlock(current, oldPassword).use { unlocked -> seal(unlocked.record, newPassword, unlocked.images) }
         val newPayload = EncryptedPayload.parse(requireNotNull(sealed.encryptedPayload))
         val after = try { repository.sealBatch(listOf(sealed), mapOf(current.id to current.revision)).first { it.id == current.id } }
-        catch (e: Throwable) { newPayload.envelopes().forEach { runCatching { crypto.file(it).delete() } }; throw e }
+        catch (e: Throwable) { cleanupFailedSeal(newPayload.envelopes()); throw e }
         deleteSupersededCiphertext(oldPayload, after)
         after
     }
@@ -305,10 +317,10 @@ class SecureRecords(private val context: Context, private val repository: Record
             originals.size
         } catch (e: Throwable) {
             if (!committed) {
-                replacements.forEach { sealed -> runCatching {
-                    EncryptedPayload.parse(requireNotNull(sealed.encryptedPayload)).envelopes().forEach { crypto.file(it).delete() }
-                } }
-                verifierEnvelope?.let { envelope -> runCatching { crypto.file(envelope).delete() } }
+                val generated = replacements.flatMap { sealed ->
+                    runCatching { EncryptedPayload.parse(requireNotNull(sealed.encryptedPayload)).envelopes() }.getOrDefault(emptyList())
+                } + listOfNotNull(verifierEnvelope)
+                cleanupFailedSeal(generated)
             }
             throw e
         }

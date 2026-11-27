@@ -230,6 +230,45 @@ class EncryptedChecklistTest {
         }
     }
 
+    @Test fun cleanupFailedSealKeepsReferencedAndUncertainFiles() = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, JianjiDatabase::class.java).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val secure = SecureRecords(context, repository)
+        val password = "checklist-password-123".toCharArray()
+        var referencedFile: File? = null
+        var orphanFile: File? = null
+        try {
+            secure.setup(password)
+            val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(sample())), 0)
+            val sealed = secure.encrypt(saved, password)
+            val payload = EncryptedPayload.parse(sealed.encryptedPayload!!)
+            val docFile = File(context.noBackupFilesDir, "record-images/${payload.document.fileName}")
+            referencedFile = docFile
+            assertTrue(docFile.isFile)
+
+            // The committed record references this ciphertext: it must survive a failed-save cleanup attempt.
+            secure.cleanupFailedSeal(listOf(payload.document))
+            assertTrue("数据库仍引用的密文不能删除", docFile.isFile)
+
+            val crypto = RecordCrypto(File(context.noBackupFilesDir, "record-images"))
+            val orphan = crypto.encryptBytes("orphan".toByteArray(), password, "orphan:test")
+            val orphanPath = File(context.noBackupFilesDir, "record-images/${orphan.fileName}")
+            orphanFile = orphanPath
+            assertTrue(orphanPath.isFile)
+            secure.cleanupFailedSeal(listOf(orphan))
+            assertFalse("无引用的新密文可以回收", orphanPath.exists())
+
+            // If the database cannot be queried, the safer choice is to retain the file.
+            secure.cleanupFailedSeal(listOf(payload.document)) { error("database unavailable") }
+            assertTrue("数据库状态不确定时必须保留密文", docFile.isFile)
+        } finally {
+            password.fill('\u0000')
+            referencedFile?.delete()
+            orphanFile?.delete()
+            runCatching { db.close() }
+        }
+    }
+
     @Test fun checklistV2SurvivesEditPasswordChangeAndRemoveEncryption() = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, JianjiDatabase::class.java).allowMainThreadQueries().build()
         val repository = repo(db)

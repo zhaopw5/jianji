@@ -82,8 +82,6 @@ private fun StringBuilder.appendQuoted(value: String) {
     append('"')
 }
 
-private const val MAX_JSON_DEPTH = 64
-
 private class StrictJsonParser(private val source: String) {
     private var index = 0
 
@@ -96,7 +94,7 @@ private class StrictJsonParser(private val source: String) {
     }
 
     private fun parseValue(depth: Int): JsonValue {
-        if (depth > MAX_JSON_DEPTH) fail("JSON 嵌套过深")
+        if (depth > ChecklistLimits.MAX_JSON_DEPTH) fail("JSON 嵌套过深")
         skipWhitespace()
         if (index >= source.length) fail("JSON 提前结束")
         return when (val c = source[index]) {

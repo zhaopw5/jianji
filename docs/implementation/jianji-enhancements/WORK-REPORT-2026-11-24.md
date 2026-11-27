@@ -17,7 +17,7 @@
 3. **03 数据模型与 Room migration**：新增 `DocumentBlock.Checklist`、`ChecklistCodec`、`BlockEntity.payload`、Room schema 3 和 `MIGRATION_2_3`。
 4. **04 Repository 映射**：`load/persist/restoreBatch` 已支持 Checklist；`plainText()` 明确纳入待办文字；新增 Repository 测试。
 5. **05/05-R 加密序列化兼容**：Checklist 进入加密文档；含 Checklist 写 v2，普通图文仍 v1；修复明文测试、失败清理、统一规则、v2 文档严格解析和清理前预检查。
-6. **06 JSON 备份恢复兼容**：格式 3 支持普通/加密 Checklist；格式 1/2 继续读，格式 2 拒绝 Checklist/v2；恢复点、撤销、冲突预览、重复导入、附件和事务回滚均覆盖。
+6. **06/06-R JSON 备份恢复兼容**：格式 3 支持普通/加密 Checklist；格式 1/2 继续读，格式 2 拒绝 Checklist/v2；恢复点、撤销、冲突预览、重复导入、附件和事务回滚均覆盖。06-R 补了 payload 实时大小/深度限制、恢复总量统一和失败密文引用保护。
 
 **任务 07–18 未开始。** 待办已能保存、加密和完整 JSON 备份恢复，但还没有可读 ZIP/TXT 的待办渲染和待办 UI。
 
@@ -49,6 +49,7 @@
 | 05 加密序列化兼容 | 完成 | Checklist 文档序列化、v1/v2 兼容、加密测试 | 初次定向 4/4；全量 97/97 |
 | 05-R 加密安全复审修复 | 完成 | UTF-8 明文阳性对照、失败清理、共享规则、严格 v2 文档、预检查 | 定向 21/21；全量 100/100 |
 | 06 JSON 备份恢复 | 完成 | 格式 3、Checklist/v2 兼容、恢复点/撤销/冲突/重复导入 | 定向 18/18；全量 106/106 |
+| 06-R 备份安全复审修复 | 完成 | 实时解析预算、恢复容量、密文引用保护 | 定向 25/25；全量 109/109 |
 
 ## 4. 任务 01：基线审查
 
@@ -143,14 +144,14 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 
 ## 8. 当前构建与测试证据
 
-> 2026-11-26 任务 06 后更新。任务 06 随本轮提交推送；本节数字来自任务 06 后的强制全量、Lint 和构建。
+> 2026-11-27 任务 06-R 后更新。任务 06-R 随本轮提交推送；本节数字来自任务 06-R 后的强制全量、Lint 和构建。
 
 | 项目 | 结果 |
 |---|---|
-| 全量单元测试 | 32 类 / 106 用例，106 通过，0 失败 |
+| 全量单元测试 | 32 类 / 109 用例，109 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,377,599 字节，SHA-256 `C83005430A509340D912755974691F215FD25978EEF291193A632078006637EC` |
+| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,378,132 字节，SHA-256 `EB13402AFDB39D0513AA306937B73FECA19A949039834642C658E0D1119ADDAF` |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -303,15 +304,27 @@ gradle --no-daemon :app:cleanTestDebugUnitTest :app:testDebugUnitTest
 
 相关定向测试：`ChecklistBackupTest` 6/6，`BackupRoundTripTest`/`EncryptedBackupTest` 旧格式回归通过；合计 18 个相关用例通过。
 
-强制全量：**32 个测试类、106 个用例，106/106 通过**。
+强制全量：**32 个测试类、109 个用例，109/109 通过**。
 Lint：0 errors / 6 warnings / 3 hints；`scripts/build.ps1` 成功。
-APK：27,377,599 字节，SHA-256 `C83005430A509340D912755974691F215FD25978EEF291193A632078006637EC`。
+APK：27,378,132 字节，SHA-256 `EB13402AFDB39D0513AA306937B73FECA19A949039834642C658E0D1119ADDAF`。
 
 ### 14.4 边界
 
 - 任务 07 的可读 ZIP/TXT 尚未渲染 Checklist；任务 08/09 的待办 UI 未实现。
 - 旧 App 不能读取格式 3 中的 Checklist/v2 记录；格式 2 仍保持普通图文/v1 兼容。
 - 没有真机验收；恢复点/撤销/附件/事务只在主机 Robolectric 中验证。
+
+### 14.5 06-R 复审修复
+
+| 问题 | 修复 |
+|---|---|
+| `readJsonValue()` 等整段构造后才校验 | 新增有界构建器，读取每个片段时按 UTF-8 字节检查 `ChecklistLimits.MAX_PAYLOAD_BYTES`，递归时检查 `MAX_JSON_DEPTH`；不再先构造超限字符串 |
+| `restoreBatch()` 仍用旧 plainText 总文字 | 改为 `BackupLimits.recordTextLength()`；新增 `requireRestoreTextCapacity()`，`restoreBatch` 实际调用它，测试用精确小数据验证 10/9 边界 |
+| 失败清理直接删除新密文 | 新增 `cleanupFailedSeal()`：先查询数据库引用；查询失败则保留；`saveUnlocked`/`rekeyRecord`/`changePassword` 共用。测试覆盖“仍被引用保留、无引用可回收、查询失败保留”，已有事务回滚测试保留 |
+
+说明：最初尝试用 16MiB 真实记录做恢复边界，在 Robolectric/Windows 测试进程中触发原生崩溃；因此改用 `restoreBatch` 实际调用的共享容量函数，用小数据精确验证同一逻辑，避免用不稳定的超大字符串测试代替产品逻辑。
+
+06-R 验证：定向 4 类 / 25 用例 25/25；全量 32 类 / 109 用例 109/109；Lint 0/6/3；构建成功；APK SHA-256 `EB13402AFDB39D0513AA306937B73FECA19A949039834642C658E0D1119ADDAF`。
 
 ## 15. 未开始
 

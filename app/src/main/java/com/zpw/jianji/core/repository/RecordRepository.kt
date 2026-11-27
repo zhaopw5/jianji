@@ -20,8 +20,14 @@ import com.zpw.jianji.core.checklist.ChecklistDocumentRules
 class RecordConflictException : Exception("记录已变化，请重新打开后重试")
 class RecordStorageException(cause: Throwable? = null) : Exception("保存失败，请保留当前内容并重试", cause)
 
-class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (String) -> File) {
-    private val dao get() = db.records()
+internal fun requireRestoreTextCapacity(
+    records: List<PreviewEntry>,
+    limit: Long = BackupLimits.MAX_TOTAL_TEXT_CHARS
+) {
+    require(records.sumOf { BackupLimits.recordTextLength(it) } <= limit) { "恢复后的文字总量超过当前备份格式容量" }
+}
+
+class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (String) -> File) {    private val dao get() = db.records()
     /** Decode one persisted block. Unknown or conflicting field combinations fail closed instead of becoming empty Text. */
     private fun BlockEntity.toBlock(): DocumentBlock = when {
         payload != null -> {
@@ -112,7 +118,7 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         }
         val finalRecords = before.filterNot { it.id in removeIds } + records
         require(finalRecords.size <= BackupLimits.MAX_RECORDS)
-        require(finalRecords.sumOf { it.title.length.toLong() + it.document().plainText().length } <= BackupLimits.MAX_TOTAL_TEXT_CHARS)
+        requireRestoreTextCapacity(finalRecords)
         require(finalRecords.sumOf { it.document().size.toLong() } <= BackupLimits.MAX_TOTAL_BLOCKS)
         val dates = finalRecords.mapNotNull { it.date }; require(dates.distinct().size == dates.size)
         val files = finalRecords.flatMap { it.document().filterIsInstance<DocumentBlock.Picture>().map { p -> p.fileName } }.toSet()

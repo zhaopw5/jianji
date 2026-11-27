@@ -15,6 +15,7 @@ object ChecklistLimits {
     const val MAX_ITEM_NOTE_CHARS = 500
     const val MAX_SOURCE_CHARS = 10_000
     const val MAX_PAYLOAD_BYTES = 1 * 1024 * 1024
+    const val MAX_JSON_DEPTH = 64
 }
 
 class ChecklistFormatException(message: String) : IllegalArgumentException(message)

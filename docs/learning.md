@@ -260,3 +260,13 @@ PBKDF2 每次派生密钥都要跑 600000 轮，对每张图片重复做一次�
 **事务失败优先保留数据。** 备份应用先安装附件、再事务切换数据库；测试用 SQLite 触发器让插入失败，确认本机记录、附件和撤销点没有被半套覆盖。文件写入不是数据库事务的一部分，但提交失败必须回滚数据库并保留可恢复状态。
 
 任务 06 验证：相关定向 18/18；全量 32 类 / 106 用例 106/106；Lint 0/6/3；构建成功。边界：可读 ZIP/TXT 的 Checklist 渲染和 UI 仍未实现；没有真机验收。
+
+## 06-R：资源限制要在读取路径里，失败清理要先问数据库
+
+**流式解析也不能先构造再检查。** `BackupCodec` 虽然逐块读取，但 `readJsonValue()` 原先把整个 Checklist payload 拼成字符串，最后才交给 `ChecklistCodec`。这段构造本身就可能被超大 JSON 拖垮。现在用 `BoundedJsonPayload` 在每次 append 时计算 UTF-8 字节数，并在递归时检查 `ChecklistLimits.MAX_JSON_DEPTH`；超限在读取过程中就失败。正常边界仍由现有往返测试覆盖。
+
+**容量函数必须只有一份。** `restoreBatch()` 的最终文字总量还在用 `plainText().length`，会与 `BackupLimits.recordTextLength()` 产生两套口径。现在恢复批次调用同一个 `requireRestoreTextCapacity()`；测试用 10/9 的小数据验证边界。最初用 16MiB 真实记录测试时，Robolectric/Windows 测试进程原生崩溃，说明“测试环境能承受的数据量”本身也是边界，不应把测试进程压垮。
+
+**删除新密文前先查引用。** `saveUnlocked()` 的 catch 原来直接删除本次生成的文件；如果事务提交结果不确定，可能删掉数据库已经引用的密文。现在 `cleanupFailedSeal()` 先调用 `referencedAttachments()`：查询成功才删除未引用文件；查询失败就全部保留，交给后续安全回收。`saveUnlocked`、`rekeyRecord`、`changePassword` 共用这一逻辑。测试覆盖仍被引用、无引用可回收、查询失败保留三种情况，原有事务回滚测试继续保留。
+
+06-R 验证：定向 4 类 / 25 用例 25/25；全量 32 类 / 109 用例 109/109；Lint 0/6/3；构建成功。

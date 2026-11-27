@@ -30,12 +30,12 @@ JSON 写入/读取逐块处理图片，整个图片不需要成为一个超长�
 { "id": "...", "type": "checklist", "payload": { "version": 1, "sourceText": "...", "groups": [...] } }
 ```
 
-payload 与数据库 `BlockEntity.payload` 同构，由 `ChecklistCodec` 严格校验；分组/事项 ID、顺序、完成状态、备注和原始语音都保留。
+payload 与数据库 `BlockEntity.payload` 同构，由 `ChecklistCodec` 严格校验；分组/事项 ID、顺序、完成状态、备注和原始语音都保留。流式读取 payload 时按 UTF-8 字节和嵌套深度实时检查 `ChecklistLimits.MAX_PAYLOAD_BYTES`/`MAX_JSON_DEPTH`，不先构造超限字符串。
 
 - 含 Checklist 的锁定记录仍是 `locked=true`、title/blocks 为空，只保存 `encryptedPayload` 密文和必要算法元数据；备份中不得出现清单明文。
 - 普通图文记录和原有 v1 加密记录继续写格式2；只要有一条普通 Checklist 或 v2 加密记录，整份备份用格式3。
 - 格式1/2 读取时出现 Checklist 或 v2 加密载荷必须拒绝；格式3 仍兼容格式1/2 的普通记录、v1 密文和附件。
-- 备份的 `BackupLimits` 文字总量包含 Checklist 的完整显示文字；普通保存、加密保存、恢复点和撤销恢复使用同一套容量/单清单规则。
+- 备份的 `BackupLimits` 文字总量包含 Checklist 的完整显示文字；普通保存、加密保存、恢复点和撤销恢复使用同一套容量/单清单规则。恢复批次的最终总量也通过 `BackupLimits.recordTextLength()` 校验。
 - 内部恢复点、撤销恢复、冲突预览、重复导入和事务恢复都使用同一格式选择；恢复点内容含 Checklist 时自然写格式3。
 - 旧格式中没有 Checklist，按原有 TEXT/IMAGE/v1 语义恢复；不改变加密算法或数据库 schema。
 

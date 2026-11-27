@@ -7,6 +7,7 @@ import android.util.JsonToken
 import android.util.JsonWriter
 import com.zpw.jianji.prototype.*
 import com.zpw.jianji.core.checklist.ChecklistCodec
+import com.zpw.jianji.core.checklist.ChecklistLimits
 import com.zpw.jianji.core.security.EncryptedPayload
 import org.json.JSONArray
 import org.json.JSONObject
@@ -243,33 +244,50 @@ object BackupCodec {
     }
 
     /** Preserve duplicate object keys so ChecklistCodec's strict parser can reject them. */
-    private fun JsonReader.readJsonValue(): String = buildString { appendJsonValue(this) }
+    private fun JsonReader.readJsonValue(): String {
+        val out = BoundedJsonPayload(ChecklistLimits.MAX_PAYLOAD_BYTES)
+        appendJsonValue(out, 0)
+        return out.toString()
+    }
 
-    private fun JsonReader.appendJsonValue(out: StringBuilder) {
+    private fun JsonReader.appendJsonValue(out: BoundedJsonPayload, depth: Int) {
+        require(depth <= ChecklistLimits.MAX_JSON_DEPTH) { "待办 payload 嵌套过深" }
         when (peek()) {
             JsonToken.BEGIN_OBJECT -> {
-                out.append('{'); beginObject(); var first = true
+                out.append("{"); beginObject(); var first = true
                 while (hasNext()) {
-                    if (!first) out.append(','); first = false
-                    out.append(JSONObject.quote(nextName())).append(':')
-                    appendJsonValue(out)
+                    if (!first) out.append(","); first = false
+                    out.append(JSONObject.quote(nextName())).append(":")
+                    appendJsonValue(out, depth + 1)
                 }
-                endObject(); out.append('}')
+                endObject(); out.append("}")
             }
             JsonToken.BEGIN_ARRAY -> {
-                out.append('['); beginArray(); var first = true
+                out.append("["); beginArray(); var first = true
                 while (hasNext()) {
-                    if (!first) out.append(','); first = false
-                    appendJsonValue(out)
+                    if (!first) out.append(","); first = false
+                    appendJsonValue(out, depth + 1)
                 }
-                endArray(); out.append(']')
+                endArray(); out.append("]")
             }
             JsonToken.STRING -> out.append(JSONObject.quote(nextString()))
             JsonToken.NUMBER -> out.append(nextString())
-            JsonToken.BOOLEAN -> out.append(nextBoolean())
+            JsonToken.BOOLEAN -> out.append(if (nextBoolean()) "true" else "false")
             JsonToken.NULL -> { nextNull(); out.append("null") }
             else -> error("待办备份字段类型不支持")
         }
+    }
+
+    private class BoundedJsonPayload(private val maxBytes: Int) {
+        private val text = StringBuilder()
+        private var bytes = 0
+        fun append(value: String): BoundedJsonPayload {
+            val add = value.toByteArray(Charsets.UTF_8).size
+            require(bytes + add <= maxBytes) { "待办 payload 超过大小限制" }
+            text.append(value); bytes += add
+            return this
+        }
+        override fun toString(): String = text.toString()
     }
     private fun readRecord(reader: JsonReader, presence: MutableList<Boolean>): PreviewEntry {
         val seen = mutableSetOf<String>(); var id = ""; var date: LocalDate? = null; var title = ""; var created = 0L; var updated = 0L; var revision = 0L
