@@ -26,9 +26,12 @@ data class ChecklistItem(
     val note: String? = null
 )
 
+/** Matches progress(): an item is meaningful when it has item text or a note. */
+fun ChecklistItem.hasContent(): Boolean = text.isNotBlank() || !note.isNullOrBlank()
+
 /** Completed / total meaningful items. Blank placeholders (no text and no note) are excluded. */
 fun DocumentBlock.Checklist.progress(): Pair<Int, Int> {
-    val items = groups.flatMap { it.items }.filter { it.text.isNotBlank() || !it.note.isNullOrBlank() }
+    val items = groups.flatMap { it.items }.filter { it.hasContent() }
     return items.count { it.completed } to items.size
 }
 
@@ -46,7 +49,7 @@ fun DocumentBlock.Checklist.displayText(): String = buildString {
     groups.forEach { group ->
         if (group.title.isNotBlank()) append(group.title.trimEnd()).append('\n')
         group.items.forEach { item ->
-            if (item.text.isNotBlank() || !item.note.isNullOrBlank()) {
+            if (item.hasContent()) {
                 append(if (item.completed) "[x] " else "[ ] ").append(item.text)
                 item.note?.takeIf { it.isNotBlank() }?.let { append("（").append(it).append("）") }
                 append('\n')
@@ -67,7 +70,7 @@ fun List<DocumentBlock>.isBlankContent(): Boolean = all { block ->
 
 fun DocumentBlock.Checklist.isBlankContent(): Boolean =
     sourceText.isNullOrBlank() && groups.all { group ->
-        group.title.isBlank() && group.items.all { item -> item.text.isBlank() && item.note.isNullOrBlank() }
+        group.title.isBlank() && group.items.all { item -> !item.hasContent() }
     }
 
 fun List<DocumentBlock>.pictureCount(): Int = count { it is DocumentBlock.Picture }

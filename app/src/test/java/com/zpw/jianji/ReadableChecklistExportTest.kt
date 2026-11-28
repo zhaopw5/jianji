@@ -7,6 +7,7 @@ import com.zpw.jianji.prototype.ChecklistGroup
 import com.zpw.jianji.prototype.ChecklistItem
 import com.zpw.jianji.prototype.DocumentBlock
 import com.zpw.jianji.prototype.PreviewEntry
+import com.zpw.jianji.prototype.progress
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
@@ -133,5 +134,66 @@ class ReadableChecklistExportTest {
         assertFalse(names.containsKey("records/locked.html"))
         assertFalse(names.values.any { it.contains("SECRET") })
         assertTrue(names.getValue("skipped-locked.txt").contains("locked"))
+    }
+
+    @Test fun blankPlaceholdersAndEmptyGroupsProduceNoCheckboxes() {
+        val checklist = DocumentBlock.Checklist(
+            id = "blank",
+            groups = listOf(
+                ChecklistGroup("empty", ""),
+                ChecklistGroup("blank", "", listOf(
+                    ChecklistItem("b1", "", completed = false),
+                    ChecklistItem("b2", "", completed = true)
+                ))
+            )
+        )
+        assertEquals(0 to 0, checklist.progress())
+        val entry = PreviewEntry("blank", null, blocks = listOf(checklist))
+        val txt = ReadableExport.text(entry)
+        assertFalse(txt.contains("[ ]"))
+        assertFalse(txt.contains("[x]"))
+        assertFalse(txt.contains("empty"))
+        assertFalse(txt.contains("blank"))
+
+        val output = ByteArrayOutputStream()
+        ReadableExport.zip(listOf(entry), { File(imageRoot, it) }, output)
+        val html = zipText(output.toByteArray(), "records/${entry.id}.html")
+        assertFalse(html.contains("type=\"checkbox\""))
+        assertFalse(html.contains("<h2>"))
+        assertFalse(html.contains("<ul>"))
+    }
+
+    @Test fun noteOnlyItemsCountAndSourceTrailingWhitespaceIsPreserved() {
+        val checklist = DocumentBlock.Checklist(
+            id = "note-source",
+            sourceText = "原始语音  \n",
+            groups = listOf(ChecklistGroup("g", "组", listOf(
+                ChecklistItem("note", "", completed = false, note = "只有备注")
+            )))
+        )
+        assertEquals(0 to 1, checklist.progress())
+        val entry = PreviewEntry("note-source", null, blocks = listOf(checklist))
+        val txt = ReadableExport.text(entry)
+        assertTrue(txt.contains("[ ] \n    备注：只有备注"))
+        assertTrue(txt.contains("原始语音记录：\n原始语音  \n"))
+        assertTrue(ReadableExport.copyText(entry).contains("原始语音  \n"))
+        assertTrue(ReadableExport.checklistText(checklist).endsWith("原始语音  \n"))
+
+        val output = ByteArrayOutputStream()
+        ReadableExport.zip(listOf(entry), { File(imageRoot, it) }, output)
+        val html = zipText(output.toByteArray(), "records/${entry.id}.html")
+        assertTrue(html.contains("type=\"checkbox\" disabled"))
+        assertTrue(html.contains("备注：只有备注"))
+        assertTrue(html.contains("原始语音  \n"))
+    }
+
+    private fun zipText(bytes: ByteArray, name: String): String {
+        ZipInputStream(bytes.inputStream()).use { zip ->
+            while (true) {
+                val item = zip.nextEntry ?: break
+                if (item.name == name) return zip.readBytes().toString(Charsets.UTF_8)
+            }
+        }
+        error("ZIP entry missing: $name")
     }
 }

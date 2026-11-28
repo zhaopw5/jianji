@@ -52,6 +52,7 @@
 | 06 JSON 备份恢复 | 完成 | 格式 3、Checklist/v2 兼容、恢复点/撤销/冲突/重复导入 | 定向 18/18；全量 106/106 |
 | 06-R 备份安全复审修复 | 完成 | 实时解析预算、恢复容量、密文引用保护 | 定向 25/25；全量 109/109 |
 | 07 TXT/ZIP 可读导出 | 完成 | Checklist TXT/HTML、HTML 转义、锁定记录排除 | 定向 3/3；全量 112/112 |
+| 07-R 可读导出边界修复 | 完成 | 空白事项过滤、source 末尾空白保留 | 定向 5/5；全量 114/114 |
 
 ## 4. 任务 01：基线审查
 
@@ -146,14 +147,14 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 
 ## 8. 当前构建与测试证据
 
-> 2026-11-27 任务 07 后更新。任务 07 随本轮提交推送；本节数字来自任务 07 后的强制全量、Lint 和构建。
+> 2026-11-28 任务 07-R 后更新。任务 07-R 随本轮提交推送；本节数字来自任务 07-R 后的强制全量、Lint 和构建。
 
 | 项目 | 结果 |
 |---|---|
-| 全量单元测试 | 33 类 / 112 用例，112 通过，0 失败 |
+| 全量单元测试 | 33 类 / 114 用例，114 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,378,132 字节，SHA-256 `F175145C54A52414A9B6CD8FCBDA9464D6A34CE21CC08D3F9CBCD4F51AB3E300` |
+| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC706A8DA0F6889A07386B8` |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -345,21 +346,35 @@ APK：27,378,132 字节，SHA-256 `EB13402AFDB39D0513AA306937B73FECA19A949039834
 
 ### 15.3 测试
 
-新增 `ReadableChecklistExportTest` 3 个用例：
+新增 `ReadableChecklistExportTest` 5 个用例：
 
 - 中文、英文、换行、特殊字符、HTML 注入、勾选/未勾选、备注、原始语音、TXT 复制路径和图片顺序。
 - HTML 转义、只读 checkbox、无 script/外部资源、图片内部引用、分组/事项顺序。
 - 锁定记录即使内存中带 blocks 也不进入 ZIP；`skipped-locked.txt` 不泄漏标题/正文。
+- 空白占位事项不生成 TXT/HTML checkbox；空分组不生成空标题/列表。
+- 仅备注事项按 progress 计入；sourceText 末尾换行/空格在 TXT/HTML/复制中保留。
 
-强制全量：**33 个测试类、112 个用例，112/112 通过**。
+强制全量：**33 个测试类、114 个用例，114/114 通过**。
 Lint：0 errors / 6 warnings / 3 hints；`scripts/build.ps1` 成功。
-APK：`dist/jianji-0.6.1-preview-debug.apk`，27,378,132 字节，SHA-256 `F175145C54A52414A9B6CD8FCBDA9464D6A34CE21CC08D3F9CBCD4F51AB3E300`。
+APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC706A8DA0F6889A07386B8`。
 
 ### 15.4 边界
 
 - 任务 08/09 的待办阅读/编辑 UI 未实现。
 - 16MiB 恢复边界的 Robolectric/Windows 环境限制已记录到任务 17/18；最终回归和真机验收仍需实际执行。
 - 没有真机导出验收；HTML 只在主机 Robolectric 中验证。
+
+### 15.5 07-R 可读导出边界修复
+
+| 问题 | 修复 |
+|---|---|
+| 空白占位事项被导出为 checkbox | 新增 `ChecklistItem.hasContent()`，与 `progress()` 共用“文字或备注至少一项非空”的条件；TXT/HTML 都过滤空白事项 |
+| 空分组输出空标题/空列表 | 无标题且无有效事项的分组跳过；有标题但无有效事项只保留标题，不生成 `<ul>` |
+| `checklistText()` 的 `trimEnd()` 吃掉 sourceText 末尾空白 | 改为分组块组合，不对整个结果 `trimEnd()`；原始语音末尾空格和换行原样进入 TXT/HTML/复制全文 |
+
+新增测试：空白占位不出 TXT/HTML checkbox、空分组不出空标题/列表、仅备注事项按 progress 计入、source 末尾空白保留；原有 TXT/HTML/复制全文/图片顺序测试继续通过。
+
+07-R 验证：定向 `ReadableChecklistExportTest` 5/5；全量 33 类 / 114 用例 114/114；Lint 0/6/3；构建成功；APK SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC706A8DA0F6889A07386B8`。
 
 ## 16. 未开始
 

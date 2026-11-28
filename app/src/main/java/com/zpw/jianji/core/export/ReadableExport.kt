@@ -7,20 +7,26 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 object ReadableExport {
-    fun checklistText(checklist: DocumentBlock.Checklist): String = buildString {
+    fun checklistText(checklist: DocumentBlock.Checklist): String {
+        val sections = mutableListOf<String>()
         checklist.groups.forEach { group ->
-            if (group.title.isNotBlank()) append(group.title.trimEnd()).append('\n')
-            group.items.forEach { item ->
-                append(if (item.completed) "[x] " else "[ ] ").append(item.text)
-                item.note?.takeIf { it.isNotBlank() }?.let { append("\n    备注：").append(it) }
-                append('\n')
-            }
-            append('\n')
+            val items = group.items.filter { it.hasContent() }
+            if (group.title.isBlank() && items.isEmpty()) return@forEach
+            val section = buildString {
+                if (group.title.isNotBlank()) append(group.title).append('\n')
+                items.forEach { item ->
+                    append(if (item.completed) "[x] " else "[ ] ").append(item.text)
+                    item.note?.takeIf { it.isNotBlank() }?.let { append("\n    备注：").append(it) }
+                    append('\n')
+                }
+            }.trimEnd('\n')
+            if (section.isNotBlank()) sections.add(section)
         }
         checklist.sourceText?.takeIf { it.isNotBlank() }?.let {
-            append("原始语音记录：\n").append(it).append('\n')
+            sections.add("原始语音记录：\n$it")
         }
-    }.trimEnd()
+        return sections.joinToString("\n\n")
+    }
 
     fun text(entry: PreviewEntry): String {
         require(!entry.locked)
@@ -53,22 +59,30 @@ object ReadableExport {
     private fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
 
     private fun checklistHtml(checklist: DocumentBlock.Checklist): String = buildString {
-        append("<section class=\"checklist\">")
-        checklist.groups.forEach { group ->
-            if (group.title.isNotBlank()) append("<h2>").append(escape(group.title)).append("</h2>")
-            append("<ul>")
-            group.items.forEach { item ->
-                append("<li><label><input type=\"checkbox\" disabled")
-                if (item.completed) append(" checked")
-                append("> <span>").append(escape(item.text)).append("</span></label>")
-                item.note?.takeIf { it.isNotBlank() }?.let {
-                    append("<small class=\"note\">备注：").append(escape(it)).append("</small>")
-                }
-                append("</li>")
-            }
-            append("</ul>")
+        val groups = checklist.groups.mapNotNull { group ->
+            val items = group.items.filter { it.hasContent() }
+            if (group.title.isBlank() && items.isEmpty()) null else group to items
         }
-        checklist.sourceText?.takeIf { it.isNotBlank() }?.let {
+        val source = checklist.sourceText?.takeIf { it.isNotBlank() }
+        if (groups.isEmpty() && source == null) return ""
+        append("<section class=\"checklist\">")
+        groups.forEach { (group, items) ->
+            if (group.title.isNotBlank()) append("<h2>").append(escape(group.title)).append("</h2>")
+            if (items.isNotEmpty()) {
+                append("<ul>")
+                items.forEach { item ->
+                    append("<li><label><input type=\"checkbox\" disabled")
+                    if (item.completed) append(" checked")
+                    append("> <span>").append(escape(item.text)).append("</span></label>")
+                    item.note?.takeIf { it.isNotBlank() }?.let {
+                        append("<small class=\"note\">备注：").append(escape(it)).append("</small>")
+                    }
+                    append("</li>")
+                }
+                append("</ul>")
+            }
+        }
+        source?.let {
             append("<div class=\"source\"><strong>原始语音记录：</strong><pre>")
                 .append(escape(it)).append("</pre></div>")
         }
