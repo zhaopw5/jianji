@@ -1,0 +1,153 @@
+package com.zpw.jianji
+
+import android.content.Context
+import android.os.Looper
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.zpw.jianji.core.database.JianjiDatabase
+import com.zpw.jianji.core.images.LocalImages
+import com.zpw.jianji.core.repository.RecordRepository
+import com.zpw.jianji.core.security.SecureRecords
+import com.zpw.jianji.feature.checklist.ChecklistController
+import com.zpw.jianji.feature.editor.RecordState
+import com.zpw.jianji.prototype.ChecklistGroup
+import com.zpw.jianji.prototype.ChecklistItem
+import com.zpw.jianji.prototype.DocumentBlock
+import com.zpw.jianji.prototype.PreviewEntry
+import com.zpw.jianji.prototype.progress
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.SQLiteMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+@SQLiteMode(SQLiteMode.Mode.NATIVE)
+class ChecklistReadingTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private fun repo(db: JianjiDatabase) = RecordRepository(db) { LocalImages(context).file(it) }
+    private fun await(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + 30_000_000_000
+        while (!condition()) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50))
+            if (System.nanoTime() > deadline) fail("等待待办保存超时")
+            Thread.sleep(10)
+        }
+    }
+    private fun checklist() = DocumentBlock.Checklist(
+        id = "checklist",
+        groups = listOf(ChecklistGroup("group", "工作", listOf(
+            ChecklistItem("i1", "第一项"),
+            ChecklistItem("i2", "第二项", completed = true)
+        )))
+    )
+    private fun openState(db: JianjiDatabase): Pair<RecordState, CoroutineScope> {
+        val state = RecordState(context, repo(db))
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        await { state.ready }
+        return state to scope
+    }
+
+    @Test fun rapidTogglesAreSerializedAndSurviveNewState() = runBlocking {
+        val name = "checklist-reading-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(checklist())), 0)
+        val (state, scope) = openState(db)
+        val controller = ChecklistController(state, scope)
+        try {
+            state.open(saved)
+            controller.toggle("checklist", "i1", true)
+            controller.toggle("checklist", "i2", false)
+            controller.toggle("checklist", "i1", false)
+            await {
+                controller.overrides.isEmpty() &&
+                    runBlocking { repository.get("todo")!!.document().filterIsInstance<DocumentBlock.Checklist>().single()
+                        .groups.single().items.map { it.completed } } == listOf(false, false)
+            }
+            assertEquals(0 to 2, repository.get("todo")!!.document()
+                .filterIsInstance<DocumentBlock.Checklist>().single().progress())
+            val restored = RecordState(context, repository)
+            await { restored.ready }
+            val current = repository.get("todo")!!
+            restored.open(current)
+            val restoredItems = restored.active!!.document().filterIsInstance<DocumentBlock.Checklist>().single()
+            assertEquals(listOf(false, false), restoredItems.groups.single().items.map { it.completed })
+        } finally {
+            controller.close(); scope.cancel(); db.close(); context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun encryptedToggleUsesSaveUnlockedAndKeepsCiphertext() = runBlocking {
+        val name = "checklist-encrypted-reading-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val password = "checklist-password-123".toCharArray()
+        val secure = SecureRecords(context, repository)
+        val state = RecordState(context, repository)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        try {
+            secure.setup(password)
+            val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(checklist())), 0)
+            val sealed = secure.encrypt(saved, password)
+            await { state.ready }
+            state.open(sealed)
+            state.securityAction("unlock", password.copyOf())
+            await { state.unlocked && !state.securityBusy }
+            val controller = ChecklistController(state, scope)
+            try {
+                controller.toggle("checklist", "i1", true)
+                await {
+                    controller.overrides.isEmpty() &&
+                        runBlocking { repository.get("todo")!!.blocks.isEmpty() }
+                }
+                val locked = repository.get("todo")!!
+                assertTrue(locked.locked)
+                assertTrue(locked.blocks.isEmpty())
+                secure.unlock(locked, password).use { unlocked ->
+                    val item = unlocked.record.document().filterIsInstance<DocumentBlock.Checklist>().single()
+                        .groups.single().items.first()
+                    assertTrue(item.completed)
+                }
+            } finally { controller.close() }
+        } finally {
+            password.fill('\u0000'); scope.cancel(); db.close(); context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun failedSaveRevertsOverridesAndKeepsDatabaseState() = runBlocking {
+        val name = "checklist-failure-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(checklist())), 0)
+        val (state, scope) = openState(db)
+        val controller = ChecklistController(state, scope)
+        try {
+            state.open(saved)
+            db.openHelper.writableDatabase.execSQL(
+                "CREATE TRIGGER fail_checklist_update BEFORE UPDATE ON RecordEntity BEGIN SELECT RAISE(ABORT, 'injected'); END"
+            )
+            controller.toggle("checklist", "i1", true)
+            await { controller.error != null }
+            assertTrue(controller.overrides.isEmpty())
+            val current = repository.get("todo")!!
+            assertFalse(current.document().filterIsInstance<DocumentBlock.Checklist>().single()
+                .groups.single().items.first().completed)
+            assertFalse(state.active!!.document().filterIsInstance<DocumentBlock.Checklist>().single()
+                .groups.single().items.first().completed)
+            db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_checklist_update")
+        } finally {
+            controller.close(); scope.cancel(); db.close(); context.deleteDatabase(name)
+        }
+    }
+}

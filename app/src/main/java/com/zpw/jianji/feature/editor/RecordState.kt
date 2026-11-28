@@ -173,6 +173,34 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             saveError = "保存失败，请检查手机存储空间后重试。当前编辑内容仍保留。"; false
         } finally { passwordCopy?.fill('\u0000'); imageCopies.values.forEach { it.fill(0) }; saveBusy = false }
     }
+
+    /**
+     * Narrow checklist save bridge. UI/queue logic stays in feature/checklist; this method only
+     * chooses plain Repository vs encrypted SecureRecords.saveUnlocked for the current record.
+     */
+    suspend fun saveChecklist(entry: PreviewEntry): PreviewEntry = writes.withLock {
+        if (!entry.locked) return@withLock repository.save(entry, entry.revision)
+        check(unlocked) { "加密记录当前未解锁" }
+        val password = requireNotNull(sessionPassword?.copyOf()) { "解锁状态已失效" }
+        val images = unlockedImages.mapValues { it.value.copyOf() }
+        try {
+            val sealed = withContext(Dispatchers.IO) {
+                secure.saveUnlocked(entry, entry.title, entry.document(), images, password)
+            }
+            sealed.copy(title = entry.title, body = entry.document().plainText(), blocks = entry.document())
+        } finally {
+            password.fill('\u0000')
+            images.values.forEach { it.fill(0) }
+        }
+    }
+
+    /** Apply a successful checklist save to the visible record and the home list. */
+    fun applyChecklistEntry(entry: PreviewEntry) {
+        if (active?.id != entry.id) return
+        active = entry
+        val index = entries.indexOfFirst { it.id == entry.id }
+        if (index >= 0) entries[index] = entry else entries.add(entry)
+    }
     private suspend fun persistPreferences(editorId: String? = if (page == Page.EDIT) active?.takeIf { it.revision > 0 }?.id else null) {
         val blockId = focusedTextId
         val cursor = draftValues[blockId]?.selection?.end ?: 0

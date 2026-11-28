@@ -1,7 +1,7 @@
-# 简记增量功能工作报告（任务 01–07）
+# 简记增量功能工作报告（任务 01–08）
 
-- 报告日期：2026-11-24（2026-11-27 更新任务 05/06/07）
-- 审查范围：审查者提供的 `docs/implementation/jianji-enhancements/` 指导书中的任务 01–07
+- 报告日期：2026-11-24（2026-11-28 更新任务 05–08）
+- 审查范围：审查者提供的 `docs/implementation/jianji-enhancements/` 指导书中的任务 01–08
 - 当前分支：`work/record-encryption`
 - 代码提交：`affad7149d874ad9d090ec12246ffe8f7ba141ce`（任务 03/04）；05/05-R/06 随各自提交
 - 基线提交：`45c351c4ef2b97147e64ec5b5cc21b9f5dd22f5d`
@@ -18,7 +18,8 @@
 4. **04 Repository 映射**：`load/persist/restoreBatch` 已支持 Checklist；`plainText()` 明确纳入待办文字；新增 Repository 测试。
 5. **05/05-R 加密序列化兼容**：Checklist 进入加密文档；含 Checklist 写 v2，普通图文仍 v1；修复明文测试、失败清理、统一规则、v2 文档严格解析和清理前预检查。
 6. **06/06-R JSON 备份恢复兼容**：格式 3 支持普通/加密 Checklist；格式 1/2 继续读，格式 2 拒绝 Checklist/v2；恢复点、撤销、冲突预览、重复导入、附件和事务回滚均覆盖。06-R 补了 payload 实时大小/深度限制、恢复总量统一和失败密文引用保护。
-7. **07 TXT/ZIP 可读导出**：Checklist 以 `[ ]`/`[x]`、分组、备注和原始语音进入 TXT/HTML；HTML 转义并只读；普通分享和可读 ZIP 排除锁定记录，单次授权边界不变。
+7. **07/07-R TXT/ZIP 可读导出**：Checklist 以 `[ ]`/`[x]`、分组、备注和原始语音进入 TXT/HTML；HTML 转义并只读；普通分享和可读 ZIP 排除锁定记录，单次授权边界不变。
+8. **08 待办阅读与快速勾选**：阅读页分组显示复选框、备注和进度；首页摘要只显示标题/进度；普通/加密记录分别走 Repository/`saveUnlocked`，快速点击串行队列保存并使用 revision。
 
 **任务 07–18 未开始。** 待办已能保存、加密和完整 JSON 备份恢复，但还没有可读 ZIP/TXT 的待办渲染和待办 UI。
 
@@ -53,6 +54,7 @@
 | 06-R 备份安全复审修复 | 完成 | 实时解析预算、恢复容量、密文引用保护 | 定向 25/25；全量 109/109 |
 | 07 TXT/ZIP 可读导出 | 完成 | Checklist TXT/HTML、HTML 转义、锁定记录排除 | 定向 3/3；全量 112/112 |
 | 07-R 可读导出边界修复 | 完成 | 空白事项过滤、source 末尾空白保留 | 定向 5/5；全量 114/114 |
+| 08 待办阅读与快速勾选 | 完成 | 分组阅读、复选框、进度、首页摘要、快速保存队列 | 定向 5/5；全量 119/119 |
 
 ## 4. 任务 01：基线审查
 
@@ -147,14 +149,14 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 
 ## 8. 当前构建与测试证据
 
-> 2026-11-28 任务 07-R 后更新。任务 07-R 随本轮提交推送；本节数字来自任务 07-R 后的强制全量、Lint 和构建。
+> 2026-11-28 任务 08 后更新。任务 08 随本轮提交推送；本节数字来自任务 08 后的强制全量、Lint 和构建。
 
 | 项目 | 结果 |
 |---|---|
-| 全量单元测试 | 33 类 / 114 用例，114 通过，0 失败 |
+| 全量单元测试 | 35 类 / 119 用例，119 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC706A8DA0F6889A07386B8` |
+| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,378,132 字节，SHA-256 `B0525760A35F7A01BFF603F5FEB919AFABBAF78ABF46C264A855071520EF8050` |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -171,7 +173,7 @@ gradle --no-daemon :app:cleanTestDebugUnitTest :app:testDebugUnitTest
 
 - 代码：`prototype/DocumentBlock.kt`、`core/checklist/ChecklistCodec.kt`、`core/database/JianjiDatabase.kt`、`core/repository/RecordRepository.kt`、`feature/editor/RecordState.kt`；保护分支涉及 `SecureRecords`、`BackupCodec`、`ReadableExport`、`RecordScreens`。
 - schema：`app/schemas/com.zpw.jianji.core.database.JianjiDatabase/3.json`。
-- 测试：`ChecklistModelTest`、`ChecklistMigrationTest`、`RecordRepositoryChecklistTest`、`ChecklistSafetyTest`、`EncryptedChecklistTest`、`SecureRecordsTest`、`ChecklistBackupTest`、`ReadableChecklistExportTest`、`SecurityMigrationTest`。
+- 测试：`ChecklistModelTest`、`ChecklistMigrationTest`、`RecordRepositoryChecklistTest`、`ChecklistSafetyTest`、`EncryptedChecklistTest`、`SecureRecordsTest`、`ChecklistBackupTest`、`ReadableChecklistExportTest`、`ChecklistReadingTest`、`ChecklistViewTest`、`SecurityMigrationTest`。
 - 文档：`BASELINE.md`、`DATA-DESIGN.md`、`PROGRESS.md`、`docs/learning.md`。
 
 ## 10. 已知边界与风险（请审查者重点看）
@@ -376,6 +378,40 @@ APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC70
 
 07-R 验证：定向 `ReadableChecklistExportTest` 5/5；全量 33 类 / 114 用例 114/114；Lint 0/6/3；构建成功；APK SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC706A8DA0F6889A07386B8`。
 
-## 16. 未开始
+## 16. 任务 08：待办阅读与快速勾选（2026-11-28）
+
+### 16.1 UI 与交互
+
+- 独立 `feature/checklist/ChecklistViews.kt`：
+  - `ChecklistReadView` 按分组显示复选框、事项、备注、完成进度和原始语音；已完成事项使用删除线和低饱和度文字，不隐藏/删除。
+  - `ChecklistCardSummary` 在首页只显示清单标题和“已完成 x/y 项”，不展开事项。
+- `feature/checklist/ChecklistController.kt`：
+  - 点击后立即显示乐观完成状态；
+  - 使用串行 Channel 队列处理快速连续点击，每个保存读取当前 active revision；
+  - 普通记录调用 `RecordRepository.save`，加密解锁记录调用 `SecureRecords.saveUnlocked`，不把明文写入普通块；
+  - 保存失败清空乐观状态并显示明确错误，界面回到上次保存状态。
+
+### 16.2 数据边界
+
+- `RecordState` 只新增窄的 `saveChecklist()`/`applyChecklistEntry()` 桥，不把 Checklist UI 状态塞回大 State。
+- 所有保存使用 revision；队列中的每个请求使用保存后的最新 revision。
+- 加密记录仍保持 `locked=true`，普通数据库字段为空；快速勾选走 `SecureRecords.saveUnlocked`。
+- 原有日记、普通随手记、图片、加密阅读/编辑入口未改。
+
+### 16.3 测试
+
+- `ChecklistReadingTest` 3 个用例：快速连续勾选最终状态、新 State 重读、加密状态保存、故障注入回滚。
+- `ChecklistViewTest` 2 个用例：阅读页进度/复选框、首页摘要不展开事项。
+- 定向：5/5。
+- 强制全量：35 个测试类 / 119 个用例，119/119 通过。
+- Lint：0 errors / 6 warnings / 3 hints；`scripts/build.ps1` 成功。
+- APK：`dist/jianji-0.6.1-preview-debug.apk`，27,378,132 字节，SHA-256 `B0525760A35F7A01BFF603F5FEB919AFABBAF78ABF46C264A855071520EF8050`。
+
+### 16.4 边界
+
+- 只实现阅读和快速勾选；新增、编辑、删除事项属于任务 09，未开始。
+- 没有真机快速点击/加密编辑验收；主机 Robolectric 结果不能替代设备验收。
+
+## 17. 未开始
 
 任务 08–18 均未开始。下一步按指导书是任务 08（待办阅读与快速勾选）；在用户明确指定前不自动实施。

@@ -479,4 +479,5 @@ fun PreviewEntry.searchableText(): String = title + "\n" + document().plainText(
 - 任务 06-R 已实施：payload 流式读取实时限制 UTF-8 字节/深度；恢复批次统一使用 `recordTextLength`；失败密文清理先查数据库引用，查询不确定时保留。
 - 任务 07 已实施：TXT/HTML 统一渲染 Checklist（`[ ]`/`[x]`、分组、备注、原始语音）；HTML 转义且只读；普通分享/可读 ZIP 跳过锁定记录，单次授权范围不变。
 - 任务 07-R 已实施：空白占位和空分组不生成 checkbox/空列表；sourceText 末尾空格/换行在 TXT/HTML/复制中保留。
-- 当前边界：任务 08/09 的待办 UI 未实现；任务 07-R 随本轮提交推送。
+- 任务 08 已实施：阅读页分组复选框/进度/备注/原始语音，已完成删除线；首页只显示清单标题和进度；快速勾选串行保存并带 revision，加密记录走 `saveUnlocked`。
+- 当前边界：任务 09 的新增/编辑/删除事项未实现；任务 08 随本轮提交推送。

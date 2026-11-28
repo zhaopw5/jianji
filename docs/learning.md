@@ -288,3 +288,19 @@ HTML 用户文本全部经过 `escape()`：标题、分组、事项、备注、�
 **不要对整个可读结果 `trimEnd()`。** 原始语音是用户输入，末尾空格和换行也是内容。`checklistText()` 原先对包含 sourceText 的整个字符串做 `trimEnd()`，会把它们裁掉。现在按分组块组合，source 原样追加；只在单个分组的内部去掉结构换行，不碰 source。测试明确检查 source 末尾的 `"  \n"` 在 TXT、HTML 和复制全文里都存在。
 
 07-R 验证：定向 5/5；全量 33 类 / 114 用例 114/114；Lint 0/6/3；构建成功。
+
+## 任务 08：快速勾选要“乐观显示、串行保存”
+
+阅读页的勾选如果每次直接写 `RecordState.active` 再异步保存，快速点多个复选框很容易用旧 revision 覆盖新状态。这里的拆法是：
+
+- UI 只负责 `feature/checklist/ChecklistReadView` 的分组、复选框、备注、进度和已完成样式；
+- `ChecklistController` 用乐观 `overrides` 立即反馈，把所有点击放进串行 Channel；
+- 每个请求处理时读取当时的 `RecordState.active`，修改对应事项，再调用 `RecordState.saveChecklist()`；
+- 普通记录走 `RecordRepository.save`，加密记录走 `SecureRecords.saveUnlocked`，不把明文块写进普通数据库；
+- 成功后才把新 entry 应用回 `active`/`entries`；失败清空 overrides、显示错误，界面回到上次保存状态。
+
+revision 的关键不是“点击时带一次 revision”，而是**队列中每次保存都取当前的最新 revision**。否则第二个点击仍会携带第一次保存前的旧 revision，导致冲突或覆盖。
+
+首页卡片只显示清单标题和进度，不渲染所有事项；完整阅读放在记录页。这样首页列表不会因为长清单变得不可用。
+
+任务 08 验证：定向 5/5；全量 35 类 / 119 用例 119/119；Lint 0/6/3；构建成功。边界：新增/编辑/删除事项属于任务 09；没有真机快速点击验收。
