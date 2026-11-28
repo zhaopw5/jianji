@@ -16,6 +16,9 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
+enum class ChecklistSaveStatus { IDLE, SAVING, SAVED, FAILED }
+enum class FlushResult { COMPLETED, FAILED, TIMED_OUT, CANCELLED }
+
 fun checklistItemKey(blockId: String, itemId: String): String = "$blockId:$itemId"
 
 private data class ToggleRequest(
@@ -44,6 +47,9 @@ class ChecklistController(
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    var status by mutableStateOf(ChecklistSaveStatus.IDLE)
+        private set
+    private var failure: String? = null
     private val queue = Channel<Command>(Channel.UNLIMITED)
     private var pending = 0
     private val job: Job = scope.launch {
@@ -61,69 +67,86 @@ class ChecklistController(
         if (state.busy || state.securityBusy) return
         val entry = state.active ?: return
         if (entry.locked && !state.unlocked) return
+        if (!hasPending()) {
+            failure = null
+            error = null
+        }
         val request = ToggleRequest(entry.id, blockId, itemId, completed, checklistItemKey(blockId, itemId))
         overrides = overrides + (request.key to completed)
-        error = null
+        status = ChecklistSaveStatus.SAVING
         pending++
         if (!queue.trySend(Command.Toggle(request)).isSuccess) {
             pending--
             overrides = overrides - request.key
-            error = "待办保存队列已关闭，状态未提交；请重新打开记录。"
+            failure = "待办保存队列已关闭，状态未提交；请重新打开记录。"
+            error = failure
+            status = ChecklistSaveStatus.FAILED
         }
     }
 
-    /** Wait until every request enqueued before this call has been processed. */
-    suspend fun flush() {
-        if (job.isCancelled) return
+    /** Wait for all requests enqueued before this call and report the real result. */
+    suspend fun flush(): FlushResult {
+        if (job.isCancelled) return FlushResult.CANCELLED
         val done = CompletableDeferred<Unit>()
-        if (!queue.trySend(Command.Flush(done)).isSuccess) return
+        if (!queue.trySend(Command.Flush(done)).isSuccess) return FlushResult.CANCELLED
         val completion = job.invokeOnCompletion { done.complete(Unit) }
-        try {
+        val waited = try {
             withTimeoutOrNull(30_000) { done.await() }
         } finally {
             completion.dispose()
         }
+        return when {
+            job.isCancelled -> FlushResult.CANCELLED
+            waited == null -> FlushResult.TIMED_OUT
+            failure != null -> FlushResult.FAILED
+            else -> FlushResult.COMPLETED
+        }
     }
 
     fun clearUi() {
+        // Keep error/failure visible across page or lock transitions; only transient overlays clear.
         overrides = emptyMap()
-        error = null
+        if (status == ChecklistSaveStatus.SAVED) status = ChecklistSaveStatus.IDLE
     }
 
     private suspend fun process(request: ToggleRequest) {
         try {
             val current = state.active ?: return
-        if (current.id != request.entryId) {
-            overrides = overrides - request.key
-            return
-        }
-        val checklist = current.document().filterIsInstance<DocumentBlock.Checklist>()
-            .firstOrNull { it.id == request.blockId }
-        if (checklist == null) {
-            overrides = overrides - request.key
-            return
-        }
-        val updatedChecklist = checklist.copy(groups = checklist.groups.map { group ->
-            group.copy(items = group.items.map { item ->
-                if (item.id == request.itemId) item.copy(completed = request.completed) else item
-            })
-        })
-        val blocks = current.document().map { if (it.id == checklist.id) updatedChecklist else it }
-        val updated = current.copy(blocks = blocks, body = blocks.plainText())
-        try {
-            val result: ChecklistSaveResult = state.saveChecklist(updated)
-            state.applyChecklistEntry(result)
-            if (overrides[request.key] == request.completed) {
+            if (current.id != request.entryId) {
                 overrides = overrides - request.key
+                return
             }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            overrides = emptyMap()
-            error = "待办状态保存失败，界面已回到上次保存状态；请重试。"
-        }
+            val checklist = current.document().filterIsInstance<DocumentBlock.Checklist>()
+                .firstOrNull { it.id == request.blockId }
+            if (checklist == null) {
+                overrides = overrides - request.key
+                return
+            }
+            val updatedChecklist = checklist.copy(groups = checklist.groups.map { group ->
+                group.copy(items = group.items.map { item ->
+                    if (item.id == request.itemId) item.copy(completed = request.completed) else item
+                })
+            })
+            val blocks = current.document().map { if (it.id == checklist.id) updatedChecklist else it }
+            val updated = current.copy(blocks = blocks, body = blocks.plainText())
+            try {
+                val result: ChecklistSaveResult = state.saveChecklist(updated)
+                state.applyChecklistEntry(result)
+                if (overrides[request.key] == request.completed) {
+                    overrides = overrides - request.key
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                overrides = emptyMap()
+                failure = "待办状态保存失败，界面已回到上次保存状态；请重试。"
+                error = failure
+            }
         } finally {
             pending = (pending - 1).coerceAtLeast(0)
+            if (pending == 0) {
+                status = if (failure != null) ChecklistSaveStatus.FAILED else ChecklistSaveStatus.SAVED
+            }
         }
     }
 

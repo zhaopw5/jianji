@@ -316,3 +316,13 @@ revision 的关键不是“点击时带一次 revision”，而是**队列中每
 原始语音记录默认折叠：阅读页先显示“显示原始语音记录”按钮，点击才展开，不干扰 checkbox。
 
 08-R 验证：定向 8/8；全量 35 类 / 122 用例 122/122；Lint 0/6/3；构建成功。
+
+## 08-R2：保存边界要等队列，锁定要先隐藏
+
+08-R 的队列已经由 ViewModel 持有，但普通记录返回/打开另一条时只切页面，没有等待队列；Controller 仍用 `state.active` 处理请求，切换后可能丢弃原记录或让编辑器读到旧 Checklist。08-R2 的做法是：`back/open/edit/newEntry` 先 `flush()`，完成后再切换；切换期间到达的打开请求先排队。`flush` 不再忽略 `withTimeoutOrNull`，而是返回 `COMPLETED/FAILED/TIMED_OUT/CANCELLED`，页面显示“保存中/已保存/失败”。
+
+加密锁定又不同：不能在明文界面继续等 flush。收到锁定/后台请求先隐藏明文界面、禁用新勾选，但暂留 session 供已接受请求保存；等 flush 完成再清 session/active。若此时正忙，锁定请求用 `deferredLock` 排队，操作 finally 后重新触发，不能永久忽略。
+
+阅读页错误不能因为打开新记录或锁定就清空；Controller 的 `error/failure` 保留，只有新的重试才清除。
+
+08-R2 验证：定向 11/11；全量 35 类 / 125 用例 125/125；Lint 0/6/3；构建成功。

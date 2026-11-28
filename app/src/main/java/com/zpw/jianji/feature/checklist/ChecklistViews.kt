@@ -28,6 +28,7 @@ import com.zpw.jianji.prototype.hasContent
 import com.zpw.jianji.ui.Ink
 import com.zpw.jianji.ui.Muted
 import com.zpw.jianji.ui.Pine
+import com.zpw.jianji.ui.InfoNote
 
 private fun validGroups(checklist: DocumentBlock.Checklist): List<Pair<ChecklistGroup, List<ChecklistItem>>> =
     checklist.groups.map { group -> group to group.items.filter { it.hasContent() } }
@@ -105,6 +106,16 @@ fun ChecklistReadView(
                 )
             }
         }
+    }
+}
+
+@Composable
+fun ChecklistQueueStatus(status: ChecklistSaveStatus, error: String?) {
+    when (status) {
+        ChecklistSaveStatus.SAVING -> Text("待办保存中…", style = MaterialTheme.typography.bodySmall, color = Muted)
+        ChecklistSaveStatus.SAVED -> Text("待办已保存", style = MaterialTheme.typography.bodySmall, color = Pine)
+        ChecklistSaveStatus.FAILED -> InfoNote(error ?: "待办保存失败，请重试。")
+        ChecklistSaveStatus.IDLE -> Unit
     }
 }
 

@@ -9,6 +9,8 @@ import com.zpw.jianji.core.images.LocalImages
 import com.zpw.jianji.core.repository.RecordRepository
 import com.zpw.jianji.core.security.SecureRecords
 import com.zpw.jianji.feature.checklist.ChecklistController
+import com.zpw.jianji.feature.checklist.ChecklistSaveStatus
+import com.zpw.jianji.feature.checklist.FlushResult
 import com.zpw.jianji.feature.editor.RecordState
 import com.zpw.jianji.prototype.ChecklistGroup
 import com.zpw.jianji.prototype.ChecklistItem
@@ -88,8 +90,36 @@ class ChecklistReadingTest {
         }
     }
 
-    @Test fun submittedTogglesSurviveLeavingReadPage() = runBlocking {
+    @Test fun submittedTogglesSurviveLeavingReadPageAndOpeningAnotherRecord() = runBlocking {
         val name = "checklist-leave-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(checklist())), 0)
+        val other = repository.save(PreviewEntry("other", null, title = "另一条", blocks = listOf(DocumentBlock.Text("内容"))), 0)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.open(saved)
+            val controller = state.checklistController
+            controller.toggle("checklist", "i1", true)
+            controller.toggle("checklist", "i2", false)
+            // Leave and open another record immediately; navigation must wait for the queue.
+            state.back()
+            state.open(other)
+            await {
+                controller.overrides.isEmpty() &&
+                    runBlocking { repository.get("todo")!!.document().filterIsInstance<DocumentBlock.Checklist>().single()
+                        .groups.single().items.map { it.completed } } == listOf(true, false)
+            }
+            assertEquals("other", state.active!!.id)
+            state.open(repository.get("todo")!!)
+            assertEquals(listOf(true, false), state.active!!.document().filterIsInstance<DocumentBlock.Checklist>()
+                .single().groups.single().items.map { it.completed })
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun rapidToggleThenEditWaitsForLatestChecklistState() = runBlocking {
+        val name = "checklist-edit-${UUID.randomUUID()}.db"
         val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
         val repository = repo(db)
         val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(checklist())), 0)
@@ -99,18 +129,69 @@ class ChecklistReadingTest {
             state.open(saved)
             val controller = state.checklistController
             controller.toggle("checklist", "i1", true)
-            controller.toggle("checklist", "i2", false)
-            // Leaving the read page must not dispose the ViewModel-owned queue.
-            state.back()
-            await {
-                controller.overrides.isEmpty() &&
-                    runBlocking { repository.get("todo")!!.document().filterIsInstance<DocumentBlock.Checklist>().single()
-                        .groups.single().items.map { it.completed } } == listOf(true, false)
-            }
-            state.open(repository.get("todo")!!)
-            assertEquals(listOf(true, false), state.active!!.document().filterIsInstance<DocumentBlock.Checklist>()
-                .single().groups.single().items.map { it.completed })
+            state.edit()
+            await { state.page == com.zpw.jianji.prototype.Page.EDIT && !state.busy }
+            val edited = state.draftBlocks.filterIsInstance<DocumentBlock.Checklist>().single()
+            assertTrue(edited.groups.single().items.first().completed)
+            assertEquals(listOf(true, true), edited.groups.single().items.map { it.completed })
         } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun backgroundLockHidesImmediatelyThenDrainsChecklistQueue() = runBlocking {
+        val name = "checklist-background-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val password = "checklist-password-123".toCharArray()
+        val secure = SecureRecords(context, repository)
+        val state = RecordState(context, repository)
+        try {
+            secure.setup(password)
+            val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(checklist())), 0)
+            val sealed = secure.encrypt(saved, password)
+            await { state.ready }
+            state.open(sealed)
+            state.securityAction("unlock", password.copyOf())
+            await { state.unlocked && !state.securityBusy }
+            state.checklistController.toggle("checklist", "i1", true)
+            state.onBackground()
+            // The text view must disappear before the queue finishes.
+            assertFalse(state.unlocked)
+            await { !state.unlocked && !state.securityBusy }
+            assertEquals("", state.active!!.body)
+            assertTrue(state.active!!.blocks.isEmpty())
+            secure.unlock(repository.get("todo")!!, password).use { unlocked ->
+                assertTrue(unlocked.record.document().filterIsInstance<DocumentBlock.Checklist>()
+                    .single().groups.single().items.first().completed)
+            }
+        } finally {
+            password.fill('\u0000'); db.close(); context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun failedSaveReportsFailedFlushAndState() = runBlocking {
+        val name = "checklist-failure-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(checklist())), 0)
+        val state = RecordState(context, repository)
+        val controller = state.checklistController
+        try {
+            await { state.ready }
+            state.open(saved)
+            db.openHelper.writableDatabase.execSQL(
+                "CREATE TRIGGER fail_checklist_update BEFORE UPDATE ON RecordEntity BEGIN SELECT RAISE(ABORT, 'injected'); END"
+            )
+            controller.toggle("checklist", "i1", true)
+            await { controller.error != null }
+            assertEquals(ChecklistSaveStatus.FAILED, controller.status)
+            assertEquals(FlushResult.FAILED, controller.flush())
+            assertTrue(controller.overrides.isEmpty())
+            assertFalse(repository.get("todo")!!.document().filterIsInstance<DocumentBlock.Checklist>()
+                .single().groups.single().items.first().completed)
+        } finally {
+            db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_checklist_update")
+            db.close(); context.deleteDatabase(name)
+        }
     }
 
     @Test fun lockWaitsForQueuedChecklistSaveAndClearsPlaintext() = runBlocking {

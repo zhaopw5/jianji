@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.focus.onFocusChanged
 import com.zpw.jianji.feature.settings.BackupViewModel
 import com.zpw.jianji.feature.checklist.ChecklistReadView
+import com.zpw.jianji.feature.checklist.ChecklistQueueStatus
 import com.zpw.jianji.core.export.ReadableExport
 import android.content.Intent
 
@@ -149,7 +150,7 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                         )
                     }
                 }
-                checklistController.error?.let { InfoNote(it) }
+                ChecklistQueueStatus(checklistController.status, checklistController.error)
                 if (entry.body.isBlank() && entry.document().pictureCount() == 0) Text("暂无正文", color = Muted)
                 HorizontalDivider(color = Line)
                 Text("已保存到本机", style = MaterialTheme.typography.bodySmall, color = Muted)
