@@ -88,6 +88,73 @@ class ChecklistReadingTest {
         }
     }
 
+    @Test fun submittedTogglesSurviveLeavingReadPage() = runBlocking {
+        val name = "checklist-leave-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(checklist())), 0)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.open(saved)
+            val controller = state.checklistController
+            controller.toggle("checklist", "i1", true)
+            controller.toggle("checklist", "i2", false)
+            // Leaving the read page must not dispose the ViewModel-owned queue.
+            state.back()
+            await {
+                controller.overrides.isEmpty() &&
+                    runBlocking { repository.get("todo")!!.document().filterIsInstance<DocumentBlock.Checklist>().single()
+                        .groups.single().items.map { it.completed } } == listOf(true, false)
+            }
+            state.open(repository.get("todo")!!)
+            assertEquals(listOf(true, false), state.active!!.document().filterIsInstance<DocumentBlock.Checklist>()
+                .single().groups.single().items.map { it.completed })
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun lockWaitsForQueuedChecklistSaveAndClearsPlaintext() = runBlocking {
+        val name = "checklist-lock-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val password = "checklist-password-123".toCharArray()
+        val secure = SecureRecords(context, repository)
+        val state = RecordState(context, repository)
+        try {
+            secure.setup(password)
+            val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(checklist())), 0)
+            val sealed = secure.encrypt(saved, password)
+            await { state.ready }
+            state.open(sealed)
+            state.securityAction("unlock", password.copyOf())
+            await { state.unlocked && !state.securityBusy }
+            val controller = state.checklistController
+            controller.toggle("checklist", "i1", true)
+            // Lock immediately: it must flush the queue before clearing plaintext.
+            state.lockSensitive()
+            await { !state.unlocked && !state.securityBusy }
+            assertEquals("", state.active!!.title)
+            assertEquals("", state.active!!.body)
+            assertTrue(state.active!!.blocks.isEmpty())
+            val entry = state.entries.single { it.id == "todo" }
+            assertEquals("", entry.title)
+            assertEquals("", entry.body)
+            assertTrue(entry.blocks.isEmpty())
+            val locked = repository.get("todo")!!
+            assertTrue(locked.locked)
+            secure.unlock(locked, password).use { unlocked ->
+                assertTrue(unlocked.record.document().filterIsInstance<DocumentBlock.Checklist>().single()
+                    .groups.single().items.first().completed)
+            }
+            state.securityAction("unlock", password.copyOf())
+            await { state.unlocked && !state.securityBusy }
+            assertTrue(state.active!!.document().filterIsInstance<DocumentBlock.Checklist>().single()
+                .groups.single().items.first().completed)
+        } finally {
+            password.fill('\u0000'); db.close(); context.deleteDatabase(name)
+        }
+    }
+
     @Test fun encryptedToggleUsesSaveUnlockedAndKeepsCiphertext() = runBlocking {
         val name = "checklist-encrypted-reading-${UUID.randomUUID()}.db"
         val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
@@ -111,6 +178,11 @@ class ChecklistReadingTest {
                     controller.overrides.isEmpty() &&
                         runBlocking { repository.get("todo")!!.blocks.isEmpty() }
                 }
+                val listed = state.entries.single { it.id == "todo" }
+                assertTrue("entries 必须是密文投影", listed.locked)
+                assertEquals("", listed.title)
+                assertEquals("", listed.body)
+                assertTrue(listed.blocks.isEmpty())
                 val locked = repository.get("todo")!!
                 assertTrue(locked.locked)
                 assertTrue(locked.blocks.isEmpty())
@@ -122,6 +194,33 @@ class ChecklistReadingTest {
             } finally { controller.close() }
         } finally {
             password.fill('\u0000'); scope.cancel(); db.close(); context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun closingControllerDrainsSubmittedRequests() = runBlocking {
+        val name = "checklist-close-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(checklist())), 0)
+        val state = RecordState(context, repository)
+        val controller = ChecklistController(state, kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + Dispatchers.Main.immediate
+        ))
+        try {
+            await { state.ready }
+            state.open(saved)
+            controller.toggle("checklist", "i1", true)
+            controller.close()
+            await {
+                runBlocking {
+                    repository.get("todo")!!.document().filterIsInstance<DocumentBlock.Checklist>().single()
+                        .groups.single().items.first().completed
+                }
+            }
+            assertTrue(repository.get("todo")!!.document().filterIsInstance<DocumentBlock.Checklist>()
+                .single().groups.single().items.first().completed)
+        } finally {
+            db.close(); context.deleteDatabase(name)
         }
     }
 

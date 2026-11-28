@@ -304,3 +304,15 @@ revision 的关键不是“点击时带一次 revision”，而是**队列中每
 首页卡片只显示清单标题和进度，不渲染所有事项；完整阅读放在记录页。这样首页列表不会因为长清单变得不可用。
 
 任务 08 验证：定向 5/5；全量 35 类 / 119 用例 119/119；Lint 0/6/3；构建成功。边界：新增/编辑/删除事项属于任务 09；没有真机快速点击验收。
+
+## 08-R：内存里的明文和页面生命周期
+
+加密记录的勾选保存必须同时满足两件事：**UI 立即反馈**，但 **entries 永远只存密文投影**。任务 08 的 `saveChecklist()` 返回了带 title/body/blocks 的 `locked=true` 记录，Controller 又把它写进 active 和 entries，导致首页列表残留明文。08-R 把结果拆成 `stored`（密文投影）和 `view`（解锁时的可读视图）：entries 只写 stored；active 仅在 `unlocked && page == READ` 时使用 view；锁定、离开阅读页或异步保存完成时只应用密文投影。
+
+队列不能绑在 ReadScreen 的 `rememberCoroutineScope` 上。页面离开组合时，`DisposableEffect` 的 close 会取消尚未处理完的请求。现在 Controller 由 `RecordState` 的 ViewModel scope 持有，ReadScreen 只引用 `state.checklistController`；锁定、返回、切后台先 `flush()` 队列，完成后再清理敏感内存。`close()` 只关闭队列入口，让已入队请求继续排空；真正由 ViewModel 销毁时其 scope 负责取消。
+
+`CancellationException` 不能被普通 `Exception` 捕获后当成保存失败；Controller 单独重抛。保存完成时还要检查当前 page/unlocked 状态，避免把明文写回已经锁定的 active。
+
+原始语音记录默认折叠：阅读页先显示“显示原始语音记录”按钮，点击才展开，不干扰 checkbox。
+
+08-R 验证：定向 8/8；全量 35 类 / 122 用例 122/122；Lint 0/6/3；构建成功。

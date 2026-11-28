@@ -55,6 +55,7 @@
 | 07 TXT/ZIP 可读导出 | 完成 | Checklist TXT/HTML、HTML 转义、锁定记录排除 | 定向 3/3；全量 112/112 |
 | 07-R 可读导出边界修复 | 完成 | 空白事项过滤、source 末尾空白保留 | 定向 5/5；全量 114/114 |
 | 08 待办阅读与快速勾选 | 完成 | 分组阅读、复选框、进度、首页摘要、快速保存队列 | 定向 5/5；全量 119/119 |
+| 08-R 加密内存与队列修复 | 完成 | 密文 entries、锁定等待队列、原始语音折叠 | 定向 8/8；全量 122/122 |
 
 ## 4. 任务 01：基线审查
 
@@ -149,14 +150,14 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 
 ## 8. 当前构建与测试证据
 
-> 2026-11-28 任务 08 后更新。任务 08 随本轮提交推送；本节数字来自任务 08 后的强制全量、Lint 和构建。
+> 2026-11-28 任务 08-R 后更新。任务 08-R 随本轮提交推送；本节数字来自任务 08-R 后的强制全量、Lint 和构建。
 
 | 项目 | 结果 |
 |---|---|
-| 全量单元测试 | 35 类 / 119 用例，119 通过，0 失败 |
+| 全量单元测试 | 35 类 / 122 用例，122 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,378,132 字节，SHA-256 `B0525760A35F7A01BFF603F5FEB919AFABBAF78ABF46C264A855071520EF8050` |
+| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,309,017 字节，SHA-256 `FE3501E7D585E5978B8BCC0AB8752F47EF084A70289DD75A951F9CF46C270001` |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -402,15 +403,35 @@ APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC70
 
 - `ChecklistReadingTest` 3 个用例：快速连续勾选最终状态、新 State 重读、加密状态保存、故障注入回滚。
 - `ChecklistViewTest` 2 个用例：阅读页进度/复选框、首页摘要不展开事项。
-- 定向：5/5。
-- 强制全量：35 个测试类 / 119 个用例，119/119 通过。
+- 定向：8/8。
+- 强制全量：35 个测试类 / 122 个用例，122/122 通过。
 - Lint：0 errors / 6 warnings / 3 hints；`scripts/build.ps1` 成功。
-- APK：`dist/jianji-0.6.1-preview-debug.apk`，27,378,132 字节，SHA-256 `B0525760A35F7A01BFF603F5FEB919AFABBAF78ABF46C264A855071520EF8050`。
+- APK：`dist/jianji-0.6.1-preview-debug.apk`，27,309,017 字节，SHA-256 `FE3501E7D585E5978B8BCC0AB8752F47EF084A70289DD75A951F9CF46C270001`。
 
 ### 16.4 边界
 
 - 只实现阅读和快速勾选；新增、编辑、删除事项属于任务 09，未开始。
 - 没有真机快速点击/加密编辑验收；主机 Robolectric 结果不能替代设备验收。
+
+### 16.5 08-R 加密内存与队列生命周期修复
+
+| 问题 | 修复 |
+|---|---|
+| 加密勾选后明文残留在 entries | `ChecklistSaveResult` 区分 `stored` 密文投影和 `view` 解锁视图；`applyChecklistEntry` 只把 stored 写入 entries，active 仅在解锁 READ 状态使用 view |
+| 锁定/返回/切后台可能取消待办保存 | Controller 改由 RecordState 的 ViewModel scope 持有；锁定/返回/切后台先 `flush()` 队列，完成后才清理敏感内存 |
+| 页面销毁关闭队列丢失请求 | ReadScreen 不再 close 页面级 Controller；`close()` 只关闭队列入口，让已入队请求排空；ViewModel 销毁由 ViewModel scope 管理 |
+| 异步保存后重新写回明文 | 保存完成时若记录已锁定或 page 不是 READ，只应用 stored 密文投影 |
+| 原始语音一直展开 | 阅读页默认折叠，点击按钮展开；不干扰 checkbox |
+
+新增/更新测试：
+
+- 快速勾选后立即离开阅读页，重新打开状态正确；
+- 快速勾选后立即锁定，active/entries 无标题/正文/Checklist 明文，重新解锁勾选状态正确；
+- entries 保存后始终是 locked/空 title/body/blocks；
+- Controller 关闭后已入队请求仍完成；
+- 保存失败回滚、原始语音折叠、阅读进度/首页摘要继续通过。
+
+08-R 验证：定向 8/8；全量 35 类 / 122 用例 122/122；Lint 0/6/3；构建成功。
 
 ## 17. 未开始
 

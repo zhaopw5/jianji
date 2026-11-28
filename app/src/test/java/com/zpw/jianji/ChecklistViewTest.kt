@@ -27,6 +27,7 @@ class ChecklistViewTest {
 
     private fun checklist() = DocumentBlock.Checklist(
         id = "checklist",
+        sourceText = "原始语音内容",
         groups = listOf(ChecklistGroup("group", "工作", listOf(
             ChecklistItem("i1", "第一项", note = "备注"),
             ChecklistItem("i2", "第二项", completed = true)
@@ -48,6 +49,9 @@ class ChecklistViewTest {
         compose.onNodeWithText("已完成 1/2 项").assertExists()
         compose.onNodeWithText("第一项").assertExists()
         compose.onNodeWithText("备注：备注").assertExists()
+        compose.onNodeWithText("原始语音记录：原始语音内容").assertDoesNotExist()
+        compose.onNodeWithTag("checklist-source-toggle").performClick()
+        compose.onNodeWithText("原始语音记录：原始语音内容").assertExists()
         compose.onNodeWithTag("checklist-checkbox-i1").performClick()
         compose.runOnIdle { assertEquals(true, overrides["checklist:i1"]) }
         compose.onNodeWithText("已完成 2/2 项").assertExists()

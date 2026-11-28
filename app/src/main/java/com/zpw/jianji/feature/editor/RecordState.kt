@@ -23,14 +23,19 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
 import com.zpw.jianji.core.security.*
+import com.zpw.jianji.feature.checklist.ChecklistController
 
 /** Where a picture should be inserted after the system picker returned and the session was locked. */
 data class LockedImageImport(val recordId: String, val textId: String, val offset: Int, val uri: Uri)
+/** A checklist save has a ciphertext projection for entries and an in-memory view only while unlocked. */
+data class ChecklistSaveResult(val stored: PreviewEntry, val view: PreviewEntry?)
 
 class RecordState(context: Context, val repository: RecordRepository, private val clock: Clock = Clock.systemDefaultZone(), private val closeDatabaseOnClear: Boolean = false) : ViewModel() {
     private val app = context.applicationContext
     private val preferences = UserPreferences(app)
     private val secure by lazy { SecureRecords(app, repository) }
+    /** Checklist queue is owned by the ViewModel, not by ReadScreen composition. */
+    val checklistController by lazy { ChecklistController(this, viewModelScope) }
     private var sessionPassword: CharArray? = null
     var unlocked by mutableStateOf(false); private set
     val unlockedImages = mutableStateMapOf<String, ByteArray>()
@@ -178,8 +183,11 @@ class RecordState(context: Context, val repository: RecordRepository, private va
      * Narrow checklist save bridge. UI/queue logic stays in feature/checklist; this method only
      * chooses plain Repository vs encrypted SecureRecords.saveUnlocked for the current record.
      */
-    suspend fun saveChecklist(entry: PreviewEntry): PreviewEntry = writes.withLock {
-        if (!entry.locked) return@withLock repository.save(entry, entry.revision)
+    suspend fun saveChecklist(entry: PreviewEntry): ChecklistSaveResult = writes.withLock {
+        if (!entry.locked) {
+            val saved = repository.save(entry, entry.revision)
+            return@withLock ChecklistSaveResult(saved, null)
+        }
         check(unlocked) { "加密记录当前未解锁" }
         val password = requireNotNull(sessionPassword?.copyOf()) { "解锁状态已失效" }
         val images = unlockedImages.mapValues { it.value.copyOf() }
@@ -187,19 +195,23 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             val sealed = withContext(Dispatchers.IO) {
                 secure.saveUnlocked(entry, entry.title, entry.document(), images, password)
             }
-            sealed.copy(title = entry.title, body = entry.document().plainText(), blocks = entry.document())
+            ChecklistSaveResult(
+                stored = sealed,
+                view = sealed.copy(title = entry.title, body = entry.document().plainText(), blocks = entry.document())
+            )
         } finally {
             password.fill('\u0000')
             images.values.forEach { it.fill(0) }
         }
     }
 
-    /** Apply a successful checklist save to the visible record and the home list. */
-    fun applyChecklistEntry(entry: PreviewEntry) {
-        if (active?.id != entry.id) return
-        active = entry
-        val index = entries.indexOfFirst { it.id == entry.id }
-        if (index >= 0) entries[index] = entry else entries.add(entry)
+    /** Store only the ciphertext projection in entries; active receives plaintext only while unlocked. */
+    fun applyChecklistEntry(result: ChecklistSaveResult) {
+        val stored = result.stored
+        val index = entries.indexOfFirst { it.id == stored.id }
+        if (index >= 0) entries[index] = stored else entries.add(stored)
+        if (active?.id != stored.id) return
+        active = if (stored.locked && unlocked && page == Page.READ && result.view != null) result.view else stored
     }
     private suspend fun persistPreferences(editorId: String? = if (page == Page.EDIT) active?.takeIf { it.revision > 0 }?.id else null) {
         val blockId = focusedTextId
@@ -219,7 +231,12 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         viewModelScope.launch { if (persistNow()) writes.withLock { runCatching { persistPreferences() } } }
     }
     fun refreshToday() { today = LocalDate.now(clock) }
-    fun open(entry: PreviewEntry) { if (!ready || busy) return; active = entry; page = Page.READ }
+    fun open(entry: PreviewEntry) {
+        if (!ready || busy) return
+        checklistController.clearUi()
+        active = entry
+        page = Page.READ
+    }
     fun newEntry() { refreshToday(); newEntry(if (section == Section.DIARY) today else null) }
     fun newEntry(date: LocalDate?) {
         if (!ready || busy || imageBusy) return
@@ -229,7 +246,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     }
     fun edit() { val entry = active ?: return; if ((!entry.locked || unlocked) && !busy) beginDraft(entry, true) }
     private fun beginDraft(entry: PreviewEntry, reading: Boolean) {
-        editorToken++; active = entry; titleState = entry.title; draftBlocks = entry.document().withTextSlots(); draftValues.clear()
+        editorToken++; checklistController.clearUi(); active = entry; titleState = entry.title; draftBlocks = entry.document().withTextSlots(); draftValues.clear()
         LocalImages.protectDraft(draftBlocks.filterIsInstance<DocumentBlock.Picture>().map { it.fileName })
         localVersion = 0; committedVersion = 0; savedVersionState = 0; localVersionState = 0
         saveError = null; saveConflict = false; imageStatus = null; returnToRead = reading
@@ -517,7 +534,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     }
     fun back() {
         if (busy) return
-        if (unlocked && page == Page.READ) { lockSensitive(); page = Page.HOME; return }
+        if (unlocked && page == Page.READ) { lockSensitive { page = Page.HOME }; return }
         when (page) {
             Page.EDIT -> finishEditing()
             Page.AI_CONFIG, Page.AI_HISTORY -> page = Page.AI
@@ -575,34 +592,92 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         sessionPassword?.fill('\u0000'); sessionPassword = null; unlocked = false
         unlockedImages.values.forEach { it.fill(0) }; unlockedImages.clear()
         titleState = ""; draftBlocks = listOf(DocumentBlock.Text()); draftValues.clear(); focusedTextId = null; focusRequestId = null
+        if (active?.locked == true) active = active!!.copy(title = "", body = "", blocks = emptyList())
+        for (index in entries.indices) {
+            if (entries[index].locked) entries[index] = entries[index].copy(title = "", body = "", blocks = emptyList())
+        }
+        checklistController.clearUi()
     }
-    fun lockSensitive() {
-        if (!unlocked) return
+    fun lockSensitive(afterLock: () -> Unit = {}) {
+        if (!unlocked || busy || securityBusy) return
         val record = active ?: return
         val password = sessionPassword?.copyOf()
         val snapshot = if (page == Page.EDIT) record.copy(title = draftTitle, body = draftBody, blocks = draftBlocks.toList()) else record
         val bytes = unlockedImages.mapValues { it.value.copyOf() }
         val dirty = page == Page.EDIT && localVersion != committedVersion
-        debounce?.cancel(); clearSensitiveMemory(); editorToken++
-        active = entries.firstOrNull { it.id == record.id } ?: record.copy(title = "", body = "", blocks = emptyList())
-        if (page == Page.EDIT) page = Page.READ
-        securityStatus = "已锁定"
-        if (dirty && password != null) {
-        busy = true; securityBusy = true
-        CoroutineScope(Dispatchers.Main.immediate).launch {
-            try { val saved = writes.withLock { withContext(Dispatchers.IO + NonCancellable) {
-                val latest = repository.get(snapshot.id) ?: error("记录不存在")
-                check(latest.revision == snapshot.revision || latest.revision == ownSavedRevisions[snapshot.id]) { "记录在锁定前被其他操作修改" }
-                secure.saveUnlocked(snapshot.copy(revision = latest.revision), snapshot.title, snapshot.blocks, bytes, password)
-            } }
-                if(active?.id == saved.id && !unlocked) active = saved
-                val i=entries.indexOfFirst { it.id == saved.id }; if(i >= 0) entries[i] = saved
+        debounce?.cancel()
+        if (!checklistController.hasPending()) {
+            // Preserve the existing immediate-lock behavior when no checklist request is pending.
+            busy = true; securityBusy = true
+            clearSensitiveMemory(); editorToken++
+            active = entries.firstOrNull { it.id == record.id } ?: record.copy(title = "", body = "", blocks = emptyList())
+            if (page == Page.EDIT) page = Page.READ
+            securityStatus = "已锁定"
+            afterLock()
+            if (dirty && password != null) {
+                viewModelScope.launch {
+                    try {
+                        val saved = writes.withLock { withContext(Dispatchers.IO + NonCancellable) {
+                            val latest = repository.get(snapshot.id) ?: error("记录不存在")
+                            check(latest.revision == snapshot.revision || latest.revision == ownSavedRevisions[snapshot.id]) { "记录在锁定前被其他操作修改" }
+                            secure.saveUnlocked(snapshot.copy(revision = latest.revision), snapshot.title, snapshot.blocks, bytes, password)
+                        } }
+                        if (active?.id == saved.id && !unlocked) active = saved
+                        val i = entries.indexOfFirst { it.id == saved.id }; if (i >= 0) entries[i] = saved
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        securityStatus = "已锁定，但最后未保存的修改未能提交；请解锁核对。"
+                    } finally {
+                        password.fill('\u0000'); bytes.values.forEach { it.fill(0) }
+                        busy = false; securityBusy = false
+                    }
+                }
+            } else {
+                password?.fill('\u0000'); bytes.values.forEach { it.fill(0) }
+                busy = false; securityBusy = false
             }
-            catch (_: Exception) { securityStatus = "已锁定，但最后未保存的修改未能提交；请解锁核对。" }
-            finally { password.fill('\u0000'); bytes.values.forEach { it.fill(0) }; busy = false; securityBusy = false }
-        } } else { password?.fill('\u0000'); bytes.values.forEach { it.fill(0) } }
+            return
+        }
+        securityBusy = true; busy = true
+        securityStatus = "正在保存待办并锁定…"
+        viewModelScope.launch {
+            var warning: String? = null
+            try {
+                // Finish queued checkbox saves before clearing any sensitive in-memory view.
+                checklistController.flush()
+                if (dirty && password != null) {
+                    try {
+                        writes.withLock { withContext(Dispatchers.IO + NonCancellable) {
+                            val latest = repository.get(snapshot.id) ?: error("记录不存在")
+                            check(latest.revision == snapshot.revision || latest.revision == ownSavedRevisions[snapshot.id]) { "记录在锁定前被其他操作修改" }
+                            secure.saveUnlocked(snapshot.copy(revision = latest.revision), snapshot.title, snapshot.blocks, bytes, password)
+                        } }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        warning = "已锁定，但最后未保存的修改未能提交；请解锁核对。"
+                    }
+                }
+                clearSensitiveMemory()
+                editorToken++
+                active = entries.firstOrNull { it.id == record.id } ?: record.copy(title = "", body = "", blocks = emptyList())
+                if (page == Page.EDIT) page = Page.READ
+                securityStatus = warning ?: "已锁定"
+                afterLock()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                securityStatus = "锁定前待办保存未完成，仍保持解锁；请重试。"
+            } finally {
+                password?.fill('\u0000')
+                bytes.values.forEach { it.fill(0) }
+                securityBusy = false; busy = false
+            }
+        }
     }
     override fun onCleared() {
+        checklistController.close()
         clearSensitiveMemory()
         if (closeDatabaseOnClear) CoroutineScope(Dispatchers.IO).launch { writes.withLock { repository.db.close() } }
     }

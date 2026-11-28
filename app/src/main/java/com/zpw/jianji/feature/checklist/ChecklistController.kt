@@ -4,13 +4,17 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.zpw.jianji.feature.editor.ChecklistSaveResult
 import com.zpw.jianji.feature.editor.RecordState
 import com.zpw.jianji.prototype.DocumentBlock
 import com.zpw.jianji.prototype.plainText
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 fun checklistItemKey(blockId: String, itemId: String): String = "$blockId:$itemId"
 
@@ -22,9 +26,14 @@ private data class ToggleRequest(
     val key: String
 )
 
+private sealed interface Command {
+    data class Toggle(val request: ToggleRequest) : Command
+    data class Flush(val done: CompletableDeferred<Unit>) : Command
+}
+
 /**
- * Serializes rapid checkbox clicks. UI state is optimistic, but every save reads the latest
- * active revision and the queue is processed one request at a time.
+ * Serializes rapid checkbox clicks. The queue lives as long as RecordState/ViewModel, not as long
+ * as ReadScreen composition. Every save reads the latest active revision.
  */
 @Stable
 class ChecklistController(
@@ -35,10 +44,18 @@ class ChecklistController(
         private set
     var error by mutableStateOf<String?>(null)
         private set
-    private val queue = Channel<ToggleRequest>(Channel.UNLIMITED)
+    private val queue = Channel<Command>(Channel.UNLIMITED)
+    private var pending = 0
     private val job: Job = scope.launch {
-        for (request in queue) process(request)
+        for (command in queue) {
+            when (command) {
+                is Command.Toggle -> process(command.request)
+                is Command.Flush -> command.done.complete(Unit)
+            }
+        }
     }
+
+    fun hasPending(): Boolean = pending > 0
 
     fun toggle(blockId: String, itemId: String, completed: Boolean) {
         if (state.busy || state.securityBusy) return
@@ -47,11 +64,35 @@ class ChecklistController(
         val request = ToggleRequest(entry.id, blockId, itemId, completed, checklistItemKey(blockId, itemId))
         overrides = overrides + (request.key to completed)
         error = null
-        queue.trySend(request)
+        pending++
+        if (!queue.trySend(Command.Toggle(request)).isSuccess) {
+            pending--
+            overrides = overrides - request.key
+            error = "待办保存队列已关闭，状态未提交；请重新打开记录。"
+        }
+    }
+
+    /** Wait until every request enqueued before this call has been processed. */
+    suspend fun flush() {
+        if (job.isCancelled) return
+        val done = CompletableDeferred<Unit>()
+        if (!queue.trySend(Command.Flush(done)).isSuccess) return
+        val completion = job.invokeOnCompletion { done.complete(Unit) }
+        try {
+            withTimeoutOrNull(30_000) { done.await() }
+        } finally {
+            completion.dispose()
+        }
+    }
+
+    fun clearUi() {
+        overrides = emptyMap()
+        error = null
     }
 
     private suspend fun process(request: ToggleRequest) {
-        val current = state.active ?: return
+        try {
+            val current = state.active ?: return
         if (current.id != request.entryId) {
             overrides = overrides - request.key
             return
@@ -70,22 +111,24 @@ class ChecklistController(
         val blocks = current.document().map { if (it.id == checklist.id) updatedChecklist else it }
         val updated = current.copy(blocks = blocks, body = blocks.plainText())
         try {
-            val saved = state.saveChecklist(updated)
-            val view = if (saved.locked) {
-                saved.copy(title = updated.title, body = updated.body, blocks = updated.blocks)
-            } else saved
-            state.applyChecklistEntry(view)
+            val result: ChecklistSaveResult = state.saveChecklist(updated)
+            state.applyChecklistEntry(result)
             if (overrides[request.key] == request.completed) {
                 overrides = overrides - request.key
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             overrides = emptyMap()
             error = "待办状态保存失败，界面已回到上次保存状态；请重试。"
         }
+        } finally {
+            pending = (pending - 1).coerceAtLeast(0)
+        }
     }
 
     override fun close() {
+        // Let already-enqueued requests drain; the owning ViewModel scope cancels the job if it is destroyed.
         queue.close()
-        job.cancel()
     }
 }

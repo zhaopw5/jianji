@@ -10,7 +10,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -40,6 +45,7 @@ fun ChecklistReadView(
     val completed = items.count { item ->
         overrides[checklistItemKey(checklist.id, item.id)] ?: item.completed
     }
+    var sourceExpanded by remember(checklist.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().testTag("checklist-read"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             "已完成 $completed/${items.size} 项",
@@ -84,12 +90,20 @@ fun ChecklistReadView(
             }
         }
         checklist.sourceText?.takeIf { it.isNotBlank() }?.let { source ->
-            Text(
-                "原始语音记录：$source",
-                style = MaterialTheme.typography.bodySmall,
-                color = Muted,
-                modifier = Modifier.padding(top = 4.dp)
-            )
+            TextButton(
+                onClick = { sourceExpanded = !sourceExpanded },
+                modifier = Modifier.testTag("checklist-source-toggle")
+            ) {
+                Text(if (sourceExpanded) "收起原始语音记录" else "显示原始语音记录")
+            }
+            if (sourceExpanded) {
+                Text(
+                    "原始语音记录：$source",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Muted,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
         }
     }
 }

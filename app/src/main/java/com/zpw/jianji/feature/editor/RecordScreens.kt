@@ -26,7 +26,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.focus.onFocusChanged
 import com.zpw.jianji.feature.settings.BackupViewModel
-import com.zpw.jianji.feature.checklist.ChecklistController
 import com.zpw.jianji.feature.checklist.ChecklistReadView
 import com.zpw.jianji.core.export.ReadableExport
 import android.content.Intent
@@ -88,9 +87,7 @@ fun EditorScreen(state: RecordState, onPickPicture: () -> Unit) {
 @Composable
 fun ReadScreen(state: RecordState, backup: BackupViewModel) {
     val entry = state.active ?: return
-    val checklistScope = rememberCoroutineScope()
-    val checklistController = remember(state, entry.id) { ChecklistController(state, checklistScope) }
-    DisposableEffect(checklistController) { onDispose { checklistController.close() } }
+    val checklistController = state.checklistController
     var menu by remember { mutableStateOf(false) }
     var passwordAction by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf(false) }
