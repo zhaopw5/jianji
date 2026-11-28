@@ -41,7 +41,8 @@ private sealed interface Command {
 @Stable
 class ChecklistController(
     private val state: RecordState,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val flushTimeoutMs: Long = 30_000
 ) : AutoCloseable {
     var overrides by mutableStateOf<Map<String, Boolean>>(emptyMap())
         private set
@@ -91,7 +92,7 @@ class ChecklistController(
         if (!queue.trySend(Command.Flush(done)).isSuccess) return FlushResult.CANCELLED
         val completion = job.invokeOnCompletion { done.complete(Unit) }
         val waited = try {
-            withTimeoutOrNull(30_000) { done.await() }
+            withTimeoutOrNull(flushTimeoutMs) { done.await() }
         } finally {
             completion.dispose()
         }

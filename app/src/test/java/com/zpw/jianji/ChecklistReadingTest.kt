@@ -19,6 +19,7 @@ import com.zpw.jianji.prototype.PreviewEntry
 import com.zpw.jianji.prototype.progress
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -165,6 +166,29 @@ class ChecklistReadingTest {
             }
         } finally {
             password.fill('\u0000'); db.close(); context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun timedOutFlushIsNotReportedAsSuccess() = runBlocking {
+        val name = "checklist-timeout-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(checklist())), 0)
+        val state = RecordState(context, repository)
+        // This dispatcher never runs the actor, so the barrier cannot complete within 1 ms.
+        val blocked = object : CoroutineDispatcher() {
+            override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) = Unit
+        }
+        val scope = CoroutineScope(SupervisorJob() + blocked)
+        val controller = ChecklistController(state, scope, flushTimeoutMs = 1)
+        try {
+            await { state.ready }
+            state.open(saved)
+            controller.toggle("checklist", "i1", true)
+            assertEquals(FlushResult.TIMED_OUT, controller.flush())
+            assertEquals(ChecklistSaveStatus.SAVING, controller.status)
+        } finally {
+            controller.close(); scope.cancel(); db.close(); context.deleteDatabase(name)
         }
     }
 
