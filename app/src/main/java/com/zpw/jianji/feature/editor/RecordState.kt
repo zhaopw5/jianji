@@ -23,6 +23,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
 import com.zpw.jianji.core.security.*
+import com.zpw.jianji.core.checklist.ChecklistLimits
 import com.zpw.jianji.feature.checklist.ChecklistController
 import com.zpw.jianji.feature.checklist.FlushResult
 
@@ -325,6 +326,80 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 beginDraft(entry, true)
             }
         }
+    }
+    fun newChecklist() {
+        if (!ready || busy || imageBusy) return
+        refreshToday()
+        val action = {
+            val checklist = DocumentBlock.Checklist(groups = listOf(ChecklistGroup(items = listOf(ChecklistItem()))))
+            beginDraft(PreviewEntry(UUID.randomUUID().toString(), null, blocks = listOf(checklist)), false)
+        }
+        if (checklistController.hasPending() || checklistController.status == com.zpw.jianji.feature.checklist.ChecklistSaveStatus.FAILED) {
+            withChecklistSettled(action)
+        } else {
+            action()
+        }
+    }
+    fun renameChecklistGroup(blockId: String, groupId: String, title: String) {
+        updateChecklist(blockId) { checklist ->
+            checklist.copy(groups = checklist.groups.map { if (it.id == groupId) it.copy(title = title) else it })
+        }
+    }
+    fun addChecklistGroup(blockId: String) {
+        updateChecklist(blockId) { checklist ->
+            if (checklist.groups.size >= ChecklistLimits.MAX_GROUPS) {
+                saveError = "待办分组已达上限。"; checklist
+            } else checklist.copy(groups = checklist.groups + ChecklistGroup())
+        }
+    }
+    fun removeChecklistGroup(blockId: String, groupId: String) {
+        updateChecklist(blockId) { checklist -> checklist.copy(groups = checklist.groups.filterNot { it.id == groupId }) }
+    }
+    fun addChecklistItem(blockId: String, groupId: String) {
+        updateChecklist(blockId) { checklist ->
+            val total = checklist.groups.sumOf { it.items.size }
+            if (total >= ChecklistLimits.MAX_ITEMS) {
+                saveError = "待办事项已达上限。"; checklist
+            } else checklist.copy(groups = checklist.groups.map {
+                if (it.id == groupId) it.copy(items = it.items + ChecklistItem()) else it
+            })
+        }
+    }
+    fun updateChecklistItemText(blockId: String, itemId: String, text: String) {
+        updateChecklist(blockId) { checklist ->
+            checklist.copy(groups = checklist.groups.map { group ->
+                group.copy(items = group.items.map { if (it.id == itemId) it.copy(text = text) else it })
+            })
+        }
+    }
+    fun updateChecklistItemNote(blockId: String, itemId: String, note: String) {
+        updateChecklist(blockId) { checklist ->
+            checklist.copy(groups = checklist.groups.map { group ->
+                group.copy(items = group.items.map { if (it.id == itemId) it.copy(note = note.ifBlank { null }) else it })
+            })
+        }
+    }
+    fun toggleChecklistItem(blockId: String, itemId: String, completed: Boolean) {
+        updateChecklist(blockId) { checklist ->
+            checklist.copy(groups = checklist.groups.map { group ->
+                group.copy(items = group.items.map { if (it.id == itemId) it.copy(completed = completed) else it })
+            })
+        }
+    }
+    fun removeChecklistItem(blockId: String, itemId: String) {
+        updateChecklist(blockId) { checklist ->
+            checklist.copy(groups = checklist.groups.map { group ->
+                group.copy(items = group.items.filterNot { it.id == itemId })
+            })
+        }
+    }
+    private fun updateChecklist(blockId: String, transform: (DocumentBlock.Checklist) -> DocumentBlock.Checklist) {
+        if (busy || imageBusy) return
+        val current = draftBlocks.firstOrNull { it is DocumentBlock.Checklist && it.id == blockId } as? DocumentBlock.Checklist ?: return
+        val updated = transform(current)
+        if (updated == current) return
+        draftBlocks = draftBlocks.map { if (it.id == blockId) updated else it }
+        changed()
     }
     private fun beginDraft(entry: PreviewEntry, reading: Boolean) {
         editorToken++; checklistController.clearUi(); if (deferredLock == null) sensitiveHidden = false; active = entry; titleState = entry.title; draftBlocks = entry.document().withTextSlots(); draftValues.clear()

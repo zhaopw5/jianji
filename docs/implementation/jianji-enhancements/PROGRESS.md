@@ -34,7 +34,7 @@
 | 08 待办阅读与勾选 | 已完成 | 2026-11-28 | 本轮任务 08 提交 | 定向 ChecklistReadingTest 3/3 + ChecklistViewTest 2/2；全量 35 类 / 119 用例 119/119 |
 | 08-R 复审修复 | 已完成 | 2026-11-28 | 本轮 08-R 提交 | 定向 ChecklistReadingTest 6/6 + ChecklistViewTest 2/2；全量 35 类 / 122 用例 122/122；Lint 0/6/3；构建成功 |
 | 08-R2 保存生命周期修复 | 已完成 | 2026-11-28 | 本轮 08-R2 提交 | 定向 ChecklistReadingTest 11/11 + ChecklistViewTest 2/2；全量 35 类 / 127 用例 127/127；Lint 0/6/3；构建成功 |
-| 09 待办编辑 | 未开始 | | | |
+| 09 待办编辑 | 已完成 | 2026-11-28 | 本轮任务 09 提交 | 定向 ChecklistEditingTest 3/3 + ChecklistViewTest 4/4；全量 36 类 / 132 用例 132/132；Lint 0/6/3；构建成功 |
 | 10 AI 输出契约 | 未开始 | | | |
 | 11 AI 服务接入 | 未开始 | | | |
 | 12 AI 预览与保存 | 未开始 | | | |
@@ -46,6 +46,18 @@
 | 18 真机验收 | 未开始 | | | |
 
 ## 最近一次执行记录
+
+### 任务 09 / 待办清单编辑
+
+- 随手记列表头部新增「＋ 待办清单」，不新增主栏目，不改变原 FAB。
+- `RecordState.newChecklist()` 默认一个空分组、一个空事项；标题沿用记录标题；空白新清单不落库。
+- 新增 `ChecklistEditor`：编辑清单标题/分组名称、增删分组、增删事项、事项文字/备注、勾选完成；原始语音只读折叠。
+- 所有编辑走现有 debounce 自动保存和 revision；加密记录继续 `SecureRecords.saveUnlocked()`。
+- 含 Checklist 的记录在阅读页隐藏「转成日记」；Repository 的既有拒绝逻辑保留。
+- `SensitiveContentGate` 在页面入口统一覆盖 READ/EDIT，后台锁定时 EditorScreen 也不会渲染标题/正文/图片；新增 Compose 遮罩测试。
+- 新增 `ChecklistEditingTest`（空白新清单、CRUD/顺序、加密保存、保存失败保留草稿）和编辑器/隐私遮罩 Compose 测试。
+- 测试：定向 7/7；全量 36 类 / 132 用例 132/132；Lint 0/6/3；构建成功。
+- 未完成：任务 10–18；无真机验收。
 
 ### 任务 08-R2 / 保存生命周期与锁定可见性修复
 

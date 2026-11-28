@@ -97,7 +97,10 @@ private fun EntryList(state: RecordState, diary: Boolean, activePage: Boolean) {
                             TextButton(onClick = { state.month = state.month.minusMonths(1) }, modifier = Modifier.semantics { contentDescription = "上个月" }) { Text("‹", fontSize = 24.sp) }
                             TextButton(onClick = { state.month = state.month.plusMonths(1) }, enabled = state.month < YearMonth.from(state.today), modifier = Modifier.semantics { contentDescription = "下个月" }) { Text("›", fontSize = 24.sp) }
                         }
-                    } else Text("留住一闪而过的念头", style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(vertical = 12.dp))
+                    } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("留住一闪而过的念头", style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+                        TextButton(onClick = state::newChecklist) { Text("＋ 待办清单") }
+                    }
                 }
                 if (visible.isEmpty()) item {
                     Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {

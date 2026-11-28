@@ -7,8 +7,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import com.zpw.jianji.feature.checklist.ChecklistCardSummary
+import com.zpw.jianji.feature.checklist.ChecklistEditor
 import com.zpw.jianji.feature.checklist.ChecklistReadView
+import com.zpw.jianji.feature.editor.SensitiveContentGate
 import com.zpw.jianji.prototype.ChecklistGroup
 import com.zpw.jianji.prototype.ChecklistItem
 import com.zpw.jianji.prototype.DocumentBlock
@@ -61,5 +64,72 @@ class ChecklistViewTest {
         compose.setContent { JianjiTheme { ChecklistCardSummary(checklist()) } }
         compose.onNodeWithText("工作 · 已完成 1/2 项").assertExists()
         compose.onNodeWithText("第一项").assertDoesNotExist()
+    }
+
+    @Test fun sensitiveGateHidesAllContentBeforeLockCompletes() {
+        var hidden by mutableStateOf(true)
+        compose.setContent {
+            JianjiTheme { SensitiveContentGate(hidden) { androidx.compose.material3.Text("私密正文") } }
+        }
+        compose.onNodeWithText("内容已隐藏").assertExists()
+        compose.onNodeWithText("私密正文").assertDoesNotExist()
+        compose.runOnIdle { hidden = false }
+        compose.onNodeWithText("私密正文").assertExists()
+    }
+
+    @Test fun checklistEditorAddsEditsAndDeletesContent() {
+        var checklist by mutableStateOf(DocumentBlock.Checklist(
+            id = "checklist",
+            groups = listOf(ChecklistGroup("group", "", listOf(ChecklistItem("item", ""))))
+        ))
+        var sequence = 0
+        compose.setContent {
+            JianjiTheme {
+                ChecklistEditor(
+                    checklist = checklist,
+                    enabled = true,
+                    onAddGroup = { checklist = checklist.copy(groups = checklist.groups + ChecklistGroup("group-extra")) },
+                    onDeleteGroup = { id -> checklist = checklist.copy(groups = checklist.groups.filterNot { it.id == id }) },
+                    onRenameGroup = { id, title -> checklist = checklist.copy(groups = checklist.groups.map { if (it.id == id) it.copy(title = title) else it }) },
+                    onAddItem = { groupId ->
+                        checklist = checklist.copy(groups = checklist.groups.map {
+                            if (it.id == groupId) it.copy(items = it.items + ChecklistItem("item-${++sequence}")) else it
+                        })
+                    },
+                    onDeleteItem = { id ->
+                        checklist = checklist.copy(groups = checklist.groups.map { it.copy(items = it.items.filterNot { item -> item.id == id }) })
+                    },
+                    onUpdateItemText = { id, text ->
+                        checklist = checklist.copy(groups = checklist.groups.map { group -> group.copy(items = group.items.map { if (it.id == id) it.copy(text = text) else it }) })
+                    },
+                    onUpdateItemNote = { id, note ->
+                        checklist = checklist.copy(groups = checklist.groups.map { group -> group.copy(items = group.items.map { if (it.id == id) it.copy(note = note.ifBlank { null }) else it }) })
+                    },
+                    onToggleItem = { id, completed ->
+                        checklist = checklist.copy(groups = checklist.groups.map { group -> group.copy(items = group.items.map { if (it.id == id) it.copy(completed = completed) else it }) })
+                    }
+                )
+            }
+        }
+        compose.onNodeWithTag("checklist-group-title-group").performTextReplacement("工作")
+        compose.onNodeWithTag("checklist-edit-text-item").performTextReplacement("牛奶")
+        compose.onNodeWithTag("checklist-edit-note-item").performTextReplacement("低脂")
+        compose.runOnIdle {
+            assertEquals("工作", checklist.groups.single().title)
+            assertEquals("牛奶", checklist.groups.single().items.single().text)
+            assertEquals("低脂", checklist.groups.single().items.single().note)
+        }
+        compose.onNodeWithTag("checklist-add-item-group").performClick()
+        compose.onNodeWithTag("checklist-add-group").performClick()
+        compose.runOnIdle {
+            assertEquals(2, checklist.groups.size)
+            assertEquals(2, checklist.groups.first().items.size)
+        }
+        compose.onNodeWithTag("checklist-delete-item-item").performClick()
+        compose.onNodeWithTag("checklist-delete-group-group-extra").performClick()
+        compose.runOnIdle {
+            assertEquals(1, checklist.groups.size)
+            assertEquals(1, checklist.groups.single().items.size)
+        }
     }
 }

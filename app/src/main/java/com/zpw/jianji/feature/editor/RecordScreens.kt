@@ -27,21 +27,47 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.focus.onFocusChanged
 import com.zpw.jianji.feature.settings.BackupViewModel
 import com.zpw.jianji.feature.checklist.ChecklistReadView
+import com.zpw.jianji.feature.checklist.ChecklistEditor
 import com.zpw.jianji.feature.checklist.ChecklistQueueStatus
 import com.zpw.jianji.core.export.ReadableExport
 import android.content.Intent
 
+/** Gate every sensitive record page before any title/body/picture is composed. */
+@Composable
+fun SensitiveContentGate(hidden: Boolean, content: @Composable () -> Unit) {
+    if (hidden) {
+        SensitiveHiddenScreen()
+    } else {
+        content()
+    }
+}
+
+@Composable
+fun SensitiveHiddenScreen() {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp).testTag("sensitive-hidden-screen"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        LockMark()
+        Spacer(Modifier.height(16.dp))
+        Text("内容已隐藏", style = MaterialTheme.typography.titleLarge)
+        Text("锁定完成后可重新解锁查看。", color = Muted)
+    }
+}
+
 @Composable
 fun EditorScreen(state: RecordState, onPickPicture: () -> Unit) {
+    val editingChecklist = state.draftBlocks.any { it is DocumentBlock.Checklist }
     Column(Modifier.fillMaxSize()) {
-        PageHeader(if (state.active?.date != null) "写日记" else "写随手记", state::back) {
+        PageHeader(if (editingChecklist) "编辑待办清单" else if (state.active?.date != null) "写日记" else "写随手记", state::back) {
             Text(state.saveStatus, style = MaterialTheme.typography.bodySmall, color = Pine, modifier = Modifier.padding(end = 16.dp))
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             state.active?.date?.let { Text(it.format(DateTimeFormatter.ofPattern("yyyy年M月d日 · EEEE", Locale.CHINA)), color = Muted, style = MaterialTheme.typography.bodySmall) }
             BasicTextField(value = state.draftTitle, onValueChange = { state.draftTitle = it }, enabled = !state.busy,
                 modifier = Modifier.fillMaxWidth().testTag("editor-title"), textStyle = MaterialTheme.typography.titleLarge.copy(color = Ink), cursorBrush = SolidColor(Pine),
-                decorationBox = { inner -> Box { if (state.draftTitle.isEmpty()) Text("标题（可选）", style = MaterialTheme.typography.titleLarge, color = Muted); inner() } })
+                decorationBox = { inner -> Box { if (state.draftTitle.isEmpty()) Text(if (editingChecklist) "清单标题（可选）" else "标题（可选）", style = MaterialTheme.typography.titleLarge, color = Muted); inner() } })
             HorizontalDivider(color = Line)
             state.draftBlocks.forEach { block ->
                 key(block.id) {
@@ -62,8 +88,18 @@ fun EditorScreen(state: RecordState, onPickPicture: () -> Unit) {
                             }
                         }
                         is DocumentBlock.Picture -> RecordPicture(block, if (state.imageBusy || state.busy) null else { { state.removeDraftPicture(block.id) } }, state.unlockedImages[block.fileName])
-                        // Task 08 replaces this with the checklist editor.
-                        is DocumentBlock.Checklist -> InfoNote("待办清单编辑尚未实现；清单内容暂不在此页显示，其他内容仍会保存。")
+                        is DocumentBlock.Checklist -> ChecklistEditor(
+                            checklist = block,
+                            enabled = !state.busy && !state.imageBusy,
+                            onAddGroup = { state.addChecklistGroup(block.id) },
+                            onDeleteGroup = { state.removeChecklistGroup(block.id, it) },
+                            onRenameGroup = { groupId, title -> state.renameChecklistGroup(block.id, groupId, title) },
+                            onAddItem = { state.addChecklistItem(block.id, it) },
+                            onDeleteItem = { state.removeChecklistItem(block.id, it) },
+                            onUpdateItemText = { itemId, text -> state.updateChecklistItemText(block.id, itemId, text) },
+                            onUpdateItemNote = { itemId, note -> state.updateChecklistItemNote(block.id, itemId, note) },
+                            onToggleItem = { itemId, checked -> state.toggleChecklistItem(block.id, itemId, checked) }
+                        )
                     }
                 }
             }
@@ -106,7 +142,7 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                 TextButton(onClick = { menu = true }, enabled = !state.busy && !state.securityBusy) { Text("更多") }
                 QuietMenu(menu, { menu = false }) {
                     if (!entry.locked) {
-                        if (entry.date == null) QuietMenuItem(text = { Text("转成日记") }, onClick = { menu = false; state.refreshToday(); converting = true })
+                        if (entry.date == null && entry.document().none { it is DocumentBlock.Checklist }) QuietMenuItem(text = { Text("转成日记") }, onClick = { menu = false; state.refreshToday(); converting = true })
                         QuietMenuItem(text = { Text("复制全文") }, onClick = { clipboard.setPrimaryClip(ClipData.newPlainText("简记试用文字", ReadableExport.copyText(entry))); menu = false; notice = if (entry.document().pictureCount() > 0) "已复制文字，图片不包含在剪贴板中。" else "已复制文字" })
                         QuietMenuItem(text = { Text("导出 TXT") }, onClick = { menu = false; backup.pendingTextRecord = entry; exportText.launch("简记_${entry.date ?: entry.id}.txt") })
                         QuietMenuItem(text = { Text("系统分享") }, onClick = {

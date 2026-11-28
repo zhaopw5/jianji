@@ -326,3 +326,16 @@ revision 的关键不是“点击时带一次 revision”，而是**队列中每
 阅读页错误不能因为打开新记录或锁定就清空；Controller 的 `error/failure` 保留，只有新的重试才清除。
 
 08-R2 验证：定向 13/13；全量 35 类 / 127 用例 127/127；Lint 0/6/3；构建成功。
+
+## 任务 09：在现有草稿/保存机制里编辑待办
+
+待办编辑不需要另建表。`ChecklistEditor` 只修改 `draftBlocks` 里的 Checklist，然后调用现有 `changed()`：debounce、revision、冲突处理、加密 `saveUnlocked` 全部自动复用。关键点是：
+- 记录标题继续用 `draftTitle`，分组标题在 Checklist 内；
+- 新清单默认一个空分组/空事项，但空白内容由 Repository 的 `isBlankContent()` 返回 revision 0，所以不会落库；
+- 原始 `sourceText` 只读，默认折叠，不能通过编辑器改写；
+- 含 Checklist 的记录在 UI 和 Repository 两层都拒绝转成日记；
+- 加密编辑仍走 `persistNow()` 内的 `SecureRecords.saveUnlocked()`，不把标题/正文/事项写进普通列。
+
+隐私保护要从**页面入口**统一处理，而不是在每个页面里各写一遍。`SensitiveContentGate` 包住 READ/EDIT，后台锁定请求即使遇到正在执行的保存，也先遮住内容；等保存完成再清 session。Compose 测试验证遮罩隐藏正文，而不是只检查一个布尔变量。
+
+任务 09 验证：定向 7/7；全量 36 类 / 132 用例 132/132；Lint 0/6/3；构建成功。边界：没有真机编辑/后台锁定验收；未实现拖拽排序。

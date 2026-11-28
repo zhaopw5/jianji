@@ -1,0 +1,168 @@
+package com.zpw.jianji
+
+import android.content.Context
+import android.os.Looper
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.zpw.jianji.core.database.JianjiDatabase
+import com.zpw.jianji.core.images.LocalImages
+import com.zpw.jianji.core.repository.RecordRepository
+import com.zpw.jianji.core.security.SecureRecords
+import com.zpw.jianji.feature.editor.RecordState
+import com.zpw.jianji.prototype.ChecklistGroup
+import com.zpw.jianji.prototype.ChecklistItem
+import com.zpw.jianji.prototype.DocumentBlock
+import com.zpw.jianji.prototype.PreviewEntry
+import com.zpw.jianji.prototype.progress
+import java.util.UUID
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.SQLiteMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+@SQLiteMode(SQLiteMode.Mode.NATIVE)
+class ChecklistEditingTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private fun repo(db: JianjiDatabase) = RecordRepository(db) { LocalImages(context).file(it) }
+    private fun await(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + 30_000_000_000
+        while (!condition()) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50))
+            if (System.nanoTime() > deadline) fail("等待待办编辑保存超时")
+            Thread.sleep(10)
+        }
+    }
+
+    @Test fun newChecklistStaysBlankAndCrudPersistsInOrder() = runBlocking {
+        val name = "checklist-edit-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.newChecklist()
+            val id = state.active!!.id
+            var block = state.draftBlocks.filterIsInstance<DocumentBlock.Checklist>().single()
+            val groupId = block.groups.single().id
+            val firstItem = block.groups.single().items.single().id
+            assertNull("空白新清单不能落库", repository.get(id))
+            assertEquals(0 to 0, block.progress())
+
+            state.draftTitle = "本周采购"
+            state.renameChecklistGroup(block.id, groupId, "生活")
+            state.updateChecklistItemText(block.id, firstItem, "牛奶")
+            state.updateChecklistItemNote(block.id, firstItem, "低脂")
+            state.addChecklistItem(block.id, groupId)
+            block = state.draftBlocks.filterIsInstance<DocumentBlock.Checklist>().single()
+            val secondItem = block.groups.single().items.last().id
+            state.updateChecklistItemText(block.id, secondItem, "面包")
+            assertTrue(state.persistNow())
+
+            val saved = repository.get(id)!!
+            assertEquals("本周采购", saved.title)
+            val savedChecklist = saved.document().filterIsInstance<DocumentBlock.Checklist>().single()
+            assertEquals("生活", savedChecklist.groups.single().title)
+            assertEquals(listOf("牛奶", "面包"), savedChecklist.groups.single().items.map { it.text })
+            assertEquals("低脂", savedChecklist.groups.single().items.first().note)
+
+            state.removeChecklistItem(block.id, firstItem)
+            state.addChecklistGroup(block.id)
+            block = state.draftBlocks.filterIsInstance<DocumentBlock.Checklist>().single()
+            val newGroup = block.groups.last()
+            assertEquals(2, block.groups.size)
+            state.addChecklistItem(block.id, newGroup.id)
+            state.renameChecklistGroup(block.id, newGroup.id, "工作")
+            block = state.draftBlocks.filterIsInstance<DocumentBlock.Checklist>().single()
+            state.updateChecklistItemText(block.id, block.groups.last().items.single().id, "写报告")
+            state.persistNow()
+            val after = repository.get(id)!!.document().filterIsInstance<DocumentBlock.Checklist>().single()
+            assertEquals(listOf("面包"), after.groups.first().items.map { it.text })
+            assertEquals("工作", after.groups.last().title)
+            assertEquals("写报告", after.groups.last().items.single().text)
+
+            state.removeChecklistGroup(block.id, newGroup.id)
+            state.persistNow()
+            assertEquals(1, repository.get(id)!!.document().filterIsInstance<DocumentBlock.Checklist>()
+                .single().groups.size)
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun failedEditorSaveKeepsDraftAndReportsError() = runBlocking {
+        val name = "checklist-edit-failure-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val original = DocumentBlock.Checklist(
+            groups = listOf(ChecklistGroup("group", "工作", listOf(ChecklistItem("item", "旧事项"))))
+        )
+        val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(original)), 0)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.open(saved)
+            state.edit()
+            val block = state.draftBlocks.filterIsInstance<DocumentBlock.Checklist>().single()
+            val itemId = block.groups.single().items.single().id
+            state.updateChecklistItemText(block.id, itemId, "未保存的新文字")
+            db.openHelper.writableDatabase.execSQL(
+                "CREATE TRIGGER fail_checklist_edit BEFORE UPDATE ON RecordEntity BEGIN SELECT RAISE(ABORT, 'injected'); END"
+            )
+            assertFalse(state.persistNow())
+            assertTrue(state.saveError != null)
+            assertEquals("未保存的新文字", state.draftBlocks.filterIsInstance<DocumentBlock.Checklist>()
+                .single().groups.single().items.single().text)
+            db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_checklist_edit")
+        } finally {
+            state.lastError = null
+            db.close(); context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun encryptedChecklistEditingUsesSecureSaveAndKeepsSource() = runBlocking {
+        val name = "checklist-edit-encrypted-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val password = "checklist-password-123".toCharArray()
+        val secure = SecureRecords(context, repository)
+        val state = RecordState(context, repository)
+        try {
+            secure.setup(password)
+            val source = "原始会议记录"
+            val original = DocumentBlock.Checklist(
+                groups = listOf(ChecklistGroup("group", "工作", listOf(ChecklistItem("item", "旧事项")))),
+                sourceText = source
+            )
+            val saved = repository.save(PreviewEntry("encrypted-todo", null, blocks = listOf(original)), 0)
+            val sealed = secure.encrypt(saved, password)
+            await { state.ready }
+            state.open(sealed)
+            state.securityAction("unlock", password.copyOf())
+            await { state.unlocked && !state.securityBusy }
+            state.edit()
+            val block = state.draftBlocks.filterIsInstance<DocumentBlock.Checklist>().single()
+            val itemId = block.groups.single().items.single().id
+            state.updateChecklistItemText(block.id, itemId, "新事项")
+            state.updateChecklistItemNote(block.id, itemId, "加密备注")
+            state.persistNow()
+            state.lockSensitive()
+            await { !state.unlocked && !state.securityBusy }
+
+            val locked = repository.get("encrypted-todo")!!
+            assertTrue(locked.locked)
+            assertTrue(locked.blocks.isEmpty())
+            secure.unlock(locked, password).use { unlocked ->
+                val checklist = unlocked.record.document().filterIsInstance<DocumentBlock.Checklist>().single()
+                assertEquals(source, checklist.sourceText)
+                assertEquals("新事项", checklist.groups.single().items.single().text)
+                assertEquals("加密备注", checklist.groups.single().items.single().note)
+            }
+        } finally {
+            password.fill('\u0000'); db.close(); context.deleteDatabase(name)
+        }
+    }
+}
