@@ -39,6 +39,8 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     val checklistController by lazy { ChecklistController(this, viewModelScope) }
     private var sessionPassword: CharArray? = null
     var unlocked by mutableStateOf(false); private set
+    /** UI-only lock overlay: hide plaintext immediately while an already-running save keeps its session. */
+    var sensitiveHidden by mutableStateOf(false); private set
     val unlockedImages = mutableStateMapOf<String, ByteArray>()
     var securityStatus by mutableStateOf<String?>(null)
     var securityBusy by mutableStateOf(false); private set
@@ -237,6 +239,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     fun refreshToday() { today = LocalDate.now(clock) }
     private fun openNow(entry: PreviewEntry) {
         checklistController.clearUi()
+        if (deferredLock == null) sensitiveHidden = false
         active = entry
         page = Page.READ
     }
@@ -324,7 +327,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         }
     }
     private fun beginDraft(entry: PreviewEntry, reading: Boolean) {
-        editorToken++; checklistController.clearUi(); active = entry; titleState = entry.title; draftBlocks = entry.document().withTextSlots(); draftValues.clear()
+        editorToken++; checklistController.clearUi(); if (deferredLock == null) sensitiveHidden = false; active = entry; titleState = entry.title; draftBlocks = entry.document().withTextSlots(); draftValues.clear()
         LocalImages.protectDraft(draftBlocks.filterIsInstance<DocumentBlock.Picture>().map { it.fileName })
         localVersion = 0; committedVersion = 0; savedVersionState = 0; localVersionState = 0
         saveError = null; saveConflict = false; imageStatus = null; returnToRead = reading
@@ -652,7 +655,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                     if (generation != securityGeneration) { securityStatus = "页面已离开，解锁结果已清理。"; return@launch }
                     sessionPassword?.fill('\u0000'); sessionPassword = password.copyOf()
                     unlockedImages.values.forEach { it.fill(0) }; unlockedImages.clear(); unlockedImages.putAll(result.images)
-                    active = result.record; unlocked = true; lastInteraction = System.currentTimeMillis()
+                    active = result.record; unlocked = true; sensitiveHidden = false; lastInteraction = System.currentTimeMillis()
                     pendingUnlock = null
                     securityStatus = "已解锁，仅当前页面有效"
                 } else {
@@ -676,6 +679,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         }
     }
     private fun clearSensitiveMemory() {
+        sensitiveHidden = false
         sessionPassword?.fill('\u0000'); sessionPassword = null; unlocked = false
         unlockedImages.values.forEach { it.fill(0) }; unlockedImages.clear()
         titleState = ""; draftBlocks = listOf(DocumentBlock.Text()); draftValues.clear(); focusedTextId = null; focusRequestId = null
@@ -688,6 +692,8 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     fun lockSensitive(afterLock: () -> Unit = {}) {
         if (!unlocked) return
         if (busy || securityBusy) {
+            // Hide the plaintext now; keep the session alive only for the already-running operation.
+            sensitiveHidden = true
             deferredLock = afterLock
             return
         }

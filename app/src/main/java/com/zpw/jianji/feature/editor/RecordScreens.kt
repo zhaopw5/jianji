@@ -129,7 +129,7 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             if(state.securityBusy) InfoNote("正在处理加密操作，请稍候…")
             entry.date?.let { Text(it.format(DateTimeFormatter.ofPattern("yyyy年M月d日 · EEEE", Locale.CHINA)), color = Muted, style = MaterialTheme.typography.bodySmall) }
-            if (entry.locked && !state.unlocked) {
+            if (entry.locked && (!state.unlocked || state.sensitiveHidden)) {
                 Spacer(Modifier.height(48.dp))
                 LockMark(Modifier.align(Alignment.CenterHorizontally))
                 Text(if (entry.date != null) "这篇日记已加密" else "这条随手记已加密", style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -145,16 +145,20 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                         is DocumentBlock.Checklist -> ChecklistReadView(
                             checklist = block,
                             overrides = checklistController.overrides,
-                            enabled = !state.busy && !state.securityBusy,
+                            enabled = !state.busy && !state.securityBusy && !state.sensitiveHidden,
                             onToggle = checklistController::toggle
                         )
                     }
                 }
-                ChecklistQueueStatus(checklistController.status, checklistController.error)
+                val hasChecklist = entry.document().any { it is DocumentBlock.Checklist }
+                if (hasChecklist) {
+                    ChecklistQueueStatus(checklistController.status, checklistController.error)
+                } else {
+                    Text("已保存到本机", style = MaterialTheme.typography.bodySmall, color = Muted)
+                }
                 if (entry.body.isBlank() && entry.document().pictureCount() == 0) Text("暂无正文", color = Muted)
                 HorizontalDivider(color = Line)
-                Text("已保存到本机", style = MaterialTheme.typography.bodySmall, color = Muted)
-                if (entry.document().pictureCount() > 0) Text("TXT 和文字分享只包含图片位置提示；完整图片请使用数据管理中的 JSON 或 ZIP 导出。", style = MaterialTheme.typography.bodySmall, color = Muted)
+                if (!hasChecklist && entry.document().pictureCount() > 0) Text("TXT 和文字分享只包含图片位置提示；完整图片请使用数据管理中的 JSON 或 ZIP 导出。", style = MaterialTheme.typography.bodySmall, color = Muted)
                 if (!entry.locked) backup.status?.let { InfoNote(it) }
             }
         }

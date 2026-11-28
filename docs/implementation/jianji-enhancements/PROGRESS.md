@@ -33,7 +33,7 @@
 | 07-R 复审修复 | 已完成 | 2026-11-28 | 本轮 07-R 提交 | 定向 ReadableChecklistExportTest 5/5；全量 33 类 / 114 用例 114/114；Lint 0/6/3；构建成功 |
 | 08 待办阅读与勾选 | 已完成 | 2026-11-28 | 本轮任务 08 提交 | 定向 ChecklistReadingTest 3/3 + ChecklistViewTest 2/2；全量 35 类 / 119 用例 119/119 |
 | 08-R 复审修复 | 已完成 | 2026-11-28 | 本轮 08-R 提交 | 定向 ChecklistReadingTest 6/6 + ChecklistViewTest 2/2；全量 35 类 / 122 用例 122/122；Lint 0/6/3；构建成功 |
-| 08-R2 保存生命周期修复 | 已完成 | 2026-11-28 | 本轮 08-R2 提交 | 定向 ChecklistReadingTest 10/10 + ChecklistViewTest 2/2；全量 35 类 / 126 用例 126/126；Lint 0/6/3；构建成功 |
+| 08-R2 保存生命周期修复 | 已完成 | 2026-11-28 | 本轮 08-R2 提交 | 定向 ChecklistReadingTest 11/11 + ChecklistViewTest 2/2；全量 35 类 / 127 用例 127/127；Lint 0/6/3；构建成功 |
 | 09 待办编辑 | 未开始 | | | |
 | 10 AI 输出契约 | 未开始 | | | |
 | 11 AI 服务接入 | 未开始 | | | |
@@ -51,9 +51,10 @@
 
 - `flush()` 返回 `COMPLETED/FAILED/TIMED_OUT/CANCELLED`，不再忽略 `withTimeoutOrNull` 结果；Controller 暴露 `status`，阅读页显示保存中/已保存/保存失败，失败信息不随页面切换或锁定静默清除。
 - `back()`、`open()`、`edit()`、`newEntry()` 先等待已入队待办完成再切换；切换期间到达的打开请求会排队，避免用旧 active 读取/编辑。
-- 加密记录锁定/切后台时先 `hideSensitiveView()` 隐藏明文并禁用操作，再排空已接受的保存；完成后才清 session/active。`busy/securityBusy` 期间的锁定请求改为 deferred，不会永久丢弃。
+- 加密记录锁定/切后台时先 `sensitiveHidden` 立即隐藏明文并禁用操作，再排空已接受的保存；完成后才清 session/active。`busy/securityBusy` 期间的锁定请求立即隐藏并 deferred，不会永久丢弃。
+- `flush` 超时/取消/未成功处理的请求都会记录失败，不会误标 SAVED；Checklist 阅读页统一显示待办保存状态，不再同时显示“已保存到本机”。
 - 新增测试：快速勾选后返回并打开另一条、立即编辑等待最新状态、后台锁定立即隐藏、保存失败/队列失败不误报成功。
-- 测试：定向 12/12；全量 35 类 / 126 用例 126/126；Lint 0/6/3；构建成功。
+- 测试：定向 13/13；全量 35 类 / 127 用例 127/127；Lint 0/6/3；构建成功。
 - 未完成：任务 09；无真机验收。
 
 ### 任务 08-R / 加密内存与队列生命周期修复

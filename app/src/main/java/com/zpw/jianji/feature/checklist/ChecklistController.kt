@@ -65,7 +65,7 @@ class ChecklistController(
     fun hasPending(): Boolean = pending > 0
 
     fun toggle(blockId: String, itemId: String, completed: Boolean) {
-        if (state.busy || state.securityBusy) return
+        if (state.busy || state.securityBusy || state.sensitiveHidden) return
         val entry = state.active ?: return
         if (entry.locked && !state.unlocked) return
         if (!hasPending()) {
@@ -87,9 +87,9 @@ class ChecklistController(
 
     /** Wait for all requests enqueued before this call and report the real result. */
     suspend fun flush(): FlushResult {
-        if (job.isCancelled) return FlushResult.CANCELLED
+        if (job.isCancelled) return cancelledFlush()
         val done = CompletableDeferred<Unit>()
-        if (!queue.trySend(Command.Flush(done)).isSuccess) return FlushResult.CANCELLED
+        if (!queue.trySend(Command.Flush(done)).isSuccess) return cancelledFlush()
         val completion = job.invokeOnCompletion { done.complete(Unit) }
         val waited = try {
             withTimeoutOrNull(flushTimeoutMs) { done.await() }
@@ -97,11 +97,30 @@ class ChecklistController(
             completion.dispose()
         }
         return when {
-            job.isCancelled -> FlushResult.CANCELLED
-            waited == null -> FlushResult.TIMED_OUT
+            job.isCancelled -> cancelledFlush()
+            waited == null -> {
+                failure = "待办保存超时；未确认全部保存。"
+                error = failure
+                status = ChecklistSaveStatus.FAILED
+                FlushResult.TIMED_OUT
+            }
             failure != null -> FlushResult.FAILED
             else -> FlushResult.COMPLETED
         }
+    }
+
+    private fun cancelledFlush(): FlushResult {
+        failure = "待办保存已取消；未确认全部保存。"
+        error = failure
+        status = ChecklistSaveStatus.FAILED
+        return FlushResult.CANCELLED
+    }
+
+    private fun markNotProcessed(message: String, key: String) {
+        overrides = overrides - key
+        failure = message
+        error = message
+        status = ChecklistSaveStatus.FAILED
     }
 
     fun clearUi() {
@@ -112,15 +131,18 @@ class ChecklistController(
 
     private suspend fun process(request: ToggleRequest) {
         try {
-            val current = state.active ?: return
+            val current = state.active ?: run {
+                markNotProcessed("待办保存失败：记录已关闭，请求未提交。", request.key)
+                return
+            }
             if (current.id != request.entryId) {
-                overrides = overrides - request.key
+                markNotProcessed("待办保存失败：已切换记录，请求未提交。", request.key)
                 return
             }
             val checklist = current.document().filterIsInstance<DocumentBlock.Checklist>()
                 .firstOrNull { it.id == request.blockId }
             if (checklist == null) {
-                overrides = overrides - request.key
+                markNotProcessed("待办保存失败：清单已不存在，请求未提交。", request.key)
                 return
             }
             val updatedChecklist = checklist.copy(groups = checklist.groups.map { group ->

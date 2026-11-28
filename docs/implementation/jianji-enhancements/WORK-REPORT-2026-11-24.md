@@ -56,7 +56,7 @@
 | 07-R 可读导出边界修复 | 完成 | 空白事项过滤、source 末尾空白保留 | 定向 5/5；全量 114/114 |
 | 08 待办阅读与快速勾选 | 完成 | 分组阅读、复选框、进度、首页摘要、快速保存队列 | 定向 5/5；全量 119/119 |
 | 08-R 加密内存与队列修复 | 完成 | 密文 entries、锁定等待队列、原始语音折叠 | 定向 8/8；全量 122/122 |
-| 08-R2 保存生命周期修复 | 完成 | 导航等待队列、锁定先隐藏、flush 四态、页面保存状态 | 定向 12/12；全量 126/126 |
+| 08-R2 保存生命周期修复 | 完成 | 导航等待队列、锁定先隐藏、flush 四态、页面保存状态 | 定向 13/13；全量 127/127 |
 
 ## 4. 任务 01：基线审查
 
@@ -155,10 +155,10 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 
 | 项目 | 结果 |
 |---|---|
-| 全量单元测试 | 35 类 / 126 用例，126 通过，0 失败 |
+| 全量单元测试 | 35 类 / 127 用例，127 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,312,290 字节，SHA-256 `BD28F63D480EE477A4EB4C76E4AC2497CB2E58329B9BCE1381C615A672EEDCFD` |
+| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,312,782 字节，SHA-256 `AF65260DB0CD95897CCE56F273717406ECDC016E8DDA17BF6498351FDBD2FBA9` |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -402,12 +402,12 @@ APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC70
 
 ### 16.3 测试
 
-- `ChecklistReadingTest` 10 个用例：快速连续勾选、新 State 重读、加密保存、故障回滚、离开后打开另一条、立即编辑、后台锁定、关闭队列排空。
+- `ChecklistReadingTest` 11 个用例：快速连续勾选、新 State 重读、加密保存、故障回滚、离开后打开另一条、立即编辑、后台锁定、关闭队列排空。
 - `ChecklistViewTest` 2 个用例：阅读页进度/复选框/原始语音折叠、首页摘要不展开事项。
-- 定向：12/12。
-- 强制全量：35 个测试类 / 126 个用例，126/126 通过。
+- 定向：13/13。
+- 强制全量：35 个测试类 / 127 个用例，127/127 通过。
 - Lint：0 errors / 6 warnings / 3 hints；`scripts/build.ps1` 成功。
-- APK：`dist/jianji-0.6.1-preview-debug.apk`，27,312,290 字节，SHA-256 `BD28F63D480EE477A4EB4C76E4AC2497CB2E58329B9BCE1381C615A672EEDCFD`。
+- APK：`dist/jianji-0.6.1-preview-debug.apk`，27,312,782 字节，SHA-256 `AF65260DB0CD95897CCE56F273717406ECDC016E8DDA17BF6498351FDBD2FBA9`。
 
 ### 16.4 边界
 
@@ -441,9 +441,9 @@ APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC70
 | 普通记录快速勾选后返回/打开另一条会丢请求 | `back/open/edit/newEntry` 先等待 Controller 队列排空；切换期间到达的打开请求排队，避免用旧 active 打开 |
 | 快速勾选后立即编辑读到旧状态 | `edit()` 先 flush，再以更新后的 active 构建编辑器；不会复制旧 Checklist |
 | 锁定后明文界面仍等待 flush | 加密锁定/后台先 `hideSensitiveView()`：立即隐藏并禁止新操作，再排空已接受保存；active 直到保存完成才清空 |
-| busy/securityBusy 永久忽略锁定 | 锁定请求在其它操作期间改为 deferred，操作 finally 后重新触发 |
-| flush 忽略超时/失败 | `FlushResult` 区分 COMPLETED/FAILED/TIMED_OUT/CANCELLED；`withTimeoutOrNull` 返回值被检查 |
-| 保存状态不可见 | Controller 暴露 `status`，阅读页显示“待办保存中…/待办已保存/待办保存失败”；错误不随页面/锁定静默清除 |
+| busy/securityBusy 永久忽略锁定 | 锁定请求期间立即设置 `sensitiveHidden` 隐藏明文，同时把锁定排队；操作 finally 后重新触发，结束时清理会话 |
+| flush 忽略超时/失败 | `FlushResult` 区分 COMPLETED/FAILED/TIMED_OUT/CANCELLED；超时/取消会记录失败，未成功处理的请求不会标记 SAVED |
+| 保存状态不可见/矛盾 | Controller 暴露 `status`，Checklist 阅读页只显示“待办保存中…/待办已保存/待办保存失败”，不再同时显示“已保存到本机”；错误不随页面/锁定静默清除 |
 
 新增测试：
 
@@ -453,7 +453,7 @@ APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC70
 - 保存失败时 `flush` 返回 FAILED，状态不误报成功；
 - 短超时测试确认 `flush` 返回 TIMED_OUT，不误报完成。
 
-08-R2 验证：定向 12/12；全量 35 类 / 126 用例 126/126；Lint 0/6/3；构建成功。
+08-R2 验证：定向 13/13；全量 35 类 / 127 用例 127/127；Lint 0/6/3；构建成功。
 
 ## 17. 未开始
 

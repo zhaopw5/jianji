@@ -186,9 +186,41 @@ class ChecklistReadingTest {
             state.open(saved)
             controller.toggle("checklist", "i1", true)
             assertEquals(FlushResult.TIMED_OUT, controller.flush())
-            assertEquals(ChecklistSaveStatus.SAVING, controller.status)
+            assertEquals(ChecklistSaveStatus.FAILED, controller.status)
+            assertNotNull(controller.error)
         } finally {
             controller.close(); scope.cancel(); db.close(); context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun backgroundLockWhileBusyHidesImmediatelyAndClearsAfterSave() = runBlocking {
+        val name = "checklist-busy-lock-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val password = "checklist-password-123".toCharArray()
+        val secure = SecureRecords(context, repository)
+        val state = RecordState(context, repository)
+        try {
+            secure.setup(password)
+            val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(DocumentBlock.Text("私密正文"))), 0)
+            val sealed = secure.encrypt(saved, password)
+            await { state.ready }
+            state.open(sealed)
+            state.securityAction("unlock", password.copyOf())
+            await { state.unlocked && !state.securityBusy }
+            state.edit()
+            val textId = state.draftBlocks.filterIsInstance<DocumentBlock.Text>().first().id
+            state.updateText(textId, androidx.compose.ui.text.input.TextFieldValue("修改后的私密正文"))
+            state.finishEditing()
+            // finishEditing owns busy; a background request must hide the UI immediately without
+            // cancelling that in-flight save.
+            state.onBackground()
+            assertTrue(state.sensitiveHidden)
+            await { !state.unlocked && !state.securityBusy && !state.busy }
+            assertFalse(state.sensitiveHidden)
+            assertEquals("", state.active!!.body)
+        } finally {
+            password.fill('\u0000'); db.close(); context.deleteDatabase(name)
         }
     }
 
