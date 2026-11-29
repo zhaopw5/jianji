@@ -34,7 +34,6 @@ import com.zpw.jianji.core.search.LocalSearch
 import com.zpw.jianji.core.search.LocalSearchHit
 import com.zpw.jianji.core.search.SearchRecordType
 import com.zpw.jianji.ui.*
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
 import java.time.Instant

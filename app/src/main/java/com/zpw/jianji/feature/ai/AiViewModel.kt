@@ -284,4 +284,3 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
 
 internal fun organizeConfigChanged(current: SavedConnection?, pending: SavedConnection?): Boolean =
     current == null || pending == null || current.connection != pending.connection || current.apiKey != pending.apiKey
-

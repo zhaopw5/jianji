@@ -1,6 +1,6 @@
-# 简记增量功能工作报告（任务 01–16）
+# 简记增量功能工作报告（任务 01–17）
 
-- 报告日期：2026-11-24（2026-11-29 更新任务 05–16）
+- 报告日期：2026-11-24（2026-11-29 更新任务 05–17）
 - 审查范围：审查者提供的 `docs/implementation/jianji-enhancements/` 指导书中的任务 01–10，以及 08-R/08-R2 复审修复
 - 当前分支：`work/record-encryption`
 - 代码提交：任务 03/04 `affad71`；任务 08-R `ce7469d`；08-R2 随本轮提交推送
@@ -81,6 +81,7 @@
 | 13-R 搜索刷新 | 完成 | snapshotFlow/collectLatest/250ms；内容变化刷新 | 定向通过 |
 | 15-R 字素兼容 | 完成 | SDK 26/35；NBSP 排除 | 定向通过 |
 | 16 文档同步 | 完成 | README/design/ai-guide/learning/进度 | 文档-only |
+| 17 集成回归 | 完成（主机） | 全量/Lint/APK/schema/集成 | 43 类 / 173 用例 173/173 |
 
 ## 4. 任务 01：基线审查
 
@@ -179,10 +180,10 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 
 | 项目 | 结果 |
 |---|---|
-| 全量单元测试 | 41 类 / 165 用例，165 通过，0 失败 |
+| 全量单元测试 | 43 类 / 173 用例，173 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,257,932 字节，SHA-256 `9CE6080665A3C77D30A3E24C1D5C879845416222C349A0FB8261F0F5CD256CB1` |
+| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,319,896 字节，SHA-256 `1EEF9D39B9A955281D8FB5EAE2B2A403C66AA9ADD922CFFDF6C29E38DE26807F` |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -622,6 +623,17 @@ APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC70
 - 任务 16：README 更新 AI 整理/搜索/字数及隐私边界；design 增加实现决定；ai-guide 增加连接配置、确认快照、Mock 测试边界；learning 增加快照/刷新/Unicode 经验。
 - 任务 17 数据待最终全量、Lint、构建回填。
 
-## 31. 未开始
+## 31. 任务 17 主机集成回归（2026-11-29）
 
-任务 17 验证与任务 18 真机验收未完成。任务 18 不能用 Robolectric 替代。
+- 强制全量：43 类 / 173 用例 173/173，0 失败。
+- Lint：0 errors / 6 warnings / 3 hints。
+- Debug APK 构建成功：`dist/jianji-0.6.1-preview-debug.apk`，27,319,896 字节，SHA-256 `1EEF9D39B9A955281D8FB5EAE2B2A403C66AA9ADD922CFFDF6C29E38DE26807F`。
+- 版本：versionCode 12 / versionName `0.6.1-preview`。
+- 数据库 schema 无变化：`d8c8c50..HEAD` 下 `app/schemas` 与 database 源码无 diff。
+- 集成检查：AI、搜索、字数变更未改加密/备份/导出格式；原有功能测试通过。
+- 详细报告：[verification-task12-17.md](../../verification-task12-17.md)。
+- 真机清单：[PHONE-CHECK-task12-17.md](../../PHONE-CHECK-task12-17.md)；**未执行任务 18 真机验收**。
+
+## 32. 未开始
+
+任务 18 真机验收未开始。不能用 Robolectric 替代真实 Android 设备验证；不得宣称真机验收完成。

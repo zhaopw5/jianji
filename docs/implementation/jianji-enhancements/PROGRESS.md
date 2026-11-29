@@ -52,7 +52,7 @@
 | 13-R 搜索刷新 | 已完成 | 2026-11-29 | `6f2872a` | snapshotFlow + collectLatest + 250ms；同数量内容变化刷新 |
 | 15-R 字素兼容性 | 已完成 | 2026-11-29 | `5bbd0c2` | SDK 26/35 家庭/肤色/旗帜/组合字符；NBSP 排除 |
 | 16 文档同步 | 已完成 | 2026-11-29 | 本任务文档提交 | README/design/ai-guide/learning/PROGRESS 更新 |
-| 17 集成回归 | 进行中 | 2026-11-29 | 本任务 | 全量/Lint/构建后回填 |
+| 17 集成回归 | 已完成（主机） | 2026-11-29 | 本任务报告 | 全量 43 类 / 173 用例 173/173；Lint 0/6/3；APK `1EEF9D39…26807F`；schema 无变化；真机未验收 |
 | 16 文档同步 | 未开始 | | | |
 | 17 集成回归 | 未开始 | | | |
 | 18 真机验收 | 未开始 | | | |
@@ -65,7 +65,8 @@
 - 13-R `6f2872a`：首页搜索用 `snapshotFlow(query, entries)` + `collectLatest` + 250ms 防抖；额外监听 entries 内容立即失效旧结果；新增同数量内容更新测试。
 - 15-R `5bbd0c2`：SDK 26 与 35 字素测试；NBSP/figure space 等 Unicode 空白不计。
 - 任务 16：同步 README、design、ai-guide、learning、PROGRESS/WORK-REPORT；明确 Mock 测试不等于真实 AI/真机。
-- 任务 17 尚在执行，最终全量/Lint/APK 数据待回填。
+- 任务 17：主机集成验证完成，全量 43 类 / 173 用例 173/173；Lint 0/6/3；Debug APK 构建成功；数据库 schema 无变化；真机验收仍未执行。
+- 验证报告：[verification-task12-17.md](../../verification-task12-17.md)；真机清单：[PHONE-CHECK-task12-17.md](../../PHONE-CHECK-task12-17.md)。
 
 ### 任务 12–15 功能批次
 
