@@ -23,6 +23,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
 import com.zpw.jianji.core.security.*
+import com.zpw.jianji.core.ai.AiOrganizeDraft
 import com.zpw.jianji.core.checklist.ChecklistLimits
 import com.zpw.jianji.feature.checklist.ChecklistController
 import com.zpw.jianji.feature.checklist.FlushResult
@@ -403,12 +404,33 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     }
 
     /**
-     * Applies an AI preview only after the user explicitly confirms. The original draft is restored
-     * if persistence fails, and the active record/revision must still match the preview source.
+     * Saves the current draft before an AI request and freezes the values that the eventual
+     * preview must still match. The service sends only organizeSourceText(), not the title.
+     */
+    suspend fun prepareAiOrganize(): AiOrganizeDraft? {
+        if (!ready || page != Page.EDIT || busy || imageBusy) return null
+        val entry = active ?: return null
+        if (entry.locked || entry.date != null || draftBlocks.any { it is DocumentBlock.Checklist }) return null
+        debounce?.cancel()
+        if (!persistNow()) return null
+        val saved = active ?: return null
+        return AiOrganizeDraft(
+            entryId = saved.id,
+            revision = saved.revision,
+            localVersion = localVersion,
+            title = draftTitle,
+            sourceText = draftBlocks.organizeSourceText()
+        )
+    }
+
+    /**
+     * Applies an AI preview only after the user explicitly confirms. All request-start snapshot
+     * values must still match; the original draft is restored if persistence fails.
      */
     suspend fun applyOrganizedChecklist(
         entryId: String,
         expectedRevision: Long,
+        expectedLocalVersion: Long,
         title: String,
         checklist: DocumentBlock.Checklist,
         sourceText: String,
@@ -416,7 +438,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     ): Boolean {
         val current = active ?: return false
         if (page != Page.EDIT || busy || imageBusy) return false
-        if (current.id != entryId || current.revision != expectedRevision || current.locked) return false
+        if (current.id != entryId || current.revision != expectedRevision || localVersion != expectedLocalVersion || current.locked) return false
         val oldTitle = titleState
         val oldBlocks = draftBlocks
         val oldValues = draftValues.toMap()

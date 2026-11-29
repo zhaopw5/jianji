@@ -18,8 +18,7 @@ class ChatSession(val id: String = UUID.randomUUID().toString()) {
     val turns = mutableStateListOf<ChatTurn>()
 }
 
-class AiViewModel(application: Application) : AndroidViewModel(application) {
-    private val store = ConnectionStore(application)
+class AiViewModel(application: Application) : AndroidViewModel(application) {    private val store = ConnectionStore(application)
     private val client = AiClient()
     private val diagnostics = DiagnosticStore(application)
     private val organizeService = ChecklistOrganizeService(client, diagnostics)
@@ -44,6 +43,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     var organizeError by mutableStateOf<String?>(null)
         private set
     private var organizeJob: Job? = null
+    private var pendingOrganizeConfig: SavedConnection? = null
     var chatStatus by mutableStateOf<String?>(null)
         private set
     var busy by mutableStateOf(false)
@@ -157,11 +157,43 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         busy = false; configBusy = false
     }
 
+    /** Binds the confirmation dialog to the connection that was visible when it opened. */
+    fun beginOrganizeConsent(): AiConnection? {
+        val config = saved ?: run { organizeError = "请先在 AI 助手中保存连接配置。"; return null }
+        pendingOrganizeConfig = config
+        return config.connection
+    }
+
+    /** Captures the connection snapshot without exposing the API key to Compose. */
+    fun createConsentSnapshot(draft: AiOrganizeDraft): AiOrganizeConsent? {
+        val config = saved ?: run { organizeError = "请先在 AI 助手中保存连接配置。"; return null }
+        if (pendingOrganizeConfig != null && organizeConfigChanged(config, pendingOrganizeConfig)) {
+            pendingOrganizeConfig = null
+            organizeError = "AI 连接配置已变化，请重新确认。"
+            return null
+        }
+        pendingOrganizeConfig = config
+        return AiOrganizeConsent(
+            entryId = draft.entryId,
+            revision = draft.revision,
+            localVersion = draft.localVersion,
+            title = draft.title,
+            sourceText = draft.sourceText,
+            connection = config.connection
+        )
+    }
+
     /** Starts AI organizing only after the UI has shown endpoint consent. It never saves a record. */
-    fun organize(entry: PreviewEntry, timeoutMs: Long = 60_000) {
+    fun organize(consent: AiOrganizeConsent, timeoutMs: Long = 60_000) {
         if (organizeBusy) return
         val config = saved ?: run {
             organizeError = "请先在 AI 助手中保存连接配置。"
+            return
+        }
+        val pending = pendingOrganizeConfig
+        if (organizeConfigChanged(config, pending) || config.connection != consent.connection) {
+            pendingOrganizeConfig = null
+            organizeError = "AI 连接配置已变化，请重新确认。"
             return
         }
         organizeError = null
@@ -169,6 +201,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         organizeBusy = true
         organizeJob = viewModelScope.launch {
             try {
+                val entry = PreviewEntry(
+                    id = consent.entryId,
+                    date = null,
+                    title = consent.title,
+                    blocks = listOf(com.zpw.jianji.prototype.DocumentBlock.Text(consent.sourceText)),
+                    revision = consent.revision
+                )
                 when (val result = organizeService.organize(config, entry, consentConfirmed = true, timeoutMs = timeoutMs)) {
                     is OrganizeResult.Success -> organizePreview = result.checklist
                     is OrganizeResult.Failure -> organizeError = result.message
@@ -188,6 +227,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         organizeJob = null
         organizeBusy = false
         organizeError = "已取消 AI 整理。"
+        pendingOrganizeConfig = null
     }
 
     fun clearOrganize() {
@@ -196,6 +236,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         organizeBusy = false
         organizePreview = null
         organizeError = null
+        pendingOrganizeConfig = null
     }
 
     fun organizeDestination(): String? = saved?.let { runCatching { organizeService.destination(it) }.getOrNull() }
@@ -240,3 +281,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     }
     override fun onCleared() { call?.cancel() }
 }
+
+internal fun organizeConfigChanged(current: SavedConnection?, pending: SavedConnection?): Boolean =
+    current == null || pending == null || current.connection != pending.connection || current.apiKey != pending.apiKey
+

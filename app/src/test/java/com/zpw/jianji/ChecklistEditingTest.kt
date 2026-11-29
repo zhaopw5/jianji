@@ -2,10 +2,12 @@ package com.zpw.jianji
 
 import android.content.Context
 import android.os.Looper
+import android.graphics.Bitmap
 import androidx.room.Room
+import androidx.compose.ui.text.input.TextFieldValue
+import com.zpw.jianji.core.images.LocalImages
 import androidx.test.core.app.ApplicationProvider
 import com.zpw.jianji.core.database.JianjiDatabase
-import com.zpw.jianji.core.images.LocalImages
 import com.zpw.jianji.core.repository.RecordRepository
 import com.zpw.jianji.core.security.SecureRecords
 import com.zpw.jianji.feature.editor.RecordState
@@ -14,6 +16,7 @@ import com.zpw.jianji.prototype.ChecklistItem
 import com.zpw.jianji.prototype.DocumentBlock
 import com.zpw.jianji.prototype.PreviewEntry
 import com.zpw.jianji.prototype.progress
+import com.zpw.jianji.prototype.organizeSourceText
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -39,6 +42,54 @@ class ChecklistEditingTest {
         }
     }
 
+    @Test fun aiSnapshotRejectsDraftChangeAndStaleRevision() = runBlocking {
+        val name = "checklist-ai-stale-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(DocumentBlock.Text("原文内容"))), 0)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.open(saved); state.edit()
+            val draft = state.prepareAiOrganize()!!
+            state.updateText(state.draftBlocks.filterIsInstance<DocumentBlock.Text>().single().id, TextFieldValue("用户修改后"))
+            val checklist = DocumentBlock.Checklist(groups = listOf(ChecklistGroup("g", "工作", listOf(ChecklistItem("i", "任务")))))
+            assertFalse(state.applyOrganizedChecklist(draft.entryId, draft.revision, draft.localVersion, "旧结果", checklist, draft.sourceText, ""))
+            assertEquals("用户修改后", state.draftBlocks.filterIsInstance<DocumentBlock.Text>().single().text)
+            assertFalse(state.applyOrganizedChecklist(draft.entryId, draft.revision + 1, draft.localVersion, "旧结果", checklist, draft.sourceText, ""))
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun aiSnapshotSourceFiltersBlankTextAndIgnoresPicturePositions() = runBlocking {
+        val name = "checklist-ai-source-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val images = LocalImages(context)
+        val imageName = UUID.randomUUID().toString() + ".png"
+        Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).also { bitmap ->
+            images.file(imageName).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+        }
+        val blocks = listOf(
+            DocumentBlock.Picture(imageName),
+            DocumentBlock.Text(""),
+            DocumentBlock.Text("第一段"),
+            DocumentBlock.Picture(imageName),
+            DocumentBlock.Text("   "),
+            DocumentBlock.Text("第二段"),
+            DocumentBlock.Picture(imageName)
+        )
+        val saved = repository.save(PreviewEntry("todo", null, blocks = blocks), 0)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.open(saved); state.edit()
+            val draft = state.prepareAiOrganize()!!
+            assertEquals("第一段\n\n第二段", draft.sourceText)
+            assertEquals("第一段\n\n第二段", state.draftBlocks.organizeSourceText())
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
     @Test fun aiPreviewSavePersistsSourceGroupsAndSupplement() = runBlocking {
         val name = "checklist-ai-save-${UUID.randomUUID()}.db"
         val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
@@ -49,18 +100,19 @@ class ChecklistEditingTest {
             await { state.ready }
             state.open(saved)
             state.edit()
-            val current = state.active!!
+            val draft = state.prepareAiOrganize()!!
             val checklist = DocumentBlock.Checklist(
                 id = "ai-checklist",
                 groups = listOf(ChecklistGroup("ai-group", "工作", listOf(ChecklistItem("ai-item", "写报告")))),
                 sourceText = null
             )
             assertTrue(state.applyOrganizedChecklist(
-                entryId = current.id,
-                expectedRevision = current.revision,
+                entryId = draft.entryId,
+                expectedRevision = draft.revision,
+                expectedLocalVersion = draft.localVersion,
                 title = "整理结果",
                 checklist = checklist,
-                sourceText = "原文内容",
+                sourceText = draft.sourceText,
                 supplement = "参考思路\n- 先查文献"
             ))
             val stored = repository.get("todo")!!.document()
@@ -83,17 +135,18 @@ class ChecklistEditingTest {
             await { state.ready }
             state.open(saved)
             state.edit()
-            val current = state.active!!
+            val draft = state.prepareAiOrganize()!!
             db.openHelper.writableDatabase.execSQL(
                 "CREATE TRIGGER fail_ai_save BEFORE UPDATE ON RecordEntity BEGIN SELECT RAISE(ABORT, 'injected'); END"
             )
             val checklist = DocumentBlock.Checklist(groups = listOf(ChecklistGroup("g", "工作", listOf(ChecklistItem("i", "任务")))))
             assertFalse(state.applyOrganizedChecklist(
-                entryId = current.id,
-                expectedRevision = current.revision,
+                entryId = draft.entryId,
+                expectedRevision = draft.revision,
+                expectedLocalVersion = draft.localVersion,
                 title = "不应保存",
                 checklist = checklist,
-                sourceText = "原文内容",
+                sourceText = draft.sourceText,
                 supplement = ""
             ))
             assertEquals("原文内容", state.draftBlocks.filterIsInstance<DocumentBlock.Text>().single().text)

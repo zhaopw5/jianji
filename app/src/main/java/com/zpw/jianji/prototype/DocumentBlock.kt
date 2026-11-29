@@ -44,6 +44,12 @@ fun List<DocumentBlock>.plainText(): String = mapNotNull { block ->
     }
 }.joinToString("\n\n")
 
+/** AI source text: visible Text blocks only, blank placeholders filtered, pictures ignored. */
+fun List<DocumentBlock>.organizeSourceText(): String =
+    filterIsInstance<DocumentBlock.Text>()
+        .mapNotNull { it.text.takeIf { text -> text.isNotBlank() } }
+        .joinToString("\n\n")
+
 /** Text shown for one checklist block; group titles, item lines, notes and the original text. */
 fun DocumentBlock.Checklist.displayText(): String = buildString {
     groups.forEach { group ->

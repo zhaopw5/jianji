@@ -3,6 +3,7 @@ package com.zpw.jianji
 import com.zpw.jianji.core.ai.*
 import com.zpw.jianji.prototype.DocumentBlock
 import com.zpw.jianji.prototype.PreviewEntry
+import com.zpw.jianji.prototype.organizeSourceText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -109,6 +110,27 @@ class ChecklistOrganizeServiceTest {
             assertEquals(1, input.length())
             assertEquals("user", input.getJSONObject(0).getString("role"))
             assertEquals(sourceText, JSONObject(input.getJSONObject(0).getString("content")).getString("sourceText"))
+        }
+    }
+
+    @Test fun sourceTextFiltersBlankTextAndMatchesSharedExtraction() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody(contractJson)))
+            val blocks = listOf(
+                DocumentBlock.Picture("start.jpg"),
+                DocumentBlock.Text(""),
+                DocumentBlock.Text("第一段"),
+                DocumentBlock.Picture("middle.jpg"),
+                DocumentBlock.Text("   "),
+                DocumentBlock.Text("第二段"),
+                DocumentBlock.Picture("end.jpg")
+            )
+            val entry = PreviewEntry("record-source", null, blocks = blocks)
+            service().organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry, true)
+            val raw = server.takeRequest().body.readUtf8()
+            val source = JSONObject(JSONObject(raw).getJSONArray("messages").getJSONObject(1).getString("content")).getString("sourceText")
+            assertEquals("第一段\n\n第二段", source)
+            assertEquals(source, blocks.organizeSourceText())
         }
     }
 

@@ -65,12 +65,15 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
     val editingChecklist = state.draftBlocks.any { it is DocumentBlock.Checklist }
     val scope = rememberCoroutineScope()
     var aiConsent by remember { mutableStateOf(false) }
-    var aiSourceText by remember { mutableStateOf("") }
-    var aiRecordId by remember { mutableStateOf<String?>(null) }
+    var aiConfirmedDestination by remember { mutableStateOf<String?>(null) }
+    var aiConsentSnapshot by remember { mutableStateOf<com.zpw.jianji.core.ai.AiOrganizeConsent?>(null) }
     var aiNotice by remember { mutableStateOf<String?>(null) }
     val canOrganize = state.active?.date == null && state.active?.locked != true &&
         state.draftBlocks.none { it is DocumentBlock.Checklist } && !state.busy && !state.imageBusy &&
         !ai.organizeBusy
+    DisposableEffect(state.active?.id) {
+        onDispose { ai.clearOrganize() }
+    }
     Column(Modifier.fillMaxSize()) {
         PageHeader(if (editingChecklist) "编辑待办清单" else if (state.active?.date != null) "写日记" else "写随手记", state::back) {
             Text(state.saveStatus, style = MaterialTheme.typography.bodySmall, color = Pine, modifier = Modifier.padding(end = 16.dp))
@@ -135,10 +138,13 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                 if (destination == null || entry == null) {
                     aiNotice = "请先在 AI 助手中保存连接配置。"
                 } else {
-                    aiSourceText = state.draftBody
-                    aiRecordId = entry.id
                     ai.clearOrganize()
-                    aiConsent = true
+                    if (ai.beginOrganizeConsent() == null) {
+                        aiNotice = "请先在 AI 助手中保存连接配置。"
+                    } else {
+                        aiConfirmedDestination = destination
+                        aiConsent = true
+                    }
                 }
             }, enabled = canOrganize) { Text("AI 整理") }
             TextButton(onClick = {
@@ -161,40 +167,58 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
         onDismissRequest = { aiConsent = false },
         title = { Text("AI 整理确认") },
         text = {
-            Text("只发送当前随手记的标题和文字，不发送图片、其他记录或聊天历史。接收服务：${destination ?: "未配置"}\n\n确认后会显示预览，只有你点击“保存为待办清单”才会修改记录。")
+            Text("只发送当前随手记的正文文字（不发送标题、图片、其他记录或聊天历史）。接收服务：${destination ?: "未配置"}\n\n确认后会先保存当前草稿并显示预览，只有你点击“保存为待办清单”才会修改记录。")
         },
         confirmButton = {
             TextButton(onClick = {
                 aiConsent = false
-                val entry = state.active ?: return@TextButton
-                ai.organize(entry.copy(title = state.draftTitle, body = state.draftBody, blocks = state.draftBlocks.toList()))
+                scope.launch {
+                    val draft = state.prepareAiOrganize()
+                    if (draft == null) {
+                        aiNotice = "当前草稿未能保存，未发送 AI 请求。"
+                        return@launch
+                    }
+                    val consent = ai.createConsentSnapshot(draft)
+                    if (consent == null) {
+                        aiNotice = "请先在 AI 助手中保存连接配置。"
+                        return@launch
+                    }
+                    val actualDestination = runCatching { ai.organizeDestination() }.getOrNull()
+                    if (actualDestination != aiConfirmedDestination) {
+                        aiNotice = "AI 连接配置已变化，请重新确认后再发送。"
+                        ai.clearOrganize()
+                        return@launch
+                    }
+                    aiConsentSnapshot = consent
+                    ai.organize(consent)
+                }
             }) { Text("确认发送") }
         },
         dismissButton = { TextButton(onClick = { aiConsent = false }) { Text("取消") } }
     )
     ai.organizePreview?.let { preview ->
+        val snapshot = aiConsentSnapshot
         AiOrganizePreviewDialog(
             preview = preview,
-            sourceText = aiSourceText,
-            onCancel = { ai.clearOrganize(); aiRecordId = null },
+            sourceText = snapshot?.sourceText.orEmpty(),
+            onCancel = { ai.clearOrganize(); aiConsentSnapshot = null },
             onSave = { title, checklist, supplement ->
                 scope.launch {
-                    val current = state.active
-                    val recordId = aiRecordId
-                    if (current == null || recordId == null || current.id != recordId) {
-                        aiNotice = "原记录已切换，未保存 AI 整理结果。"
+                    if (snapshot == null) {
+                        aiNotice = "AI 整理结果已失效，未保存。"
                         return@launch
                     }
                     val saved = state.applyOrganizedChecklist(
-                        entryId = recordId,
-                        expectedRevision = current.revision,
+                        entryId = snapshot.entryId,
+                        expectedRevision = snapshot.revision,
+                        expectedLocalVersion = snapshot.localVersion,
                         title = title,
                         checklist = checklist,
-                        sourceText = aiSourceText,
+                        sourceText = snapshot.sourceText,
                         supplement = supplement
                     )
                     if (saved) {
-                        ai.clearOrganize(); aiRecordId = null; aiNotice = "已保存为待办清单。"
+                        ai.clearOrganize(); aiConsentSnapshot = null; aiNotice = "已保存为待办清单。"
                     } else {
                         aiNotice = "保存失败或原记录已变化，AI 整理结果未覆盖原记录。"
                     }

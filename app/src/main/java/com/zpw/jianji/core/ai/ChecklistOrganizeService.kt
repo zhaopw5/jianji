@@ -9,6 +9,7 @@ import com.zpw.jianji.core.checklist.requireObject
 import com.zpw.jianji.core.checklist.requireString
 import com.zpw.jianji.prototype.DocumentBlock
 import com.zpw.jianji.prototype.PreviewEntry
+import com.zpw.jianji.prototype.organizeSourceText
 import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -22,6 +23,24 @@ import okhttp3.Response
 import org.json.JSONObject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+
+data class AiOrganizeDraft(
+    val entryId: String,
+    val revision: Long,
+    val localVersion: Long,
+    val title: String,
+    val sourceText: String
+)
+
+/** UI-visible consent snapshot. It intentionally contains no API key. */
+data class AiOrganizeConsent(
+    val entryId: String,
+    val revision: Long,
+    val localVersion: Long,
+    val title: String,
+    val sourceText: String,
+    val connection: AiConnection
+)
 
 enum class OrganizeFailureCode {
     CONSENT_REQUIRED,
@@ -105,8 +124,7 @@ class ChecklistOrganizeService(
         if (entry.document().any { it is DocumentBlock.Checklist }) {
             return OrganizeResult.Failure(OrganizeFailureCode.NOT_ORDINARY_NOTE, "这是待办清单记录，不支持再次整理。")
         }
-        val sourceText = entry.document().filterIsInstance<DocumentBlock.Text>()
-            .joinToString("\n\n") { it.text }
+        val sourceText = entry.document().organizeSourceText()
         if (sourceText.isBlank()) {
             return OrganizeResult.Failure(OrganizeFailureCode.EMPTY_INPUT, "没有可整理的文字。")
         }
