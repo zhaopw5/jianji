@@ -30,7 +30,13 @@ import androidx.compose.ui.unit.sp
 import com.zpw.jianji.prototype.*
 import com.zpw.jianji.feature.editor.RecordState
 import com.zpw.jianji.feature.checklist.ChecklistCardSummary
+import com.zpw.jianji.core.search.LocalSearch
+import com.zpw.jianji.core.search.LocalSearchHit
+import com.zpw.jianji.core.search.SearchRecordType
 import com.zpw.jianji.ui.*
+import kotlinx.coroutines.delay
+import java.time.Instant
+import java.time.ZoneId
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -41,9 +47,19 @@ fun HomeScreen(state: RecordState) {
     val pager = rememberPagerState(initialPage = if (state.section == Section.DIARY) 1 else 0) { 2 }
     val diary = pager.currentPage == 1
     val scope = rememberCoroutineScope()
+    var query by remember { mutableStateOf("") }
+    var results by remember { mutableStateOf<List<LocalSearchHit>>(emptyList()) }
     LaunchedEffect(pager) {
         snapshotFlow { pager.currentPage }.collect { page ->
             state.section = if (page == 0) Section.QUICKNOTE else Section.DIARY
+        }
+    }
+    LaunchedEffect(query, state.entries.size) {
+        if (query.isBlank()) {
+            results = emptyList()
+        } else {
+            delay(250)
+            results = LocalSearch.search(state.entries, query)
         }
     }
     Box(Modifier.fillMaxSize()) {
@@ -55,6 +71,7 @@ fun HomeScreen(state: RecordState) {
                     Icon(painterResource(R.drawable.ic_settings), contentDescription = "设置", tint = Pine)
                 }
             }
+            SearchBar(query, { query = it }, onClear = { query = "" })
             TabRow(selectedTabIndex = if (diary) 1 else 0, containerColor = Paper, divider = { HorizontalDivider(color = Line) },
                 indicator = { positions ->
                     // Follow the same drag/animation as the pages; never animate a second time.
@@ -67,8 +84,12 @@ fun HomeScreen(state: RecordState) {
                 Tab(selected = !diary, onClick = { scope.launch { pager.animateScrollToPage(0) } }, text = { Text("随手记", style = MaterialTheme.typography.titleMedium) })
                 Tab(selected = diary, onClick = { scope.launch { pager.animateScrollToPage(1) } }, text = { Text("日记", style = MaterialTheme.typography.titleMedium) })
             }
-            HorizontalPager(state = pager, modifier = Modifier.weight(1f).testTag("home-pager")) { page ->
-                EntryList(state, diary = page == 1, activePage = pager.currentPage == page)
+            if (query.isNotBlank()) {
+                SearchResults(state, results, query, Modifier.weight(1f))
+            } else {
+                HorizontalPager(state = pager, modifier = Modifier.weight(1f).testTag("home-pager")) { page ->
+                    EntryList(state, diary = page == 1, activePage = pager.currentPage == page)
+                }
             }
         }
         FloatingActionButton(onClick = {
@@ -77,6 +98,56 @@ fun HomeScreen(state: RecordState) {
         }, containerColor = Pine, contentColor = Color.White,
             shape = RoundedCornerShape(20.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp).semantics { contentDescription = if (diary) "写今天的日记" else "新建随手记" }) {
             Text("＋", fontSize = 28.sp)
+        }
+    }
+}
+
+@Composable
+private fun SearchBar(query: String, onChange: (String) -> Unit, onClear: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onChange,
+            singleLine = true,
+            modifier = Modifier.weight(1f).testTag("home-search"),
+            placeholder = { Text("搜索日记、随手记和待办……", color = Muted, style = MaterialTheme.typography.bodyMedium) },
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink),
+            shape = RoundedCornerShape(14.dp)
+        )
+        if (query.isNotEmpty()) TextButton(onClick = onClear, modifier = Modifier.testTag("home-search-clear")) { Text("清空") }
+    }
+}
+
+@Composable
+private fun SearchResults(state: RecordState, hits: List<LocalSearchHit>, query: String, modifier: Modifier = Modifier) {
+    LazyColumn(modifier = modifier.fillMaxWidth().testTag("home-search-results"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Text("搜索结果 · ${hits.size}", style = MaterialTheme.typography.titleSmall) }
+        if (hits.isEmpty()) {
+            item { Text("没有找到与“$query”相关的记录", color = Muted, modifier = Modifier.padding(vertical = 32.dp)) }
+        }
+        items(hits, key = { it.entryId }) { hit ->
+            val entry = state.entries.firstOrNull { it.id == hit.entryId && !it.locked } ?: return@items
+            Card(onClick = { state.open(entry) }, colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            when (hit.type) {
+                                SearchRecordType.DIARY -> "日记"
+                                SearchRecordType.QUICK_NOTE -> "随手记"
+                                SearchRecordType.CHECKLIST -> "待办清单"
+                            },
+                            style = MaterialTheme.typography.labelMedium, color = Pine, modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            Instant.ofEpochMilli(hit.updatedAt).atZone(ZoneId.systemDefault())
+                                .format(DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm")),
+                            style = MaterialTheme.typography.bodySmall, color = Muted
+                        )
+                    }
+                    if (entry.title.isNotBlank()) Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(hit.snippet, style = MaterialTheme.typography.bodyMedium, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }
