@@ -496,5 +496,6 @@ fun PreviewEntry.searchableText(): String = title + "\n" + document().plainText(
 - 任务 10-R2 已修正：AI 整理必须使用独立 system/user 角色；无法保留角色分离的服务不启用；JSON 序列化只保证结构边界，预览和人工确认负责最终把关。
 - 任务 11 已实现：`ChecklistOrganizeService` 复用连接与 AiClient，两协议请求结构、严格解析、取消/超时/HTTP/空响应和诊断隐私测试通过；仍未接入 UI/保存。
 - 任务 11-R 已修正：响应正文读取在 IO 线程；取消/超时覆盖读取阶段并正确关闭 Response；IOException 分类为 `NETWORK_ERROR`；授权地址必须与实际请求地址一致，配置变化需重新确认。
+- 任务 11-R2 已修正：改为单 continuation + OkHttp 异步回调读取正文；取消进入即 `call.cancel()`，5 秒正文测试在 1 秒内结束；Response 全路径关闭。
 - 授权约束：`consentConfirmed` 只能绑定当前 `SavedConnection` 的最终 endpoint；Endpoint/Protocol/Model/连接配置变化后必须重新确认，不能用长期布尔值授权任意地址。
 - 当前边界：任务 12–18 未实现；任务 11-R 服务层随本轮提交推送。

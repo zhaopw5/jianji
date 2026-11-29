@@ -392,3 +392,9 @@ MockWebServer 测试必须直接检查请求 JSON，而不是只看最终返回�
 网络错误要单独分类：DNS、连接失败、连接中断等 IOException 是 `NETWORK_ERROR`，不能和 `SCHEMA_ERROR` 混在一起；HTTP、超时、非法 JSON 仍保留各自错误码。
 
 授权也不能只靠 `consentConfirmed=true`。用户确认的是**具体 AI 服务地址**；配置变化后必须重新确认，不能用一个长期布尔值授权任意 endpoint。任务 12 的 UI 要把确认绑定到当前实际请求目标。
+
+## 11-R2：取消必须进入 Call，而不是等 Job 完成
+
+`invokeOnCompletion` 只在 Job 完成时触发；正文同步阻塞读取时，协程取消后仍可能等读取结束才 cancel，表现为“取消按钮没反应”。正确结构是单个 `suspendCancellableCoroutine` 覆盖请求和正文读取：`invokeOnCancellation { call.cancel() }` 在取消进入时立即调用，OkHttp 异步回调线程读完正文后再 resume。Response 在正常、异常和取消竞态都要关闭；取消与 resume 的竞态用 `isActive` 检查保护，不吞 `CancellationException`。
+
+测试必须用延迟正文和“正文读取已开始”的锁存证明取消发生在阻塞阶段，并检查实际耗时；只断言最终 `call.isCanceled()` 不够。超时测试也要测量实际耗时，不能只看到 TIMEOUT 结果。

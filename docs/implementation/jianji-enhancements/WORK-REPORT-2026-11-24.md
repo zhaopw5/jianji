@@ -1,6 +1,6 @@
-# 简记增量功能工作报告（任务 01–11-R）
+# 简记增量功能工作报告（任务 01–11-R2）
 
-- 报告日期：2026-11-24（2026-11-29 更新任务 05–11-R）
+- 报告日期：2026-11-24（2026-11-29 更新任务 05–11-R2）
 - 审查范围：审查者提供的 `docs/implementation/jianji-enhancements/` 指导书中的任务 01–10，以及 08-R/08-R2 复审修复
 - 当前分支：`work/record-encryption`
 - 代码提交：任务 03/04 `affad71`；任务 08-R `ce7469d`；08-R2 随本轮提交推送
@@ -70,6 +70,7 @@
 | 10-R2 角色边界修订 | 完成 | 移除单消息降级、强制 system/user 分离、注入边界说明 | 文档-only |
 | 11 AI 整理服务接入 | 完成 | 复用连接、两协议请求、严格解析、取消/超时、日志隐私 | 定向 16/16；全量 151/151 |
 | 11-R 读取线程与授权修复 | 完成 | IO 读取、正文取消/超时、NETWORK_ERROR、授权地址文档 | 定向 16/16；全量 151/151 |
+| 11-R2 及时取消修复 | 完成 | 单 continuation、回调线程读正文、取消 <1s、Response 关闭 | 定向 16/16；全量 151/151 |
 
 ## 4. 任务 01：基线审查
 
@@ -171,7 +172,7 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 | 全量单元测试 | 38 类 / 151 用例，151 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,324,299 字节，SHA-256 `B0EA1002F037E32C149A1A75A498C2F3839CA78178210299AC697ED8E6B497FA` |
+| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,324,299 字节，SHA-256 `21E5E241ECA204B0DE53BE43082D5DC2899EFEE8914EA62AFCDBE623BE89D0F1` |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -567,6 +568,15 @@ APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC70
 - 定向：`ChecklistOrganizeServiceTest` 16/16；全量：38 类 / 151 用例 151/151；Lint 0/6/3；构建成功。
 - APK：27,324,299 字节，SHA-256 `B0EA1002F037E32C149A1A75A498C2F3839CA78178210299AC697ED8E6B497FA`。
 
-## 24. 未开始
+## 24. 任务 11-R2：及时取消修复（2026-11-29）
+
+- 改用单个 `suspendCancellableCoroutine` 覆盖请求和正文读取；OkHttp 后台回调线程读取响应体，完成后 resume。
+- `invokeOnCancellation { call.cancel() }` 在取消进入时立即触发，不再等 Job 完成；`withTimeout` 能中断正文阻塞。
+- Response 在正常、异常、取消竞态中关闭；不吞 `CancellationException`；保留 `NETWORK_ERROR` 分类。
+- 测试使用 5 秒延迟正文和正文读取开始锁存，验证取消在 1 秒内结束；超时测试同时断言实际耗时。
+- 全量：38 类 / 151 用例 151/151；Lint 0/6/3；构建成功。
+- APK：27,324,299 字节，SHA-256 `21E5E241ECA204B0DE53BE43082D5DC2899EFEE8914EA62AFCDBE623BE89D0F1`。
+
+## 25. 未开始
 
 任务 12–18 未开始。下一步按指导书是任务 12；在用户明确指定前不自动实施。

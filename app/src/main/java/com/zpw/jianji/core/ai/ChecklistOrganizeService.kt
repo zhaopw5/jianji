@@ -13,12 +13,8 @@ import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.Call
 import okhttp3.Callback
@@ -45,6 +41,7 @@ enum class OrganizeFailureCode {
 
 internal class OrganizeHooks(
     val onCall: ((okhttp3.Call) -> Unit)? = null,
+    val onBodyReadStarted: (() -> Unit)? = null,
     val onReadThread: ((Thread) -> Unit)? = null,
     val onResponseClosed: (() -> Unit)? = null
 )
@@ -140,7 +137,7 @@ class ChecklistOrganizeService(
         hooks?.onCall?.invoke(call)
 
         return try {
-            val raw = withTimeout(timeoutMs) { readOnIo(call) }
+            val raw = withTimeout(timeoutMs) { executeAndRead(call) }
             try {
                 OrganizeResult.Success(OrganizedChecklistParser.parse(raw))
             } catch (e: OrganizeParseException) {
@@ -175,49 +172,51 @@ class ChecklistOrganizeService(
     }
 
     /**
-     * Header wait and body reading both run on IO. The job completion hook cancels the OkHttp Call
-     * during blocking body reads, not only while waiting for response headers.
+     * One cancellable continuation covers both header wait and body read. The body is consumed on
+     * OkHttp's callback thread and only then resumes; cancellation calls Call.cancel immediately,
+     * so an in-progress blocking body read is interrupted instead of waiting for readTimeout.
      */
-    private suspend fun readOnIo(call: Call): String = withContext(Dispatchers.IO) {
-        val cancellation = java.util.concurrent.atomic.AtomicReference<CancellationException?>()
-        val completion = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
-            if (cause is CancellationException) {
-                cancellation.set(cause)
-                call.cancel()
-            }
-        }
-        try {
-            val response = execute(call)
-            try {
-                val text = client.readReply(response)
-                hooks?.onReadThread?.invoke(Thread.currentThread())
-                text
-            } finally {
-                // readReply normally closes via use(); closing again is idempotent and covers
-                // cancellation races where the response was returned but parsing did not start.
-                response.close()
-                hooks?.onResponseClosed?.invoke()
-            }
-        } catch (e: AiFailure) {
-            cancellation.get()?.let { throw it }
-            throw e
-        } catch (e: java.io.IOException) {
-            cancellation.get()?.let { throw it }
-            throw e
-        } finally {
-            completion?.dispose()
-        }
-    }
-
-    private suspend fun execute(call: Call): Response = suspendCancellableCoroutine { continuation ->
+    private suspend fun executeAndRead(call: Call): String = suspendCancellableCoroutine { continuation ->
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: java.io.IOException) {
-                if (continuation.isActive) continuation.resumeWithException(e)
+                if (!continuation.isActive) return
+                try {
+                    continuation.resumeWithException(e)
+                } catch (_: IllegalStateException) {
+                    // Cancellation won the resume race; the coroutine already has its cancellation.
+                }
             }
 
             override fun onResponse(call: Call, response: Response) {
-                if (continuation.isActive) continuation.resume(response) else response.close()
+                if (!continuation.isActive) {
+                    response.close()
+                    return
+                }
+                hooks?.onBodyReadStarted?.invoke()
+                try {
+                    val text = client.readReply(response)
+                    hooks?.onReadThread?.invoke(Thread.currentThread())
+                    if (continuation.isActive) {
+                        try {
+                            continuation.resume(text)
+                        } catch (_: IllegalStateException) {
+                            // Cancellation won the resume race; response is still closed below.
+                        }
+                    }
+                } catch (e: Throwable) {
+                    if (continuation.isActive) {
+                        try {
+                            continuation.resumeWithException(e)
+                        } catch (_: IllegalStateException) {
+                            // Cancellation won the resume race; response is still closed below.
+                        }
+                    }
+                } finally {
+                    // readReply closes via use(); close again to cover all races.
+                    response.close()
+                    hooks?.onResponseClosed?.invoke()
+                }
             }
         })
     }

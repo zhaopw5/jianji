@@ -20,6 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -151,37 +152,55 @@ class ChecklistOrganizeServiceTest {
         }
     }
 
-    @Test fun cancellingDuringBodyReadCancelsUnderlyingCall() = runBlocking {
+    @Test fun cancellingDuringBodyReadCancelsUnderlyingCallPromptly() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
                 .setBodyDelay(5, TimeUnit.SECONDS).setBody(chatBody(contractJson)))
             val callRef = AtomicReference<okhttp3.Call>()
+            val bodyStarted = CountDownLatch(1)
             var cancelled: CancellationException? = null
             val job = launch(kotlinx.coroutines.Dispatchers.IO) {
                 try {
-                    service(hooks = OrganizeHooks(onCall = { callRef.set(it) }))
-                        .organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true, timeoutMs = 10_000)
+                    service(hooks = OrganizeHooks(
+                        onCall = { callRef.set(it) },
+                        onBodyReadStarted = { bodyStarted.countDown() }
+                    )).organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true, timeoutMs = 10_000)
                 } catch (e: CancellationException) {
                     cancelled = e
                 }
             }
             server.takeRequest(2, TimeUnit.SECONDS)
-            Thread.sleep(100)
+            assertTrue("响应正文读取必须已经开始", bodyStarted.await(1, TimeUnit.SECONDS))
             assertNotNull(callRef.get())
+            val cancelStarted = System.nanoTime()
             job.cancelAndJoin()
+            val elapsedMs = (System.nanoTime() - cancelStarted) / 1_000_000
+            assertTrue("取消耗时 ${elapsedMs}ms，应小于 1 秒", elapsedMs < 1_000)
             assertTrue(callRef.get().isCanceled())
             assertNotNull(cancelled)
         }
     }
 
-    @Test fun timeoutDuringBodyReadReturnsTimeoutAndCancelsCall() = runBlocking {
+    @Test fun timeoutDuringBodyReadReturnsPromptlyAndCancelsCall() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
                 .setBodyDelay(3, TimeUnit.SECONDS).setBody(chatBody(contractJson)))
             val callRef = AtomicReference<okhttp3.Call>()
-            val result = service(hooks = OrganizeHooks(onCall = { callRef.set(it) }))
-                .organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true, timeoutMs = 100)
-            assertEquals(OrganizeFailureCode.TIMEOUT, (result as OrganizeResult.Failure).code)
+            val bodyStarted = CountDownLatch(1)
+            val resultRef = AtomicReference<OrganizeResult>()
+            val startedAt = System.nanoTime()
+            val job = launch(kotlinx.coroutines.Dispatchers.IO) {
+                resultRef.set(service(hooks = OrganizeHooks(
+                    onCall = { callRef.set(it) },
+                    onBodyReadStarted = { bodyStarted.countDown() }
+                )).organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true, timeoutMs = 100))
+            }
+            server.takeRequest(2, TimeUnit.SECONDS)
+            assertTrue("响应正文读取必须已经开始", bodyStarted.await(1, TimeUnit.SECONDS))
+            job.join()
+            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+            assertTrue("超时耗时 ${elapsedMs}ms，不能等待 3 秒正文", elapsedMs < 1_000)
+            assertEquals(OrganizeFailureCode.TIMEOUT, (resultRef.get() as OrganizeResult.Failure).code)
             assertNotNull(callRef.get())
             assertTrue(callRef.get().isCanceled())
         }
