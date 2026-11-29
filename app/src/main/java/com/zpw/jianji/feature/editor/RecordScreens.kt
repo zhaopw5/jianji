@@ -32,6 +32,7 @@ import com.zpw.jianji.feature.checklist.ChecklistReadView
 import com.zpw.jianji.feature.checklist.ChecklistEditor
 import com.zpw.jianji.feature.checklist.ChecklistQueueStatus
 import com.zpw.jianji.core.export.ReadableExport
+import com.zpw.jianji.core.text.CharacterCount
 import android.content.Intent
 import kotlinx.coroutines.launch
 
@@ -145,6 +146,13 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                 onPickPicture()
             }, enabled = !state.imageBusy && (state.active?.locked != true || state.unlocked) && state.draftBlocks.pictureCount() < 12) { Text("＋ 插入图片") }
             Text("${state.draftBlocks.pictureCount()} / 12", color = Muted, style = MaterialTheme.typography.bodySmall)
+            if (editingChecklist) {
+                val checklist = state.draftBlocks.filterIsInstance<DocumentBlock.Checklist>().firstOrNull()
+                val progress = checklist?.progress() ?: (0 to 0)
+                Text("已完成 ${progress.first}/${progress.second} 项", color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp).testTag("editor-checklist-progress"))
+            } else {
+                Text("${CharacterCount.ofBlocks(state.draftBlocks)} 字", color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp).testTag("editor-character-count"))
+            }
             if (state.imageBusy) TextButton(onClick = state::cancelImageImport) { Text("取消导入") }
         }
     }
