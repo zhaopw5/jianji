@@ -398,7 +398,8 @@ fun PreviewEntry.searchableText(): String = title + "\n" + document().plainText(
 完整契约见 `10-AI-CONTRACT.md`。本步只定数据接口，不实现请求：
 
 - AI 只处理**用户当前主动提交的普通记录文字**；锁定记录不得进入 AI 请求（包括已解锁状态），遵守计划 README 边界 6。
-- 输入为当前记录标题 + `plainText()`；不发送图片、不读取其他记录。
+- 输入为用户主动提交的普通记录文字（`plainText()`）；user message 使用 JSON 封装 `{"version":1,"task":"organize_checklist","sourceText":"..."}`，不拼接 `<source>` 标签；原文中的 `</source>` 等只是 JSON 字符串内容。不发送图片、不读取其他记录。
+- 用户原文中已有的时间、数量、对象和限定条件必须保留，不得编造或擅自删除；只有完全重复的任务才合并，相似但约束不同的任务保留。
 - AI 只返回 `title/sections/referenceNotes/uncertainItems`；不返回 `completed`、`sourceText`、ID 或其他字段。
 - App 生成 Checklist/Group/Item ID，所有事项 `completed=false`，`note=null`；`sourceText` 由 App 保存原始输入。
 - `referenceNotes`/`uncertainItems` 不新增 Checklist 字段，映射为一个现有 `DocumentBlock.Text` 块（带“参考思路/待确认”标题），随普通/加密保存路径处理。
@@ -489,4 +490,5 @@ fun PreviewEntry.searchableText(): String = title + "\n" + document().plainText(
 - 任务 09 已实施：随手记头部「＋ 待办清单」；清单标题/分组/事项/备注增删改走现有自动保存和 revision；加密清单走 `saveUnlocked`；原始语音只读折叠；空白新清单不落库；含清单隐藏「转成日记」；READ/EDIT 入口统一隐私遮罩。
 - 任务 09-R 已实施：清理会话时同步清除过期 deferredLock，新解锁不继承旧锁请求；编辑器输入层按 ChecklistLimits 拒绝超长并提示。
 - 任务 10 已完成：新增严格 AI 输出契约文档；不接入服务、不改 UI/数据库/加密/备份。
-- 当前边界：任务 11–18 未实现；任务 10 契约随本轮提交推送。
+- 任务 10-R 已修正：完全重复/相似任务区分；原文时间数量约束保留；source 改为 system 规则 + user JSON；科研行动与兴趣假设按语义分类。
+- 当前边界：任务 11–18 未实现；任务 10-R 契约随本轮提交推送。
