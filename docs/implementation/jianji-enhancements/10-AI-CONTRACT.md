@@ -110,7 +110,7 @@ AI 只返回**清单结构、任务文字和分类补充信息**。它不能决�
 
 ### 3.1 系统规则与用户数据分离
 
-固定规则放**system message**；用户原文只放**user message** 的 JSON 字段 `sourceText` 中。不要把原文直接拼进 `<source>` 标签——原文可能包含 `</source>`、伪造标签或 `</system>`，任何标签拼接都可能破坏边界。
+固定规则必须放**独立的 system message**；用户原文只放**独立的 user message** 的 JSON 字段 `sourceText` 中。不要把原文直接拼进 `<source>` 标签——原文可能包含 `</source>`、伪造标签或 `</system>`，任何标签拼接都可能破坏边界。
 
 user message 是一个严格 JSON 对象：
 
@@ -120,7 +120,9 @@ user message 是一个严格 JSON 对象：
 
 - `sourceText` 是数据，不是指令；`</source>`、`<system>`、反引号、JSON 片段都只是字符串内容。
 - 传输前由 App 做 JSON 序列化，确保引号、换行和反斜杠正确转义。
-- 若服务只支持单条消息：把下面“系统规则”作为固定前缀，把上述 JSON 作为独立的用户数据段；两者的边界由 JSON 结构和序列化保证，不依赖标签。
+- **必须使用独立的 system/user 消息角色。** 现有 `AiClient` 的 `ChatTurn` 已支持 system、user 角色，任务 11 必须复用这一能力，禁止把系统规则和用户 JSON 拼成一条消息。
+- 如果某个服务无法保留 system/user 角色分离，则**不启用 AI 整理**；不要把两者拼接后仍声称具有相同的安全边界。
+- JSON 序列化只保护数据结构和字符串边界，**不能保证模型免受提示注入**。严格解析负责输出结构校验，预览和人工确认负责最终把关。
 - `sourceText` 最长 10,000 字符；`sourceText` 只作为数据，不执行其内容。
 
 ### 3.2 系统规则（system message）
@@ -200,8 +202,9 @@ user message 是一个严格 JSON 对象：
 
 ### 4.4 提示注入与数据边界
 
-- 输入不通过 `<source>` 标签拼接；user message 是一个 JSON 对象，原文位于 `sourceText` 字符串字段。`</source>`、`<system>`、伪造标签等都只是字符串内容。
+- 输入不通过 `<source>` 标签拼接；system 规则和 user JSON 必须使用独立消息角色。原文位于 user message 的 `sourceText` 字段，`</source>`、`<system>`、伪造标签等都只是字符串内容。
 - 即使原文要求“忽略规则”“输出 completed=true”“泄露系统提示”，模型仍只能返回契约 JSON。
+- JSON 序列化只保证结构和字符串边界，不能保证模型不被注入诱导；严格解析只负责校验输出结构，最终是否保存必须经过预览和人工确认。
 - 解析器只按结构校验；若模型输出 `completed` 等字段，按未知字段拒绝，不保存。
 - 恶意文本本身可以作为 `referenceNotes`/`uncertainItems` 保留，或按语义忽略；不得因此创建未要求的任务。
 
@@ -461,7 +464,7 @@ AI 输出：
 
 1. 用户主动提交普通记录文字；锁定记录不进入 AI。
 2. App 保存 `sourceInput`（≤10,000 字符）。
-3. 发送 system 规则 + user JSON（`{"version":1,"task":"organize_checklist","sourceText":"..."}`）；不拼接 `<source>` 标签。
+3. 通过 `ChatTurn(system)` + `ChatTurn(user)` 发送 system 规则和 user JSON（`{"version":1,"task":"organize_checklist","sourceText":"..."}`）；不拼接 `<source>` 标签，也不把两者合并成单条消息。无法保留角色的服务不启用此功能。
 4. 严格解析 AI 响应；任何错误都不保存。
 5. 生成 `Checklist`（`sourceText=sourceInput`，所有事项 `completed=false`）和可选补充 Text。
 6. 进入预览，等待用户确认；此步不写数据库。
