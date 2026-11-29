@@ -400,3 +400,5 @@ MockWebServer 测试必须直接检查请求 JSON，而不是只看最终返回�
 测试必须用延迟正文和“正文读取已开始”的锁存证明取消发生在阻塞阶段，并检查实际耗时；只断言最终 `call.isCanceled()` 不够。超时测试也要测量实际耗时，不能只看到 TIMEOUT 结果。
 
 11-R3 进一步把锁存放进自定义 ResponseBody 的 `Source.read()` 入口：读取前的服务回调不能证明正文已经阻塞，只有在真正 `Source.read()` 里释放锁存，取消测试才覆盖到流读取阶段。`onResponse` 只捕获 `Exception`；JVM 严重错误不应被伪装成普通网络失败。
+
+11-R4 去掉了测试里的人工 release：用 MockWebServer 的 5 秒正文延迟让 `Source.read()` 真正阻塞在网络 I/O 上，取消后不再主动放行，确认 `call.cancel()` 自己就能结束读取。测试清理延迟服务时只忽略关闭竞态，不用释放开关伪造成功。

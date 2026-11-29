@@ -50,11 +50,11 @@ class ChecklistOrganizeServiceTest {
         hooks: OrganizeHooks? = null
     ) = ChecklistOrganizeService(client, diagnostics, allowHttpForTests = true, hooks = hooks ?: OrganizeHooks())
 
-    private fun observedClient(onRead: () -> Unit, release: CountDownLatch? = null): AiClient = AiClient(
+    private fun observedClient(onRead: () -> Unit): AiClient = AiClient(
         OkHttpClient.Builder().addInterceptor { chain ->
             val response = chain.proceed(chain.request())
             val body = response.body ?: return@addInterceptor response
-            response.newBuilder().body(ObservedBody(body, onRead, release)).build()
+            response.newBuilder().body(ObservedBody(body, onRead)).build()
         }.build(),
         allowHttpForTests = true
     )
@@ -170,76 +170,72 @@ class ChecklistOrganizeServiceTest {
         }
     }
 
+    private suspend fun <T> delayedServer(block: suspend (MockWebServer) -> T): T {
+        val server = MockWebServer()
+        try {
+            return block(server)
+        } finally {
+            // The response body is intentionally delayed; give its worker time to finish after
+            // the client cancels, but never let cleanup replace the cancellation assertions.
+            runCatching { server.shutdown() }
+        }
+    }
+
     @Test fun cancellingDuringBodyReadCancelsUnderlyingCallPromptly() = runBlocking {
-        MockWebServer().use { server ->
-            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody(contractJson)))
+        delayedServer { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+                .setBodyDelay(5, TimeUnit.SECONDS).setBody(chatBody(contractJson)))
             val callRef = AtomicReference<okhttp3.Call>()
             val bodyStarted = CountDownLatch(1)
-            val release = CountDownLatch(1)
             val closed = CountDownLatch(1)
             var cancelled: CancellationException? = null
             val job = launch(kotlinx.coroutines.Dispatchers.IO) {
                 try {
                     service(
-                        client = observedClient({ bodyStarted.countDown() }, release),
+                        client = observedClient { bodyStarted.countDown() },
                         hooks = OrganizeHooks(onCall = { callRef.set(it) }, onResponseClosed = { closed.countDown() })
                     ).organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true, timeoutMs = 10_000)
                 } catch (e: CancellationException) {
                     cancelled = e
                 }
             }
-            try {
-                server.takeRequest(2, TimeUnit.SECONDS)
-                assertTrue("ResponseBody.Source.read() 必须已经开始", bodyStarted.await(1, TimeUnit.SECONDS))
-                assertNotNull(callRef.get())
-                val cancelStarted = System.nanoTime()
-                job.cancel()
-                release.countDown()
-                job.join()
-                val elapsedMs = (System.nanoTime() - cancelStarted) / 1_000_000
-                assertTrue("取消耗时 ${elapsedMs}ms，应小于 1 秒", elapsedMs < 1_000)
-                assertTrue(callRef.get().isCanceled())
-                assertNotNull(cancelled)
-                assertTrue("取消后 Response 必须关闭", closed.await(1, TimeUnit.SECONDS))
-            } finally {
-                release.countDown()
-                job.cancelAndJoin()
-            }
+            server.takeRequest(2, TimeUnit.SECONDS)
+            assertTrue("真实网络正文读取必须已经开始", bodyStarted.await(1, TimeUnit.SECONDS))
+            assertNotNull(callRef.get())
+            val cancelStarted = System.nanoTime()
+            job.cancelAndJoin()
+            val elapsedMs = (System.nanoTime() - cancelStarted) / 1_000_000
+            assertTrue("取消耗时 ${elapsedMs}ms，应小于 1 秒", elapsedMs < 1_000)
+            assertTrue(callRef.get().isCanceled())
+            assertNotNull(cancelled)
+            assertTrue("取消后 Response 必须关闭", closed.await(1, TimeUnit.SECONDS))
         }
     }
 
     @Test fun timeoutDuringBodyReadReturnsPromptlyAndCancelsCall() = runBlocking {
-        MockWebServer().use { server ->
-            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody(contractJson)))
+        delayedServer { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+                .setBodyDelay(5, TimeUnit.SECONDS).setBody(chatBody(contractJson)))
             val callRef = AtomicReference<okhttp3.Call>()
             val bodyStarted = CountDownLatch(1)
-            val release = CountDownLatch(1)
             val closed = CountDownLatch(1)
             val resultRef = AtomicReference<OrganizeResult>()
             val startedAt = System.nanoTime()
             val job = launch(kotlinx.coroutines.Dispatchers.IO) {
                 resultRef.set(service(
-                    client = observedClient({ bodyStarted.countDown() }, release),
+                    client = observedClient { bodyStarted.countDown() },
                     hooks = OrganizeHooks(onCall = { callRef.set(it) }, onResponseClosed = { closed.countDown() })
                 ).organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true, timeoutMs = 100))
             }
-            try {
-                server.takeRequest(2, TimeUnit.SECONDS)
-                assertTrue("ResponseBody.Source.read() 必须已经开始", bodyStarted.await(1, TimeUnit.SECONDS))
-                // Release the artificial body block shortly after the 100 ms timeout; the service
-                // must not wait for a 3-5 second body.
-                Thread { Thread.sleep(150); release.countDown() }.start()
-                job.join()
-                val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
-                assertTrue("超时耗时 ${elapsedMs}ms，不能等待完整正文", elapsedMs < 1_000)
-                assertEquals(OrganizeFailureCode.TIMEOUT, (resultRef.get() as OrganizeResult.Failure).code)
-                assertNotNull(callRef.get())
-                assertTrue(callRef.get().isCanceled())
-                assertTrue("超时后 Response 必须关闭", closed.await(1, TimeUnit.SECONDS))
-            } finally {
-                release.countDown()
-                job.cancelAndJoin()
-            }
+            server.takeRequest(2, TimeUnit.SECONDS)
+            assertTrue("真实网络正文读取必须已经开始", bodyStarted.await(1, TimeUnit.SECONDS))
+            job.join()
+            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+            assertTrue("超时耗时 ${elapsedMs}ms，不能等待完整 5 秒正文", elapsedMs < 1_000)
+            assertEquals(OrganizeFailureCode.TIMEOUT, (resultRef.get() as OrganizeResult.Failure).code)
+            assertNotNull(callRef.get())
+            assertTrue(callRef.get().isCanceled())
+            assertTrue("超时后 Response 必须关闭", closed.await(1, TimeUnit.SECONDS))
         }
     }
 
@@ -314,8 +310,7 @@ class ChecklistOrganizeServiceTest {
 
 private class ObservedBody(
     private val delegate: ResponseBody,
-    private val onRead: () -> Unit,
-    private val release: CountDownLatch?
+    private val onRead: () -> Unit
 ) : ResponseBody() {
     override fun contentType() = delegate.contentType()
     override fun contentLength() = delegate.contentLength()
@@ -327,14 +322,7 @@ private class ObservedBody(
                     signaled = true
                     onRead()
                 }
-                try {
-                    // The test gate represents a body that is still arriving; it is released only
-                    // after cancellation/timeout, so the read is genuinely blocked at Source.read.
-                    release?.await(5, TimeUnit.SECONDS)
-                } catch (e: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                    throw java.io.InterruptedIOException("body read interrupted")
-                }
+                // No artificial gate: the actual network body delay must be what blocks this read.
                 return super.read(sink, byteCount)
             }
         }
