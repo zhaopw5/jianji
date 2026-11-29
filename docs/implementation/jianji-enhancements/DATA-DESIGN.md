@@ -395,11 +395,15 @@ fun PreviewEntry.searchableText(): String = title + "\n" + document().plainText(
 
 ### 8.5 AI 整理（与任务 10–12 的接口）
 
-本步只定数据接口，不实现请求：
+完整契约见 `10-AI-CONTRACT.md`。本步只定数据接口，不实现请求：
 
 - AI 只处理**用户当前主动提交的普通记录文字**；锁定记录不得进入 AI 请求（包括已解锁状态），遵守计划 README 边界 6。
 - 输入为当前记录标题 + `plainText()`；不发送图片、不读取其他记录。
-- 输出先解析为 `Checklist` 草稿（分组/事项，`completed=false`），`sourceText` 保存原始输入；只进入预览状态，不写数据库。
+- AI 只返回 `title/sections/referenceNotes/uncertainItems`；不返回 `completed`、`sourceText`、ID 或其他字段。
+- App 生成 Checklist/Group/Item ID，所有事项 `completed=false`，`note=null`；`sourceText` 由 App 保存原始输入。
+- `referenceNotes`/`uncertainItems` 不新增 Checklist 字段，映射为一个现有 `DocumentBlock.Text` 块（带“参考思路/待确认”标题），随普通/加密保存路径处理。
+- 输出先解析为 `Checklist` 草稿；任何格式、未知字段或超限都拒绝，不进入数据库；只进入预览状态。
+- `sections=[]` 时没有可执行任务，不创建空清单、不自动保存。
 - 用户确认后：
   - 新建一条普通随手记并放 Checklist；或
   - 在当前记录上替换/追加 Checklist（需 revision 校验和明确确认）。
@@ -484,4 +488,5 @@ fun PreviewEntry.searchableText(): String = title + "\n" + document().plainText(
 - 任务 08-R2 已实施：flush 明确返回完成/失败/超时/取消；返回/打开/编辑/新建先等待队列；加密锁定先隐藏界面再保存；锁定请求在 busy 时 deferred；阅读页显示真实保存状态。
 - 任务 09 已实施：随手记头部「＋ 待办清单」；清单标题/分组/事项/备注增删改走现有自动保存和 revision；加密清单走 `saveUnlocked`；原始语音只读折叠；空白新清单不落库；含清单隐藏「转成日记」；READ/EDIT 入口统一隐私遮罩。
 - 任务 09-R 已实施：清理会话时同步清除过期 deferredLock，新解锁不继承旧锁请求；编辑器输入层按 ChecklistLimits 拒绝超长并提示。
-- 当前边界：任务 10–18 未实现；任务 09-R 随本轮提交推送。
+- 任务 10 已完成：新增严格 AI 输出契约文档；不接入服务、不改 UI/数据库/加密/备份。
+- 当前边界：任务 11–18 未实现；任务 10 契约随本轮提交推送。
