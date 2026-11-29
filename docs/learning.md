@@ -374,3 +374,13 @@ revision 的关键不是“点击时带一次 revision”，而是**队列中每
 系统规则和用户数据必须走独立的 system/user 消息角色。把规则和用户 JSON 拼成单条消息，即使 JSON 转义了，也不该声称仍有相同的安全边界；无法保留角色分离的服务直接不启用 AI 整理。现有 `AiClient` 的 `ChatTurn` 已支持 system/user，任务 11 应复用。
 
 还要区分“结构边界”和“注入防护”：JSON 序列化只保护消息结构和字符串边界，不能让模型免疫提示注入。严格解析只负责输出结构校验；最终是否把模型结果保存，必须经过预览和人工确认。
+
+## 任务 11：AI 整理请求的服务层边界
+
+整理服务复用 `SavedConnection`/`AiClient`，不创建第二个配置系统。Chat Completions 直接发 system/user 两条 `messages`；Responses 的 `instructions` 必须换成整理专用 system prompt，`input` 只放 user JSON，否则会继续沿用聊天默认的“请回答聊天内容” instructions。
+
+请求数据只来自当前普通随手记的 Text 块：加密记录、日记、含 Checklist 的记录直接拒绝；图片和其他记录不进入请求。服务在发请求前检查 consent，并通过 `requestNotice` 暴露目标地址。
+
+严格解析复用项目的 `StrictJson`：未知字段、重复键、错误类型、空分组/空事项、超限都返回失败，不生成半成品。取消用 `suspendCancellableCoroutine` 取消 OkHttp Call，超时用 `withTimeout` + cancel；任何错误都不把服务器正文或原文写入用户提示。
+
+MockWebServer 测试必须直接检查请求 JSON，而不是只看最终返回。任务 11 只完成服务层；预览、确认和保存留给任务 12。

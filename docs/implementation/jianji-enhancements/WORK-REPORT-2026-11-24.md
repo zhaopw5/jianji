@@ -1,6 +1,6 @@
-# 简记增量功能工作报告（任务 01–10-R2）
+# 简记增量功能工作报告（任务 01–11）
 
-- 报告日期：2026-11-24（2026-11-29 更新任务 05–10-R2）
+- 报告日期：2026-11-24（2026-11-29 更新任务 05–11）
 - 审查范围：审查者提供的 `docs/implementation/jianji-enhancements/` 指导书中的任务 01–10，以及 08-R/08-R2 复审修复
 - 当前分支：`work/record-encryption`
 - 代码提交：任务 03/04 `affad71`；任务 08-R `ce7469d`；08-R2 随本轮提交推送
@@ -26,8 +26,9 @@
 12. **10 AI 整理输出契约**：定义严格 JSON Schema、Prompt、解析/校验规则和 8 组样例；AI 不决定 completed、不回传 sourceText；referenceNotes/uncertainItems 映射到现有 Text 块；限制与 ChecklistLimits 对齐。
 13. **10-R 契约复审修正**：完全重复/相似任务样例分开；保留原文时间数量约束；source 改为 system 规则 + user JSON；科研行动与兴趣假设按语义分类。
 14. **10-R2 角色边界修订**：删除单消息拼接降级；强制 system/user 角色分离；明确 JSON 序列化只保护结构边界，严格解析和人工确认负责最终把关。
+15. **11 AI 整理服务接入**：新增复用现有连接配置的整理服务；两种协议独立 system/user 请求，严格解析契约，支持取消/超时/HTTP/空响应/非法 JSON，且日志不含密钥、原文或模型内容。
 
-**任务 11–18 未开始。** 任务 10/10-R/10-R2 只完成契约文档；AI 服务、预览 UI 和真实请求尚未开始。
+**任务 12–18 未开始。** 任务 11 只完成服务层；预览 UI、用户确认和待办保存尚未开始。
 
 ## 2. 仓库与提交状态
 
@@ -67,6 +68,7 @@
 | 10 AI 整理输出契约 | 完成 | JSON Schema、Prompt、解析规则、样例与映射 | 文档契约；8 组样例；无源码变更 |
 | 10-R 契约复审修正 | 完成 | 重复/相似任务、时间约束、JSON source、科研分类 | 文档-only；样例 8 组 |
 | 10-R2 角色边界修订 | 完成 | 移除单消息降级、强制 system/user 分离、注入边界说明 | 文档-only |
+| 11 AI 整理服务接入 | 完成 | 复用连接、两协议请求、严格解析、取消/超时、日志隐私 | 定向 12/12；全量 147/147 |
 
 ## 4. 任务 01：基线审查
 
@@ -165,10 +167,10 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 
 | 项目 | 结果 |
 |---|---|
-| 全量单元测试 | 37 类 / 135 用例，135 通过，0 失败 |
+| 全量单元测试 | 38 类 / 147 用例，147 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,324,299 字节，SHA-256 `4F3B5F1EFB202C41DE86CE354E54E4601A73FDD2E16636B1907E9456C5A7A4FA` |
+| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,324,299 字节，SHA-256 `2881F28282072B25163B55809CA4B8492DB7D16C75C201413CF11C1B09843E50` |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -543,6 +545,17 @@ APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC70
 - 明确 JSON 序列化只保护数据结构和字符串边界，不能保证模型免受提示注入；严格解析只校验输出结构，最终把关由预览和人工确认完成。
 - 本步只改文档，未修改 `AiClient`、`AiViewModel`、`ConnectionStore` 或 UI，未发送真实请求。
 
-## 22. 未开始
+## 22. 任务 11：AI 整理服务接入（2026-11-29）
 
-任务 11–18 未开始。下一步按指导书是任务 11；在用户明确指定前不自动实施。
+- 新增 `ChecklistOrganizeService`，复用已保存的 `SavedConnection`、`AiClient`、`DiagnosticTrace`；`AiViewModel` 暴露服务入口，不建立第二套配置系统。
+- Chat Completions：system/user 两条独立消息；Responses：system 内容写入 `instructions`，`input` 仅含 user JSON，避免与聊天默认 instructions 冲突。
+- 仅处理未锁定、非日记、无 Checklist 的当前随手记文字；图片、其他记录和聊天历史不进入请求。
+- 严格解析 10 契约：未知字段、重复键、错误类型、空分组/空事项、超限拒绝；输入超过 10,000 字直接拒绝。
+- 支持 consent 服务地址提示、取消、超时、HTTP 错误、空响应、非法 JSON；诊断日志不写密钥、原文或模型内容。
+- 定向：`ChecklistOrganizeServiceTest` 12/12；全量：38 类 / 147 用例 147/147；Lint 0/6/3；构建成功。
+- APK：27,324,299 字节，SHA-256 `2881F28282072B25163B55809CA4B8492DB7D16C75C201413CF11C1B09843E50`。
+- 未完成：任务 12 的预览/确认/保存 UI；本步未发真实 API 请求。
+
+## 23. 未开始
+
+任务 12–18 未开始。下一步按指导书是任务 12；在用户明确指定前不自动实施。

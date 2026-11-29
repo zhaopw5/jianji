@@ -1,0 +1,217 @@
+package com.zpw.jianji
+
+import com.zpw.jianji.core.ai.*
+import com.zpw.jianji.prototype.DocumentBlock
+import com.zpw.jianji.prototype.PreviewEntry
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class ChecklistOrganizeServiceTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    private val contractJson = """{"title":"科研与生活","sections":[{"title":"科研","items":[{"text":"读三篇论文"}]}],"referenceNotes":[],"uncertainItems":[]}"""
+    private val sourceText = "PRIVATE 原文：明天买低脂牛奶；读三篇论文"
+
+    private fun entry(text: String = sourceText, locked: Boolean = false, date: java.time.LocalDate? = null) =
+        PreviewEntry("record-1", date, blocks = listOf(DocumentBlock.Text(text)), locked = locked)
+
+    private fun saved(server: MockWebServer, protocol: AiProtocol) =
+        SavedConnection(AiConnection(server.url("/v1").toString(), "organize-model", protocol), "test-secret-key")
+
+    private fun service(diagnostics: DiagnosticStore? = null) =
+        ChecklistOrganizeService(AiClient(allowHttpForTests = true), diagnostics, allowHttpForTests = true)
+
+    private fun chatBody(content: String): String = JSONObject().put(
+        "choices", JSONArray().put(JSONObject().put("message", JSONObject().put("content", content)))
+    ).toString()
+
+    private fun responsesBody(text: String): String = JSONObject().put(
+        "status", "completed"
+    ).put("output", JSONArray().put(JSONObject().put("content", JSONArray().put(
+        JSONObject().put("type", "output_text").put("text", text)
+    )))).toString()
+
+    @Test fun chatCompletionsSendsIndependentSystemAndUserTurns() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody(contractJson)))
+            val result = service().organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true)
+            assertTrue(result is OrganizeResult.Success)
+            val request = server.takeRequest()
+            assertEquals("/v1/chat/completions", request.path)
+            assertEquals("Bearer test-secret-key", request.getHeader("Authorization"))
+            val rawBody = request.body.readUtf8()
+            val body = JSONObject(rawBody)
+            assertFalse(body.has("instructions"))
+            val messages = body.getJSONArray("messages")
+            assertEquals(2, messages.length())
+            assertEquals("system", messages.getJSONObject(0).getString("role"))
+            assertTrue(messages.getJSONObject(0).getString("content").contains("待办整理器"))
+            assertEquals("user", messages.getJSONObject(1).getString("role"))
+            val user = JSONObject(messages.getJSONObject(1).getString("content"))
+            assertEquals(1, user.getInt("version"))
+            assertEquals("organize_checklist", user.getString("task"))
+            assertEquals(sourceText, user.getString("sourceText"))
+            assertFalse(rawBody.contains("<image"))
+        }
+    }
+
+    @Test fun responsesUsesOrganizeInstructionsAndOnlyUserInput() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(responsesBody(contractJson)))
+            val result = service().organize(saved(server, AiProtocol.RESPONSES), entry(), true)
+            assertTrue(result is OrganizeResult.Success)
+            val request = server.takeRequest()
+            assertEquals("/v1/responses", request.path)
+            val body = JSONObject(request.body.readUtf8())
+            assertFalse(body.has("messages"))
+            assertEquals(ChecklistOrganizeService.SYSTEM_PROMPT, body.getString("instructions"))
+            assertFalse(body.getString("instructions").contains("请根据用户主动提供的聊天内容回答"))
+            assertEquals(false, body.getBoolean("store"))
+            val input = body.getJSONArray("input")
+            assertEquals(1, input.length())
+            assertEquals("user", input.getJSONObject(0).getString("role"))
+            assertEquals(sourceText, JSONObject(input.getJSONObject(0).getString("content")).getString("sourceText"))
+        }
+    }
+
+    @Test fun invalidJsonAndUnknownFieldsAreRejected() = runBlocking {
+        MockWebServer().use { server ->
+            val invalid = """{"title":"x","sections":[],"referenceNotes":[],"uncertainItems":[],"completed":true}"""
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody(invalid)))
+            val result = service().organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true)
+            assertTrue(result is OrganizeResult.Failure)
+            assertEquals(OrganizeFailureCode.SCHEMA_ERROR, (result as OrganizeResult.Failure).code)
+        }
+    }
+
+    @Test fun strictParserRejectsDuplicateKeys() = runBlocking {
+        MockWebServer().use { server ->
+            val duplicate = """{"title":"x","title":"y","sections":[],"referenceNotes":[],"uncertainItems":[]}"""
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody(duplicate)))
+            val result = service().organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true)
+            assertEquals(OrganizeFailureCode.INVALID_JSON, (result as OrganizeResult.Failure).code)
+        }
+    }
+
+    @Test fun malformedAndEmptyResponsesAreRejected() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody("not-json")))
+            val malformed = service().organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true)
+            assertEquals(OrganizeFailureCode.INVALID_JSON, (malformed as OrganizeResult.Failure).code)
+
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody("")))
+            val empty = service().organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true)
+            assertEquals(OrganizeFailureCode.EMPTY_RESPONSE, (empty as OrganizeResult.Failure).code)
+        }
+    }
+
+    @Test fun overLimitContractDataIsRejected() = runBlocking {
+        MockWebServer().use { server ->
+            val tooLongItem = "x".repeat(501)
+            val contract = """{"title":"x","sections":[{"title":"工作","items":[{"text":"$tooLongItem"}]}],"referenceNotes":[],"uncertainItems":[]}"""
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody(contract)))
+            val result = service().organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true)
+            assertEquals(OrganizeFailureCode.SCHEMA_ERROR, (result as OrganizeResult.Failure).code)
+        }
+    }
+
+    @Test fun httpErrorIsReportedWithoutServerPayload() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(500).setBody("PRIVATE server payload test-secret-key"))
+            val result = service().organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true)
+            val failure = result as OrganizeResult.Failure
+            assertEquals(OrganizeFailureCode.HTTP_ERROR, failure.code)
+            assertFalse(failure.message.contains("PRIVATE"))
+            assertFalse(failure.message.contains("test-secret-key"))
+        }
+    }
+
+    @Test fun timeoutCancelsCallAndReturnsTimeout() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+                .setBodyDelay(2, TimeUnit.SECONDS).setBody(chatBody(contractJson)))
+            val result = service().organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true, timeoutMs = 100)
+            assertEquals(OrganizeFailureCode.TIMEOUT, (result as OrganizeResult.Failure).code)
+        }
+    }
+
+    @Test fun cancellationCancelsCall() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+                .setBodyDelay(5, TimeUnit.SECONDS).setBody(chatBody(contractJson)))
+            var cancelled = false
+            val job = launch(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    service().organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true, timeoutMs = 10_000)
+                } catch (_: CancellationException) {
+                    cancelled = true
+                }
+            }
+            server.takeRequest(2, TimeUnit.SECONDS)
+            job.cancelAndJoin()
+            assertTrue(cancelled)
+        }
+    }
+
+    @Test fun inputLimitAndEncryptedRecordsNeverSendARequest() = runBlocking {
+        MockWebServer().use { server ->
+            val tooLong = service().organize(
+                saved(server, AiProtocol.CHAT_COMPLETIONS),
+                entry("x".repeat(10_001)),
+                true
+            )
+            assertEquals(OrganizeFailureCode.INPUT_TOO_LONG, (tooLong as OrganizeResult.Failure).code)
+            val encrypted = service().organize(
+                saved(server, AiProtocol.CHAT_COMPLETIONS),
+                entry("private text", locked = true),
+                true
+            )
+            assertEquals(OrganizeFailureCode.ENCRYPTED_RECORD, (encrypted as OrganizeResult.Failure).code)
+            assertEquals(0, server.requestCount)
+        }
+    }
+
+    @Test fun diagnosticsDoNotContainKeySourceOrModelContent() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody(contractJson)))
+            val logFile = File(temp.root, "organize.tsv")
+            val diagnostics = DiagnosticStore(logFile) { System.currentTimeMillis() }
+            val result = service(diagnostics).organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true)
+            assertTrue(result is OrganizeResult.Success)
+            val exported = diagnostics.export("test", 35)
+            assertFalse(exported.contains("test-secret-key"))
+            assertFalse(exported.contains("PRIVATE 原文"))
+            assertFalse(exported.contains("读三篇论文"))
+            assertFalse(exported.contains(contractJson))
+        }
+    }
+
+    @Test fun consentIsRequiredBeforeAnyRequest() = runBlocking {
+        MockWebServer().use { server ->
+            val saved = saved(server, AiProtocol.CHAT_COMPLETIONS)
+            val notice = service().requestNotice(saved)
+            assertTrue(notice.contains(server.url("/v1/chat/completions").toString()))
+            assertFalse(notice.contains(sourceText))
+            val result = service().organize(saved, entry(), false)
+            assertEquals(OrganizeFailureCode.CONSENT_REQUIRED, (result as OrganizeResult.Failure).code)
+            assertEquals(0, server.requestCount)
+        }
+    }
+}

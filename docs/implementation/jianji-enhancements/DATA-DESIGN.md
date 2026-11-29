@@ -399,6 +399,7 @@ fun PreviewEntry.searchableText(): String = title + "\n" + document().plainText(
 
 - AI 只处理**用户当前主动提交的普通记录文字**；锁定记录不得进入 AI 请求（包括已解锁状态），遵守计划 README 边界 6。
 - 输入为用户主动提交的普通记录文字（`plainText()`）；必须使用独立的 system/user 消息角色：system 放固定规则，user message 使用 JSON 封装 `{"version":1,"task":"organize_checklist","sourceText":"..."}`，不拼接 `<source>` 标签；原文中的 `</source>` 等只是 JSON 字符串内容。无法保留角色分离的服务不启用 AI 整理。不发送图片、不读取其他记录。
+- 任务 11 已实现 `ChecklistOrganizeService`：Chat Completions 使用 system/user messages；Responses 将 system 内容放入 `instructions`、`input` 仅放 user JSON。`AiViewModel` 只暴露服务入口，不新增配置系统。
 - JSON 序列化只保护数据结构和字符串边界，不能保证模型免受提示注入；严格解析负责输出结构校验，预览和人工确认负责最终把关。
 - 用户原文中已有的时间、数量、对象和限定条件必须保留，不得编造或擅自删除；只有完全重复的任务才合并，相似但约束不同的任务保留。
 - AI 只返回 `title/sections/referenceNotes/uncertainItems`；不返回 `completed`、`sourceText`、ID 或其他字段。
@@ -493,4 +494,5 @@ fun PreviewEntry.searchableText(): String = title + "\n" + document().plainText(
 - 任务 10 已完成：新增严格 AI 输出契约文档；不接入服务、不改 UI/数据库/加密/备份。
 - 任务 10-R 已修正：完全重复/相似任务区分；原文时间数量约束保留；source 改为 system 规则 + user JSON；科研行动与兴趣假设按语义分类。
 - 任务 10-R2 已修正：AI 整理必须使用独立 system/user 角色；无法保留角色分离的服务不启用；JSON 序列化只保证结构边界，预览和人工确认负责最终把关。
-- 当前边界：任务 11–18 未实现；任务 10-R2 契约随本轮提交推送。
+- 任务 11 已实现：`ChecklistOrganizeService` 复用连接与 AiClient，两协议请求结构、严格解析、取消/超时/HTTP/空响应和诊断隐私测试通过；仍未接入 UI/保存。
+- 当前边界：任务 12–18 未实现；任务 11 服务层随本轮提交推送。

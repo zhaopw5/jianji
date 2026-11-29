@@ -39,7 +39,7 @@
 | 10 AI 输出契约 | 已完成 | 2026-11-29 | 本轮契约文档 | 文档契约；8 组样例；无源码/测试变更；沿用 09-R 全量 135/135 |
 | 10-R 契约复审修正 | 已完成 | 2026-11-29 | 本轮 10-R 文档提交 | 重复/近似任务样例、时间约束、JSON source 边界、科研分类修正；文档-only；沿用 135/135 |
 | 10-R2 角色边界修订 | 已完成 | 2026-11-29 | 本轮 10-R2 文档提交 | 删除单消息降级；强制 system/user 角色分离；明确 JSON 序列化不防注入；文档-only；沿用 135/135 |
-| 11 AI 服务接入 | 未开始 | | | |
+| 11 AI 服务接入 | 已完成 | 2026-11-29 | 本轮任务 11 提交 | 定向 ChecklistOrganizeServiceTest 12/12；全量 38 类 / 147 用例 147/147；Lint 0/6/3；构建成功 |
 | 12 AI 预览与保存 | 未开始 | | | |
 | 13 搜索数据层 | 未开始 | | | |
 | 14 搜索 UI | 未开始 | | | |
@@ -49,6 +49,17 @@
 | 18 真机验收 | 未开始 | | | |
 
 ## 最近一次执行记录
+
+### 任务 11 / AI 整理服务接入
+
+- 新增 `ChecklistOrganizeService`（core/ai）：复用 `SavedConnection`、`AiClient`、`DiagnosticTrace`；`AiViewModel` 增加服务入口，不建立第二套配置。
+- Chat Completions 发送 system/user 两条消息；Responses 使用 system 内容作为 `instructions`，`input` 只含 user JSON，避免与聊天默认 instructions 冲突。
+- 只接受未锁定、无 Checklist 的随手记文字；不发送图片、其他记录或聊天历史；加密记录即使解锁也拒绝。
+- 严格 JSON 解析复核契约：未知字段、重复键、错误类型、空分组/空事项、超限均拒绝；原文超 10,000 直接拒绝，不截断。
+- 支持请求取消、超时（withTimeout + cancel）、HTTP 错误、空响应和非法 JSON；请求前通过 `requestNotice`/consent 告知服务地址。
+- 新增 MockWebServer 测试：两种协议请求 JSON、成功、非法 JSON、重复键、HTTP、超时、取消、长度/加密、诊断日志隐私。
+- 测试：定向 12/12；全量 38 类 / 147 用例 147/147；Lint 0/6/3；构建成功。
+- 未完成：任务 12 UI/预览/保存；未发真实 API 请求。
 
 ### 任务 10-R2 / 角色边界修订
 

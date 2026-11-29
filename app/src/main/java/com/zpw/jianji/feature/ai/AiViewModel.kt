@@ -5,6 +5,7 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.zpw.jianji.core.ai.*
+import com.zpw.jianji.prototype.PreviewEntry
 import kotlinx.coroutines.*
 import okhttp3.Call
 import java.util.UUID
@@ -21,6 +22,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     private val store = ConnectionStore(application)
     private val client = AiClient()
     private val diagnostics = DiagnosticStore(application)
+    private val organizeService = ChecklistOrganizeService(client, diagnostics)
     var logStatus by mutableStateOf<String?>(null)
         private set
     var logBusy by mutableStateOf(false)
@@ -146,6 +148,17 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         if (busy) chatStatus = "已停止请求"
         if (configBusy) configStatus = "已停止连接测试"
         busy = false; configBusy = false
+    }
+
+    /** Service entry for task 12 UI; it reuses the saved connection and never saves a record. */
+    fun organizeDestination(): String? = saved?.let { runCatching { organizeService.destination(it) }.getOrNull() }
+
+    suspend fun organizeChecklist(entry: PreviewEntry, consentConfirmed: Boolean, timeoutMs: Long = 60_000): OrganizeResult {
+        val config = saved ?: return OrganizeResult.Failure(
+            OrganizeFailureCode.CONFIG_ERROR,
+            "请先在连接配置中保存服务、模型和密钥。"
+        )
+        return organizeService.organize(config, entry, consentConfirmed, timeoutMs)
     }
     fun newChat() {
         if (busy) return

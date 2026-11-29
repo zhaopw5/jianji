@@ -19,18 +19,29 @@ class AiClient(client: OkHttpClient = OkHttpClient(), private val allowHttpForTe
         val endpoint = resolveEndpoint(connection, allowHttpForTests)
         require(apiKey.isNotBlank() && apiKey.length <= 8192 && apiKey.all { it.code in 33..126 }) { "API Key 格式无效" }
         require(messages.isNotEmpty() && messages.size <= 100 && messages.sumOf { it.content.length.toLong() } <= 200_000) { "聊天内容过长或为空" }
-        val input = JSONArray()
+        val systemTurns = messages.filter { it.role == "system" }
+        require(systemTurns.size <= 1) { "最多只能有一条 system 消息" }
+        val allInput = JSONArray()
+        val responseInput = JSONArray()
         messages.forEach {
             require(it.role in setOf("user", "assistant", "system") && it.content.isNotBlank() && it.content.length <= 50_000) { "聊天消息无效" }
-            input.put(JSONObject().put("role", it.role).put("content", it.content))
+            val turn = JSONObject().put("role", it.role).put("content", it.content)
+            allInput.put(turn)
+            if (it.role != "system") responseInput.put(turn)
         }
         val body = JSONObject().put("model", connection.model.trim()).put("stream", true)
-        if (connection.protocol == AiProtocol.RESPONSES) body.put("input", input).put("store", false).put("instructions", "请根据用户主动提供的聊天内容回答。你无法访问用户的日记或随手记。")
-        else body.put("messages", input)
+        if (connection.protocol == AiProtocol.RESPONSES) {
+            body.put("input", responseInput).put("store", false)
+                .put("instructions", systemTurns.singleOrNull()?.content ?: DEFAULT_CHAT_INSTRUCTIONS)
+        } else body.put("messages", allInput)
         val request = Request.Builder().url(endpoint).tag(DiagnosticTrace::class.java, trace).header("Authorization", "Bearer $apiKey")
             .header("Accept", "text/event-stream").post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
         trace?.begin(connection, request.url, testing)
         return (if (trace == null) http else http.newBuilder().eventListener(trace.listener()).build()).newCall(request)
+    }
+
+    private companion object {
+        const val DEFAULT_CHAT_INSTRUCTIONS = "请根据用户主动提供的聊天内容回答。你无法访问用户的日记或随手记。"
     }
 
     fun readReply(response: Response): String = response.use {
