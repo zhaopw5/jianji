@@ -399,6 +399,14 @@ MockWebServer 测试必须直接检查请求 JSON，而不是只看最终返回�
 
 测试必须用延迟正文和“正文读取已开始”的锁存证明取消发生在阻塞阶段，并检查实际耗时；只断言最终 `call.isCanceled()` 不够。超时测试也要测量实际耗时，不能只看到 TIMEOUT 结果。
 
+## 任务 12-R、13-R、15-R：快照、刷新与 Unicode
+
+AI 预览最容易出现“旧结果覆盖新草稿”：不能只比对当前页面是否还是同一条记录。请求前先 `persistNow()` 保存草稿，并冻结 entryId、revision、localVersion、正文快照和连接快照；保存时这五项任一变化都拒绝。API Key 只留在 ViewModel 的私有 pending 配置中，Compose 只拿 endpoint/协议/模型。正文提取必须由服务和 UI 共用 `organizeSourceText()`，否则空 Text 块或图片位置会让发送内容与保存的 sourceText 不一致。
+
+搜索不能只监听 `entries.size`：修改正文/标题或锁定记录时数量不变。用 `snapshotFlow { query to entries.toList() } + debounce(250) + collectLatest` 处理输入防抖，再用一个 entries 监听立即清理旧命中；锁定记录仍由 LocalSearch 排除。
+
+字数测试要覆盖不同 Android SDK：ICU grapheme 在 API 26 和 35 上对家庭 Emoji、肤色、旗帜和组合字符应给出相同结果。`Character.isWhitespace` 不覆盖 NBSP、figure space 等，需同时检查 `Character.isSpaceChar` 并明确列出零宽空格/BOM。
+
 ## 任务 12–15：把 AI、搜索、统计接进现有编辑流程
 
 AI 整理只在普通未加密随手记出现。请求前先显示目标地址，结果只进入可编辑预览；用户点击保存后才复用现有 `draftBlocks`/`persistNow` 写库。原始 `sourceText` 和图片保留，保存失败恢复旧草稿，空任务不落库。

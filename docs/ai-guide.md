@@ -48,3 +48,13 @@ DeepSeek 预设采用 Chat Completions；OpenAI 预设采用 Responses。模型 
 - [OpenAI Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create)
 
 0.2.1 起支持在连接配置右上角导出诊断日志。出现错误后重新测试一次，再导出 TXT，详见 [诊断日志说明](diagnostics-guide.md)。
+
+## AI 整理（任务 12–15）
+
+入口只在普通、未加密随手记的编辑页出现，日记、待办清单和锁定记录没有入口。点击后先显示当前保存的连接地址；确认时先保存当前草稿，再发送**当前正文文字**。标题、图片、其他记录和聊天历史不会发送。
+
+请求开始时会冻结 `entryId/revision/localVersion/sourceText` 和连接配置快照（Endpoint、协议、模型；API Key 只在 ViewModel/安全存储中使用，不进入 Compose 确认数据或日志）。请求期间如果修改正文、切换记录、返回首页、改变草稿版本或 AI 连接配置，旧结果不会覆盖记录；离开编辑页会取消请求并清理预览。
+
+成功结果必须经过可编辑预览，用户点击“保存为待办清单”才写库；取消、失败、无任务或快照失效都不修改原文。预览保存合并图片并按现有自动保存/revision 机制持久化。
+
+**验证边界**：AI 整理使用 MockWebServer 的主机测试，尚未用真实 sub2API、真实模型或真机网络验证；不能把 Mock 测试说成真实 AI 服务测试。API 地址、模型权限、上游流式行为和手机键盘交互需要用户自行验收。

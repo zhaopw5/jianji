@@ -48,11 +48,24 @@
 | 13 搜索数据层 | 已完成 | 2026-11-29 | `d3dc1a2` | 定向 LocalSearchTest 5/5；批次全量 165/165 |
 | 14 搜索 UI | 已完成 | 2026-11-29 | `c54c394` | 定向 HomeSearchTest 2/2；批次全量 165/165 |
 | 15 字数统计 | 已完成 | 2026-11-29 | `8504474` | 定向 CharacterCountTest 5/5；批次全量 165/165 |
+| 12-R AI 一致性与生命周期 | 已完成 | 2026-11-29 | `f71e7ae` | 请求前保存+快照；sourceText 统一；过期/配置变化拒绝；密钥不进入 UI |
+| 13-R 搜索刷新 | 已完成 | 2026-11-29 | `6f2872a` | snapshotFlow + collectLatest + 250ms；同数量内容变化刷新 |
+| 15-R 字素兼容性 | 已完成 | 2026-11-29 | `5bbd0c2` | SDK 26/35 家庭/肤色/旗帜/组合字符；NBSP 排除 |
+| 16 文档同步 | 已完成 | 2026-11-29 | 本任务文档提交 | README/design/ai-guide/learning/PROGRESS 更新 |
+| 17 集成回归 | 进行中 | 2026-11-29 | 本任务 | 全量/Lint/构建后回填 |
 | 16 文档同步 | 未开始 | | | |
 | 17 集成回归 | 未开始 | | | |
 | 18 真机验收 | 未开始 | | | |
 
 ## 最近一次执行记录
+
+### 修复批次 12-R/13-R/15-R 与任务 16
+
+- 12-R `f71e7ae`：请求前 `persistNow`，冻结 entryId/revision/localVersion/sourceText/连接快照；共享 `organizeSourceText` 过滤空 Text；预览保存校验快照；配置变化拒绝；离开编辑页取消并清理旧预览；API Key 不进入 Compose。确认文案改为只发送正文。
+- 13-R `6f2872a`：首页搜索用 `snapshotFlow(query, entries)` + `collectLatest` + 250ms 防抖；额外监听 entries 内容立即失效旧结果；新增同数量内容更新测试。
+- 15-R `5bbd0c2`：SDK 26 与 35 字素测试；NBSP/figure space 等 Unicode 空白不计。
+- 任务 16：同步 README、design、ai-guide、learning、PROGRESS/WORK-REPORT；明确 Mock 测试不等于真实 AI/真机。
+- 任务 17 尚在执行，最终全量/Lint/APK 数据待回填。
 
 ### 任务 12–15 功能批次
 

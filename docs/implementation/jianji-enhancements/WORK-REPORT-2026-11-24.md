@@ -1,6 +1,6 @@
-# 简记增量功能工作报告（任务 01–15）
+# 简记增量功能工作报告（任务 01–16）
 
-- 报告日期：2026-11-24（2026-11-29 更新任务 05–15）
+- 报告日期：2026-11-24（2026-11-29 更新任务 05–16）
 - 审查范围：审查者提供的 `docs/implementation/jianji-enhancements/` 指导书中的任务 01–10，以及 08-R/08-R2 复审修复
 - 当前分支：`work/record-encryption`
 - 代码提交：任务 03/04 `affad71`；任务 08-R `ce7469d`；08-R2 随本轮提交推送
@@ -77,6 +77,10 @@
 | 13 搜索数据层 | 完成 | 内存搜索、Checklist/原文/备注、锁定排除 | 定向 5/5 |
 | 14 搜索 UI | 完成 | 首页防抖搜索、跨 Tab、清空恢复 | 定向 2/2 |
 | 15 字数统计 | 完成 | ICU grapheme 计数、待办进度 | 定向 5/5 |
+| 12-R AI 一致性 | 完成 | 保存+快照、sourceText 统一、过期/配置变化拒绝 | 定向通过 |
+| 13-R 搜索刷新 | 完成 | snapshotFlow/collectLatest/250ms；内容变化刷新 | 定向通过 |
+| 15-R 字素兼容 | 完成 | SDK 26/35；NBSP 排除 | 定向通过 |
+| 16 文档同步 | 完成 | README/design/ai-guide/learning/进度 | 文档-only |
 
 ## 4. 任务 01：基线审查
 
@@ -610,6 +614,14 @@ APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC70
 - APK：27,257,932 字节，SHA-256 `9CE6080665A3C77D30A3E24C1D5C879845416222C349A0FB8261F0F5CD256CB1`。
 - 未完成：任务 16–18；无真机验收，AI 服务仍为 MockWebServer 测试。
 
-## 29. 未开始
+## 30. 修复批次 12-R/13-R/15-R 与任务 16 文档（2026-11-29）
 
-任务 16–18 未开始。下一步按指导书是任务 16；在用户明确指定前不自动实施。
+- 12-R `f71e7ae`：请求前保存并冻结 entryId/revision/localVersion/sourceText/连接快照；统一 `organizeSourceText`；预览保存拒绝草稿、revision、localVersion、配置变化；离开编辑页取消请求；API Key 仅在 ViewModel 私有 pending 配置中；确认文案改为只发送正文。
+- 13-R `6f2872a`：`snapshotFlow(query, entries)` + `collectLatest` + 250ms 防抖；entries 内容变化立即触发重算；新增同数量内容刷新 Compose 测试。
+- 15-R `5bbd0c2`：SDK 26/35 家庭 Emoji、肤色、旗帜、组合字符测试；NBSP/figure space 等 Unicode 空白明确排除。
+- 任务 16：README 更新 AI 整理/搜索/字数及隐私边界；design 增加实现决定；ai-guide 增加连接配置、确认快照、Mock 测试边界；learning 增加快照/刷新/Unicode 经验。
+- 任务 17 数据待最终全量、Lint、构建回填。
+
+## 31. 未开始
+
+任务 17 验证与任务 18 真机验收未完成。任务 18 不能用 Robolectric 替代。
