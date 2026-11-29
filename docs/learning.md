@@ -347,3 +347,13 @@ revision 的关键不是“点击时带一次 revision”，而是**队列中每
 编辑字段长度不能等保存失败才提示。`ChecklistEditor` 在 `onValueChange` 里按 `ChecklistLimits` 检查：分组标题 200、事项文字 500、备注 500；超限拒绝本次输入、保留原内容并显示明确提示，不静默截断。测试既覆盖编辑器提示，也覆盖真实 UI 遮罩。
 
 09-R 验证：定向 10/10；全量 37 类 / 135 用例 135/135；Lint 0/6/3；构建成功。
+
+## 任务 10：AI 输出契约先约束“不能返回什么”
+
+结构化输出最容易出的问题不是字段不够，而是模型多返回/乱返回。契约把 AI 输出限定为四个字段：`title/sections/referenceNotes/uncertainItems`；明确禁止 `completed/sourceText/id/note`。App 生成 ID、初始化未完成状态并保存原始输入，避免模型决定持久数据。
+
+`referenceNotes`/`uncertainItems` 没有现成 Checklist 字段，不能为了省事改 schema。映射方案是用一个现有 `DocumentBlock.Text` 块（“参考思路/待确认”标题 + 列表），普通和加密保存都能复用；数据库、加密和备份格式不变。
+
+解析规则必须“全有或全无”：未知字段、错误类型、空分组/空事项、超长、超量、Markdown 围栏、提示注入都不是可尝试修复的输入；失败就拒绝，不保存半成品。`sections=[]` 是合法的“没有任务”，此时不创建空清单。
+
+任务 10 只产出文档和样例，没有改 `AiClient`/`AiViewModel`/`ConnectionStore`，也没有发送真实请求。
