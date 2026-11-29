@@ -35,6 +35,8 @@ import com.zpw.jianji.core.search.LocalSearchHit
 import com.zpw.jianji.core.search.SearchRecordType
 import com.zpw.jianji.ui.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
 import java.time.Instant
 import java.time.ZoneId
 import java.time.LocalDate
@@ -54,12 +56,18 @@ fun HomeScreen(state: RecordState) {
             state.section = if (page == 0) Section.QUICKNOTE else Section.DIARY
         }
     }
-    LaunchedEffect(query, state.entries.size) {
-        if (query.isBlank()) {
-            results = emptyList()
-        } else {
-            delay(250)
-            results = LocalSearch.search(state.entries, query)
+    LaunchedEffect(Unit) {
+        snapshotFlow { query to state.entries.toList() }
+            .debounce(250)
+            .collectLatest { (currentQuery, entries) ->
+                results = if (currentQuery.isBlank()) emptyList() else LocalSearch.search(entries, currentQuery)
+            }
+    }
+    LaunchedEffect(Unit) {
+        // Content changes (including a newly locked record) invalidate old hits immediately,
+        // without waiting for the query debounce.
+        snapshotFlow { state.entries.toList() }.collectLatest { entries ->
+            if (query.isNotBlank()) results = LocalSearch.search(entries, query)
         }
     }
     Box(Modifier.fillMaxSize()) {

@@ -76,6 +76,18 @@ class HomeSearchTest {
         }
     }
 
+    @Test fun contentChangeWithSameRecordCountRefreshesResults() = runBlocking {
+        compose.setContent { JianjiTheme { HomeScreen(state) } }
+        compose.onNodeWithTag("home-search").performTextInput("正文")
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("普通正文", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        val current = repository.get("note")!!
+        repository.save(current.copy(blocks = listOf(DocumentBlock.Text("更新后的正文"))), current.revision)
+        state.load()
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("更新后的正文", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("更新后的正文", substring = true).assertExists()
+        Unit
+    }
+
     @Test fun clearingSearchRestoresPager() {
         compose.setContent { JianjiTheme { HomeScreen(state) } }
         compose.onNodeWithTag("home-search").performTextInput("跨栏")
