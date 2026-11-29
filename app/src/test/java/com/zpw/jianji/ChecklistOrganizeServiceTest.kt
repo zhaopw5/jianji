@@ -20,6 +20,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -35,8 +37,8 @@ class ChecklistOrganizeServiceTest {
     private fun saved(server: MockWebServer, protocol: AiProtocol) =
         SavedConnection(AiConnection(server.url("/v1").toString(), "organize-model", protocol), "test-secret-key")
 
-    private fun service(diagnostics: DiagnosticStore? = null) =
-        ChecklistOrganizeService(AiClient(allowHttpForTests = true), diagnostics, allowHttpForTests = true)
+    private fun service(diagnostics: DiagnosticStore? = null, hooks: OrganizeHooks? = null) =
+        ChecklistOrganizeService(AiClient(allowHttpForTests = true), diagnostics, allowHttpForTests = true, hooks = hooks ?: OrganizeHooks())
 
     private fun chatBody(content: String): String = JSONObject().put(
         "choices", JSONArray().put(JSONObject().put("message", JSONObject().put("content", content)))
@@ -129,6 +131,71 @@ class ChecklistOrganizeServiceTest {
             server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody(contract)))
             val result = service().organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true)
             assertEquals(OrganizeFailureCode.SCHEMA_ERROR, (result as OrganizeResult.Failure).code)
+        }
+    }
+
+    @Test fun readsOnIoAndClosesResponseOnSuccess() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+                .setBodyDelay(100, TimeUnit.MILLISECONDS).setBody(chatBody(contractJson)))
+            val readThread = AtomicReference<Thread>()
+            val closed = AtomicBoolean(false)
+            val result = service(hooks = OrganizeHooks(
+                onReadThread = { readThread.set(it) },
+                onResponseClosed = { closed.set(true) }
+            )).organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true)
+            assertTrue(result is OrganizeResult.Success)
+            assertNotNull(readThread.get())
+            assertNotEquals(Thread.currentThread().name, readThread.get().name)
+            assertTrue(closed.get())
+        }
+    }
+
+    @Test fun cancellingDuringBodyReadCancelsUnderlyingCall() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+                .setBodyDelay(5, TimeUnit.SECONDS).setBody(chatBody(contractJson)))
+            val callRef = AtomicReference<okhttp3.Call>()
+            var cancelled: CancellationException? = null
+            val job = launch(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    service(hooks = OrganizeHooks(onCall = { callRef.set(it) }))
+                        .organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true, timeoutMs = 10_000)
+                } catch (e: CancellationException) {
+                    cancelled = e
+                }
+            }
+            server.takeRequest(2, TimeUnit.SECONDS)
+            Thread.sleep(100)
+            assertNotNull(callRef.get())
+            job.cancelAndJoin()
+            assertTrue(callRef.get().isCanceled())
+            assertNotNull(cancelled)
+        }
+    }
+
+    @Test fun timeoutDuringBodyReadReturnsTimeoutAndCancelsCall() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
+                .setBodyDelay(3, TimeUnit.SECONDS).setBody(chatBody(contractJson)))
+            val callRef = AtomicReference<okhttp3.Call>()
+            val result = service(hooks = OrganizeHooks(onCall = { callRef.set(it) }))
+                .organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true, timeoutMs = 100)
+            assertEquals(OrganizeFailureCode.TIMEOUT, (result as OrganizeResult.Failure).code)
+            assertNotNull(callRef.get())
+            assertTrue(callRef.get().isCanceled())
+        }
+    }
+
+    @Test fun networkFailureIsClassifiedAsNetworkError() = runBlocking {
+        MockWebServer().use { server ->
+            val target = saved(server, AiProtocol.CHAT_COMPLETIONS)
+            server.shutdown()
+            val result = service().organize(target, entry(), true)
+            val failure = result as OrganizeResult.Failure
+            assertEquals(OrganizeFailureCode.NETWORK_ERROR, failure.code)
+            assertFalse(failure.message.contains("test-secret-key"))
+            assertFalse(failure.message.contains("PRIVATE"))
         }
     }
 

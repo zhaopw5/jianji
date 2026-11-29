@@ -384,3 +384,11 @@ revision 的关键不是“点击时带一次 revision”，而是**队列中每
 严格解析复用项目的 `StrictJson`：未知字段、重复键、错误类型、空分组/空事项、超限都返回失败，不生成半成品。取消用 `suspendCancellableCoroutine` 取消 OkHttp Call，超时用 `withTimeout` + cancel；任何错误都不把服务器正文或原文写入用户提示。
 
 MockWebServer 测试必须直接检查请求 JSON，而不是只看最终返回。任务 11 只完成服务层；预览、确认和保存留给任务 12。
+
+## 11-R：响应读取也要能取消
+
+`withContext(Dispatchers.IO)` 只保证读取不占主线程，不能保证取消能打断阻塞的 `readReply`。真正需要的是把协程 `Job` 的取消/完成绑定到底层 OkHttp `Call.cancel()`，这样响应头等待和正文读取两个阶段都能中断；`withTimeout` 也才能及时生效。Response 必须在成功、异常和取消竞态下关闭，`CancellationException` 不能被包装成普通网络失败。
+
+网络错误要单独分类：DNS、连接失败、连接中断等 IOException 是 `NETWORK_ERROR`，不能和 `SCHEMA_ERROR` 混在一起；HTTP、超时、非法 JSON 仍保留各自错误码。
+
+授权也不能只靠 `consentConfirmed=true`。用户确认的是**具体 AI 服务地址**；配置变化后必须重新确认，不能用一个长期布尔值授权任意 endpoint。任务 12 的 UI 要把确认绑定到当前实际请求目标。

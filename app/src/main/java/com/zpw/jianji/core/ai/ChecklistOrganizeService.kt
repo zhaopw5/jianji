@@ -13,8 +13,12 @@ import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.Call
 import okhttp3.Callback
@@ -35,8 +39,15 @@ enum class OrganizeFailureCode {
     INVALID_JSON,
     SCHEMA_ERROR,
     TIMEOUT,
-    CANCELLED
+    CANCELLED,
+    NETWORK_ERROR
 }
+
+internal class OrganizeHooks(
+    val onCall: ((okhttp3.Call) -> Unit)? = null,
+    val onReadThread: ((Thread) -> Unit)? = null,
+    val onResponseClosed: (() -> Unit)? = null
+)
 
 data class OrganizedItem(val text: String)
 data class OrganizedSection(val title: String, val items: List<OrganizedItem>)
@@ -63,6 +74,17 @@ class ChecklistOrganizeService(
     private val diagnostics: DiagnosticStore? = null,
     private val allowHttpForTests: Boolean = false
 ) {
+    private var hooks: OrganizeHooks? = null
+
+    internal constructor(
+        client: AiClient,
+        diagnostics: DiagnosticStore?,
+        allowHttpForTests: Boolean,
+        hooks: OrganizeHooks
+    ) : this(client, diagnostics, allowHttpForTests) {
+        this.hooks = hooks
+    }
+
     fun destination(saved: SavedConnection): String = resolveEndpoint(saved.connection, allowHttpForTests)
 
     fun requestNotice(saved: SavedConnection): String =
@@ -115,12 +137,10 @@ class ChecklistOrganizeService(
         } catch (_: Exception) {
             return OrganizeResult.Failure(OrganizeFailureCode.CONFIG_ERROR, "AI 连接配置不可用，请重新保存连接。")
         }
+        hooks?.onCall?.invoke(call)
 
         return try {
-            val raw = withTimeout(timeoutMs) {
-                val response = execute(call)
-                client.readReply(response)
-            }
+            val raw = withTimeout(timeoutMs) { readOnIo(call) }
             try {
                 OrganizeResult.Success(OrganizedChecklistParser.parse(raw))
             } catch (e: OrganizeParseException) {
@@ -141,12 +161,51 @@ class ChecklistOrganizeService(
                 e.reason.startsWith("http_") -> OrganizeFailureCode.HTTP_ERROR
                 e.reason == "empty_response" || e.reason == "no_text" -> OrganizeFailureCode.EMPTY_RESPONSE
                 e.reason == "invalid_json" -> OrganizeFailureCode.INVALID_JSON
+                e.reason == "stream_io" -> OrganizeFailureCode.NETWORK_ERROR
                 else -> OrganizeFailureCode.SCHEMA_ERROR
             }
             OrganizeResult.Failure(code, e.message ?: "AI 请求失败，请检查连接与模型权限。")
+        } catch (e: java.io.IOException) {
+            trace.failure(e, call.isCanceled())
+            OrganizeResult.Failure(OrganizeFailureCode.NETWORK_ERROR, "网络连接失败，请检查网络和服务地址。")
         } catch (e: Exception) {
             trace.failure(e, call.isCanceled())
-            OrganizeResult.Failure(OrganizeFailureCode.SCHEMA_ERROR, "AI 请求失败，请检查网络、地址和模型权限。")
+            OrganizeResult.Failure(OrganizeFailureCode.NETWORK_ERROR, "AI 请求失败，请检查网络、地址和模型权限。")
+        }
+    }
+
+    /**
+     * Header wait and body reading both run on IO. The job completion hook cancels the OkHttp Call
+     * during blocking body reads, not only while waiting for response headers.
+     */
+    private suspend fun readOnIo(call: Call): String = withContext(Dispatchers.IO) {
+        val cancellation = java.util.concurrent.atomic.AtomicReference<CancellationException?>()
+        val completion = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+            if (cause is CancellationException) {
+                cancellation.set(cause)
+                call.cancel()
+            }
+        }
+        try {
+            val response = execute(call)
+            try {
+                val text = client.readReply(response)
+                hooks?.onReadThread?.invoke(Thread.currentThread())
+                text
+            } finally {
+                // readReply normally closes via use(); closing again is idempotent and covers
+                // cancellation races where the response was returned but parsing did not start.
+                response.close()
+                hooks?.onResponseClosed?.invoke()
+            }
+        } catch (e: AiFailure) {
+            cancellation.get()?.let { throw it }
+            throw e
+        } catch (e: java.io.IOException) {
+            cancellation.get()?.let { throw it }
+            throw e
+        } finally {
+            completion?.dispose()
         }
     }
 
