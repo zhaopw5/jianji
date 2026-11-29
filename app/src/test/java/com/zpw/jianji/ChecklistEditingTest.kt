@@ -39,6 +39,69 @@ class ChecklistEditingTest {
         }
     }
 
+    @Test fun aiPreviewSavePersistsSourceGroupsAndSupplement() = runBlocking {
+        val name = "checklist-ai-save-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(DocumentBlock.Text("原文内容"))), 0)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.open(saved)
+            state.edit()
+            val current = state.active!!
+            val checklist = DocumentBlock.Checklist(
+                id = "ai-checklist",
+                groups = listOf(ChecklistGroup("ai-group", "工作", listOf(ChecklistItem("ai-item", "写报告")))),
+                sourceText = null
+            )
+            assertTrue(state.applyOrganizedChecklist(
+                entryId = current.id,
+                expectedRevision = current.revision,
+                title = "整理结果",
+                checklist = checklist,
+                sourceText = "原文内容",
+                supplement = "参考思路\n- 先查文献"
+            ))
+            val stored = repository.get("todo")!!.document()
+            val storedChecklist = stored.filterIsInstance<DocumentBlock.Checklist>().single()
+            assertEquals("原文内容", storedChecklist.sourceText)
+            assertEquals("整理结果", repository.get("todo")!!.title)
+            assertEquals("写报告", storedChecklist.groups.single().items.single().text)
+            assertFalse(storedChecklist.groups.single().items.single().completed)
+            assertTrue(stored.filterIsInstance<DocumentBlock.Text>().any { it.text.contains("先查文献") })
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun failedOrganizedSaveRestoresOriginalDraft() = runBlocking {
+        val name = "checklist-ai-failure-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(DocumentBlock.Text("原文内容"))), 0)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.open(saved)
+            state.edit()
+            val current = state.active!!
+            db.openHelper.writableDatabase.execSQL(
+                "CREATE TRIGGER fail_ai_save BEFORE UPDATE ON RecordEntity BEGIN SELECT RAISE(ABORT, 'injected'); END"
+            )
+            val checklist = DocumentBlock.Checklist(groups = listOf(ChecklistGroup("g", "工作", listOf(ChecklistItem("i", "任务")))))
+            assertFalse(state.applyOrganizedChecklist(
+                entryId = current.id,
+                expectedRevision = current.revision,
+                title = "不应保存",
+                checklist = checklist,
+                sourceText = "原文内容",
+                supplement = ""
+            ))
+            assertEquals("原文内容", state.draftBlocks.filterIsInstance<DocumentBlock.Text>().single().text)
+            assertTrue(state.draftBlocks.none { it is DocumentBlock.Checklist })
+            db.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_ai_save")
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
     @Test fun newChecklistStaysBlankAndCrudPersistsInOrder() = runBlocking {
         val name = "checklist-edit-${UUID.randomUUID()}.db"
         val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()

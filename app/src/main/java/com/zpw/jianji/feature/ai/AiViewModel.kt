@@ -37,6 +37,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
     var prompt by mutableStateOf("")
     var configStatus by mutableStateOf<String?>(null)
         private set
+    var organizeBusy by mutableStateOf(false)
+        private set
+    var organizePreview by mutableStateOf<OrganizedChecklist?>(null)
+        private set
+    var organizeError by mutableStateOf<String?>(null)
+        private set
+    private var organizeJob: Job? = null
     var chatStatus by mutableStateOf<String?>(null)
         private set
     var busy by mutableStateOf(false)
@@ -150,7 +157,47 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {
         busy = false; configBusy = false
     }
 
-    /** Service entry for task 12 UI; it reuses the saved connection and never saves a record. */
+    /** Starts AI organizing only after the UI has shown endpoint consent. It never saves a record. */
+    fun organize(entry: PreviewEntry, timeoutMs: Long = 60_000) {
+        if (organizeBusy) return
+        val config = saved ?: run {
+            organizeError = "请先在 AI 助手中保存连接配置。"
+            return
+        }
+        organizeError = null
+        organizePreview = null
+        organizeBusy = true
+        organizeJob = viewModelScope.launch {
+            try {
+                when (val result = organizeService.organize(config, entry, consentConfirmed = true, timeoutMs = timeoutMs)) {
+                    is OrganizeResult.Success -> organizePreview = result.checklist
+                    is OrganizeResult.Failure -> organizeError = result.message
+                }
+            } catch (_: CancellationException) {
+                organizeError = "已取消 AI 整理。"
+            } catch (_: Exception) {
+                organizeError = "AI 整理失败，请检查网络、服务地址和模型权限。"
+            } finally {
+                organizeBusy = false
+            }
+        }
+    }
+
+    fun cancelOrganize() {
+        organizeJob?.cancel()
+        organizeJob = null
+        organizeBusy = false
+        organizeError = "已取消 AI 整理。"
+    }
+
+    fun clearOrganize() {
+        organizeJob?.cancel()
+        organizeJob = null
+        organizeBusy = false
+        organizePreview = null
+        organizeError = null
+    }
+
     fun organizeDestination(): String? = saved?.let { runCatching { organizeService.destination(it) }.getOrNull() }
 
     suspend fun organizeChecklist(entry: PreviewEntry, consentConfirmed: Boolean, timeoutMs: Long = 60_000): OrganizeResult {

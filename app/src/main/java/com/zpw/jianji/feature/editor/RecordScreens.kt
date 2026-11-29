@@ -26,11 +26,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.focus.onFocusChanged
 import com.zpw.jianji.feature.settings.BackupViewModel
+import com.zpw.jianji.feature.ai.AiViewModel
+import com.zpw.jianji.feature.ai.AiOrganizePreviewDialog
 import com.zpw.jianji.feature.checklist.ChecklistReadView
 import com.zpw.jianji.feature.checklist.ChecklistEditor
 import com.zpw.jianji.feature.checklist.ChecklistQueueStatus
 import com.zpw.jianji.core.export.ReadableExport
 import android.content.Intent
+import kotlinx.coroutines.launch
 
 /** Gate every sensitive record page before any title/body/picture is composed. */
 @Composable
@@ -57,8 +60,16 @@ fun SensitiveHiddenScreen() {
 }
 
 @Composable
-fun EditorScreen(state: RecordState, onPickPicture: () -> Unit) {
+fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit) {
     val editingChecklist = state.draftBlocks.any { it is DocumentBlock.Checklist }
+    val scope = rememberCoroutineScope()
+    var aiConsent by remember { mutableStateOf(false) }
+    var aiSourceText by remember { mutableStateOf("") }
+    var aiRecordId by remember { mutableStateOf<String?>(null) }
+    var aiNotice by remember { mutableStateOf<String?>(null) }
+    val canOrganize = state.active?.date == null && state.active?.locked != true &&
+        state.draftBlocks.none { it is DocumentBlock.Checklist } && !state.busy && !state.imageBusy &&
+        !ai.organizeBusy
     Column(Modifier.fillMaxSize()) {
         PageHeader(if (editingChecklist) "编辑待办清单" else if (state.active?.date != null) "写日记" else "写随手记", state::back) {
             Text(state.saveStatus, style = MaterialTheme.typography.bodySmall, color = Pine, modifier = Modifier.padding(end = 16.dp))
@@ -106,11 +117,29 @@ fun EditorScreen(state: RecordState, onPickPicture: () -> Unit) {
             state.imageStatus?.let { InfoNote(it) }
             state.saveError?.let { InfoNote(it); TextButton(onClick = state::retrySave, enabled = !state.saveBusy) { Text("重试保存") } }
             if (state.saveConflict) TextButton(onClick = state::saveConflictAsNote, enabled = !state.saveBusy && !state.busy) { Text("另存为随手记") }
+            if (ai.organizeBusy) {
+                InfoNote("AI 正在整理当前随手记文字…")
+                TextButton(onClick = ai::cancelOrganize) { Text("取消 AI 整理") }
+            }
+            ai.organizeError?.let { InfoNote(it); TextButton(onClick = ai::clearOrganize) { Text("知道了") } }
+            aiNotice?.let { InfoNote(it); TextButton(onClick = { aiNotice = null }) { Text("知道了") } }
             InfoNote("自动保存到本机。图片不会发送给 AI。")
             if(state.active?.locked == true) InfoNote("当前内容以密文保存。插入图片会经过系统选择器，返回后需再次输入密码完成加密插入；离开应用后自动锁定。")
         }
         HorizontalDivider(color = Line)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (canOrganize) TextButton(onClick = {
+                val destination = ai.organizeDestination()
+                val entry = state.active
+                if (destination == null || entry == null) {
+                    aiNotice = "请先在 AI 助手中保存连接配置。"
+                } else {
+                    aiSourceText = state.draftBody
+                    aiRecordId = entry.id
+                    ai.clearOrganize()
+                    aiConsent = true
+                }
+            }, enabled = canOrganize) { Text("AI 整理") }
             TextButton(onClick = {
                 if (state.active?.locked == true) state.prepareEncryptedPicturePicker()
                 onPickPicture()
@@ -118,6 +147,52 @@ fun EditorScreen(state: RecordState, onPickPicture: () -> Unit) {
             Text("${state.draftBlocks.pictureCount()} / 12", color = Muted, style = MaterialTheme.typography.bodySmall)
             if (state.imageBusy) TextButton(onClick = state::cancelImageImport) { Text("取消导入") }
         }
+    }
+    val destination = ai.organizeDestination()
+    if (aiConsent) AlertDialog(
+        onDismissRequest = { aiConsent = false },
+        title = { Text("AI 整理确认") },
+        text = {
+            Text("只发送当前随手记的标题和文字，不发送图片、其他记录或聊天历史。接收服务：${destination ?: "未配置"}\n\n确认后会显示预览，只有你点击“保存为待办清单”才会修改记录。")
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                aiConsent = false
+                val entry = state.active ?: return@TextButton
+                ai.organize(entry.copy(title = state.draftTitle, body = state.draftBody, blocks = state.draftBlocks.toList()))
+            }) { Text("确认发送") }
+        },
+        dismissButton = { TextButton(onClick = { aiConsent = false }) { Text("取消") } }
+    )
+    ai.organizePreview?.let { preview ->
+        AiOrganizePreviewDialog(
+            preview = preview,
+            sourceText = aiSourceText,
+            onCancel = { ai.clearOrganize(); aiRecordId = null },
+            onSave = { title, checklist, supplement ->
+                scope.launch {
+                    val current = state.active
+                    val recordId = aiRecordId
+                    if (current == null || recordId == null || current.id != recordId) {
+                        aiNotice = "原记录已切换，未保存 AI 整理结果。"
+                        return@launch
+                    }
+                    val saved = state.applyOrganizedChecklist(
+                        entryId = recordId,
+                        expectedRevision = current.revision,
+                        title = title,
+                        checklist = checklist,
+                        sourceText = aiSourceText,
+                        supplement = supplement
+                    )
+                    if (saved) {
+                        ai.clearOrganize(); aiRecordId = null; aiNotice = "已保存为待办清单。"
+                    } else {
+                        aiNotice = "保存失败或原记录已变化，AI 整理结果未覆盖原记录。"
+                    }
+                }
+            }
+        )
     }
 }
 

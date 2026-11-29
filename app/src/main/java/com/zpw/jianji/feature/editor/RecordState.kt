@@ -401,6 +401,53 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         draftBlocks = draftBlocks.map { if (it.id == blockId) updated else it }
         changed()
     }
+
+    /**
+     * Applies an AI preview only after the user explicitly confirms. The original draft is restored
+     * if persistence fails, and the active record/revision must still match the preview source.
+     */
+    suspend fun applyOrganizedChecklist(
+        entryId: String,
+        expectedRevision: Long,
+        title: String,
+        checklist: DocumentBlock.Checklist,
+        sourceText: String,
+        supplement: String
+    ): Boolean {
+        val current = active ?: return false
+        if (page != Page.EDIT || busy || imageBusy) return false
+        if (current.id != entryId || current.revision != expectedRevision || current.locked) return false
+        val oldTitle = titleState
+        val oldBlocks = draftBlocks
+        val oldValues = draftValues.toMap()
+        val oldVersion = localVersion
+        val oldCommitted = committedVersion
+        val oldSaved = savedVersionState
+        debounce?.cancel()
+        val pictures = oldBlocks.filterIsInstance<DocumentBlock.Picture>()
+        val newBlocks = buildList {
+            add(checklist.copy(sourceText = sourceText.takeIf { it.isNotBlank() }))
+            if (supplement.isNotBlank()) add(DocumentBlock.Text(supplement))
+            addAll(pictures)
+        }
+        titleState = title.ifBlank { "待办清单" }
+        draftBlocks = newBlocks
+        draftValues.clear()
+        focusedTextId = null
+        focusRequestId = null
+        changed()
+        val saved = persistNow()
+        if (!saved) {
+            titleState = oldTitle
+            draftBlocks = oldBlocks
+            draftValues.clear(); draftValues.putAll(oldValues)
+            localVersion = oldVersion; localVersionState = oldVersion
+            committedVersion = oldCommitted; savedVersionState = oldSaved
+            return false
+        }
+        return true
+    }
+
     private fun beginDraft(entry: PreviewEntry, reading: Boolean) {
         editorToken++; checklistController.clearUi(); if (deferredLock == null) sensitiveHidden = false; active = entry; titleState = entry.title; draftBlocks = entry.document().withTextSlots(); draftValues.clear()
         LocalImages.protectDraft(draftBlocks.filterIsInstance<DocumentBlock.Picture>().map { it.fileName })

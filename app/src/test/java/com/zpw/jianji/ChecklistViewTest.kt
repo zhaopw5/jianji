@@ -3,11 +3,18 @@ package com.zpw.jianji
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import com.zpw.jianji.core.ai.OrganizedChecklist
+import com.zpw.jianji.core.ai.OrganizedItem
+import com.zpw.jianji.core.ai.OrganizedSection
+import com.zpw.jianji.feature.ai.AiOrganizePreviewContent
 import com.zpw.jianji.feature.checklist.ChecklistCardSummary
 import com.zpw.jianji.feature.checklist.ChecklistEditor
 import com.zpw.jianji.feature.checklist.ChecklistReadView
@@ -17,6 +24,7 @@ import com.zpw.jianji.prototype.ChecklistItem
 import com.zpw.jianji.prototype.DocumentBlock
 import com.zpw.jianji.ui.JianjiTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -107,6 +115,43 @@ class ChecklistViewTest {
         compose.onNodeWithText("私密正文").assertDoesNotExist()
         compose.runOnIdle { hidden = false }
         compose.onNodeWithText("私密正文").assertExists()
+    }
+
+    @Test fun aiPreviewDisablesSaveWhenNoTasks() {
+        val preview = OrganizedChecklist("空", emptyList(), emptyList(), emptyList())
+        compose.setContent {
+            JianjiTheme {
+                AiOrganizePreviewContent(preview, "原始文字", onCancel = {}, onSave = { _, _, _ -> })
+            }
+        }
+        compose.onNodeWithTag("ai-organize-save").assertIsNotEnabled()
+        compose.onNodeWithText("没有可执行任务。取消后可保留原随手记；不会保存空清单。").assertExists()
+    }
+
+    @Test fun aiPreviewSaveReturnsEditedChecklist() {
+        var savedTitle: String? = null
+        var savedChecklist: DocumentBlock.Checklist? = null
+        val preview = OrganizedChecklist(
+            title = "原标题",
+            sections = listOf(OrganizedSection("工作", listOf(OrganizedItem("写报告")))),
+            referenceNotes = emptyList(),
+            uncertainItems = emptyList()
+        )
+        compose.setContent {
+            JianjiTheme {
+                AiOrganizePreviewContent(preview, "原始文字", onCancel = {}, onSave = { title, checklist, _ ->
+                    savedTitle = title
+                    savedChecklist = checklist
+                })
+            }
+        }
+        compose.onNodeWithTag("ai-organize-title").performTextReplacement("新标题")
+        compose.onNodeWithTag("ai-organize-save").assertIsEnabled().performScrollTo().performClick()
+        compose.runOnIdle {
+            assertEquals("新标题", savedTitle)
+            assertEquals("写报告", savedChecklist!!.groups.single().items.single().text)
+            assertFalse(savedChecklist!!.groups.single().items.single().completed)
+        }
     }
 
     @Test fun checklistEditorAddsEditsAndDeletesContent() {
