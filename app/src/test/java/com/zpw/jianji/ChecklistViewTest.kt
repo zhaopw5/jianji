@@ -66,6 +66,38 @@ class ChecklistViewTest {
         compose.onNodeWithText("第一项").assertDoesNotExist()
     }
 
+    @Test fun checklistEditorRejectsTooLongInputWithVisibleLimit() {
+        var checklist by mutableStateOf(DocumentBlock.Checklist(
+            id = "checklist",
+            groups = listOf(ChecklistGroup("group", "", listOf(ChecklistItem("item", ""))))
+        ))
+        compose.setContent {
+            JianjiTheme {
+                ChecklistEditor(
+                    checklist = checklist,
+                    enabled = true,
+                    onAddGroup = {},
+                    onDeleteGroup = {},
+                    onRenameGroup = { id, title -> checklist = checklist.copy(groups = checklist.groups.map { if (it.id == id) it.copy(title = title) else it }) },
+                    onAddItem = {},
+                    onDeleteItem = {},
+                    onUpdateItemText = { id, text -> checklist = checklist.copy(groups = checklist.groups.map { group -> group.copy(items = group.items.map { if (it.id == id) it.copy(text = text) else it }) }) },
+                    onUpdateItemNote = { id, note -> checklist = checklist.copy(groups = checklist.groups.map { group -> group.copy(items = group.items.map { if (it.id == id) it.copy(note = note.ifBlank { null }) else it }) }) },
+                    onToggleItem = { _, _ -> }
+                )
+            }
+        }
+        compose.onNodeWithTag("checklist-group-title-group").performTextReplacement("x".repeat(201))
+        compose.onNodeWithText("分组标题最多 200 个字符，本次输入未保存。").assertExists()
+        compose.runOnIdle { assertEquals("", checklist.groups.single().title) }
+        compose.onNodeWithTag("checklist-edit-text-item").performTextReplacement("x".repeat(501))
+        compose.onNodeWithText("事项文字最多 500 个字符，本次输入未保存。").assertExists()
+        compose.runOnIdle { assertEquals("", checklist.groups.single().items.single().text) }
+        compose.onNodeWithTag("checklist-edit-note-item").performTextReplacement("x".repeat(501))
+        compose.onNodeWithText("备注最多 500 个字符，本次输入未保存。").assertExists()
+        compose.runOnIdle { assertEquals(null, checklist.groups.single().items.single().note) }
+    }
+
     @Test fun sensitiveGateHidesAllContentBeforeLockCompletes() {
         var hidden by mutableStateOf(true)
         compose.setContent {

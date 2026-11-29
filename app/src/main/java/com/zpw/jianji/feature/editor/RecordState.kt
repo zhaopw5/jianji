@@ -604,7 +604,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 sessionPassword?.fill('\u0000'); sessionPassword = pendingPassword.copyOf()
                 unlockedImages.values.forEach { it.fill(0) }; unlockedImages.clear(); unlockedImages.putAll(result.images)
                 unlockedResult = null
-                unlocked = true; lastInteraction = System.currentTimeMillis()
+                unlocked = true; deferredLock = null; lastInteraction = System.currentTimeMillis()
                 beginDraft(result.record, true)
                 // addPicture refuses edits while the exit/save guard is set; the insert is our own atomic step.
                 busy = false
@@ -657,6 +657,8 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 securityStatus = "改用密码未完成：${e.message ?: "请检查密码和存储空间"}。原密码仍可解锁。"
             } finally {
                 oldPassword.fill('\u0000'); newPassword.fill('\u0000'); securityBusy = false; busy = false
+                if (!unlocked) deferredLock = null
+                if (unlocked) runDeferredLockIfReady()
             }
         }
     }
@@ -730,7 +732,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                     if (generation != securityGeneration) { securityStatus = "页面已离开，解锁结果已清理。"; return@launch }
                     sessionPassword?.fill('\u0000'); sessionPassword = password.copyOf()
                     unlockedImages.values.forEach { it.fill(0) }; unlockedImages.clear(); unlockedImages.putAll(result.images)
-                    active = result.record; unlocked = true; sensitiveHidden = false; lastInteraction = System.currentTimeMillis()
+                    active = result.record; unlocked = true; sensitiveHidden = false; deferredLock = null; lastInteraction = System.currentTimeMillis()
                     pendingUnlock = null
                     securityStatus = "已解锁，仅当前页面有效"
                 } else {
@@ -755,6 +757,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     }
     private fun clearSensitiveMemory() {
         sensitiveHidden = false
+        deferredLock = null
         sessionPassword?.fill('\u0000'); sessionPassword = null; unlocked = false
         unlockedImages.values.forEach { it.fill(0) }; unlockedImages.clear()
         titleState = ""; draftBlocks = listOf(DocumentBlock.Text()); draftValues.clear(); focusedTextId = null; focusRequestId = null

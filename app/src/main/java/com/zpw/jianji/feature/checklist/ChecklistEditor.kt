@@ -14,7 +14,9 @@ import androidx.compose.ui.unit.dp
 import com.zpw.jianji.prototype.ChecklistGroup
 import com.zpw.jianji.prototype.ChecklistItem
 import com.zpw.jianji.prototype.DocumentBlock
+import com.zpw.jianji.core.checklist.ChecklistLimits
 import com.zpw.jianji.ui.Ink
+import com.zpw.jianji.ui.InfoNote
 import com.zpw.jianji.ui.Line
 import com.zpw.jianji.ui.Muted
 import com.zpw.jianji.ui.Pine
@@ -33,18 +35,42 @@ fun ChecklistEditor(
     onToggleItem: (String, Boolean) -> Unit
 ) {
     var sourceExpanded by remember(checklist.id) { mutableStateOf(false) }
+    var limitMessage by remember(checklist.id) { mutableStateOf<String?>(null) }
+    val reportLimit: (String) -> Unit = { limitMessage = it }
     Column(Modifier.fillMaxWidth().testTag("checklist-editor"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        limitMessage?.let { InfoNote(it) }
         checklist.groups.forEach { group ->
             key(group.id) {
                 ChecklistGroupEditor(
                     group = group,
                     enabled = enabled,
                     onDelete = { onDeleteGroup(group.id) },
-                    onRename = { onRenameGroup(group.id, it) },
+                    onRename = { value ->
+                        if (value.length > ChecklistLimits.MAX_GROUP_TITLE_CHARS) {
+                            reportLimit("分组标题最多 ${ChecklistLimits.MAX_GROUP_TITLE_CHARS} 个字符，本次输入未保存。")
+                        } else {
+                            limitMessage = null
+                            onRenameGroup(group.id, value)
+                        }
+                    },
                     onAddItem = { onAddItem(group.id) },
                     onDeleteItem = { onDeleteItem(it) },
-                    onUpdateItemText = { itemId, text -> onUpdateItemText(itemId, text) },
-                    onUpdateItemNote = { itemId, note -> onUpdateItemNote(itemId, note) },
+                    onUpdateItemText = { itemId, text ->
+                        if (text.length > ChecklistLimits.MAX_ITEM_TEXT_CHARS) {
+                            reportLimit("事项文字最多 ${ChecklistLimits.MAX_ITEM_TEXT_CHARS} 个字符，本次输入未保存。")
+                        } else {
+                            limitMessage = null
+                            onUpdateItemText(itemId, text)
+                        }
+                    },
+                    onUpdateItemNote = { itemId, note ->
+                        if (note.length > ChecklistLimits.MAX_ITEM_NOTE_CHARS) {
+                            reportLimit("备注最多 ${ChecklistLimits.MAX_ITEM_NOTE_CHARS} 个字符，本次输入未保存。")
+                        } else {
+                            limitMessage = null
+                            onUpdateItemNote(itemId, note)
+                        }
+                    },
                     onToggleItem = { itemId, checked -> onToggleItem(itemId, checked) }
                 )
             }
