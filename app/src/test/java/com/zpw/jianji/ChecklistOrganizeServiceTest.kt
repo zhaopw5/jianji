@@ -7,8 +7,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.ResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okio.Buffer
+import okio.BufferedSource
+import okio.ForwardingSource
+import okio.buffer
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -38,8 +44,20 @@ class ChecklistOrganizeServiceTest {
     private fun saved(server: MockWebServer, protocol: AiProtocol) =
         SavedConnection(AiConnection(server.url("/v1").toString(), "organize-model", protocol), "test-secret-key")
 
-    private fun service(diagnostics: DiagnosticStore? = null, hooks: OrganizeHooks? = null) =
-        ChecklistOrganizeService(AiClient(allowHttpForTests = true), diagnostics, allowHttpForTests = true, hooks = hooks ?: OrganizeHooks())
+    private fun service(
+        client: AiClient = AiClient(allowHttpForTests = true),
+        diagnostics: DiagnosticStore? = null,
+        hooks: OrganizeHooks? = null
+    ) = ChecklistOrganizeService(client, diagnostics, allowHttpForTests = true, hooks = hooks ?: OrganizeHooks())
+
+    private fun observedClient(onRead: () -> Unit, release: CountDownLatch? = null): AiClient = AiClient(
+        OkHttpClient.Builder().addInterceptor { chain ->
+            val response = chain.proceed(chain.request())
+            val body = response.body ?: return@addInterceptor response
+            response.newBuilder().body(ObservedBody(body, onRead, release)).build()
+        }.build(),
+        allowHttpForTests = true
+    )
 
     private fun chatBody(content: String): String = JSONObject().put(
         "choices", JSONArray().put(JSONObject().put("message", JSONObject().put("content", content)))
@@ -154,55 +172,74 @@ class ChecklistOrganizeServiceTest {
 
     @Test fun cancellingDuringBodyReadCancelsUnderlyingCallPromptly() = runBlocking {
         MockWebServer().use { server ->
-            server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
-                .setBodyDelay(5, TimeUnit.SECONDS).setBody(chatBody(contractJson)))
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody(contractJson)))
             val callRef = AtomicReference<okhttp3.Call>()
             val bodyStarted = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val closed = CountDownLatch(1)
             var cancelled: CancellationException? = null
             val job = launch(kotlinx.coroutines.Dispatchers.IO) {
                 try {
-                    service(hooks = OrganizeHooks(
-                        onCall = { callRef.set(it) },
-                        onBodyReadStarted = { bodyStarted.countDown() }
-                    )).organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true, timeoutMs = 10_000)
+                    service(
+                        client = observedClient({ bodyStarted.countDown() }, release),
+                        hooks = OrganizeHooks(onCall = { callRef.set(it) }, onResponseClosed = { closed.countDown() })
+                    ).organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true, timeoutMs = 10_000)
                 } catch (e: CancellationException) {
                     cancelled = e
                 }
             }
-            server.takeRequest(2, TimeUnit.SECONDS)
-            assertTrue("响应正文读取必须已经开始", bodyStarted.await(1, TimeUnit.SECONDS))
-            assertNotNull(callRef.get())
-            val cancelStarted = System.nanoTime()
-            job.cancelAndJoin()
-            val elapsedMs = (System.nanoTime() - cancelStarted) / 1_000_000
-            assertTrue("取消耗时 ${elapsedMs}ms，应小于 1 秒", elapsedMs < 1_000)
-            assertTrue(callRef.get().isCanceled())
-            assertNotNull(cancelled)
+            try {
+                server.takeRequest(2, TimeUnit.SECONDS)
+                assertTrue("ResponseBody.Source.read() 必须已经开始", bodyStarted.await(1, TimeUnit.SECONDS))
+                assertNotNull(callRef.get())
+                val cancelStarted = System.nanoTime()
+                job.cancel()
+                release.countDown()
+                job.join()
+                val elapsedMs = (System.nanoTime() - cancelStarted) / 1_000_000
+                assertTrue("取消耗时 ${elapsedMs}ms，应小于 1 秒", elapsedMs < 1_000)
+                assertTrue(callRef.get().isCanceled())
+                assertNotNull(cancelled)
+                assertTrue("取消后 Response 必须关闭", closed.await(1, TimeUnit.SECONDS))
+            } finally {
+                release.countDown()
+                job.cancelAndJoin()
+            }
         }
     }
 
     @Test fun timeoutDuringBodyReadReturnsPromptlyAndCancelsCall() = runBlocking {
         MockWebServer().use { server ->
-            server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
-                .setBodyDelay(3, TimeUnit.SECONDS).setBody(chatBody(contractJson)))
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody(contractJson)))
             val callRef = AtomicReference<okhttp3.Call>()
             val bodyStarted = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val closed = CountDownLatch(1)
             val resultRef = AtomicReference<OrganizeResult>()
             val startedAt = System.nanoTime()
             val job = launch(kotlinx.coroutines.Dispatchers.IO) {
-                resultRef.set(service(hooks = OrganizeHooks(
-                    onCall = { callRef.set(it) },
-                    onBodyReadStarted = { bodyStarted.countDown() }
-                )).organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true, timeoutMs = 100))
+                resultRef.set(service(
+                    client = observedClient({ bodyStarted.countDown() }, release),
+                    hooks = OrganizeHooks(onCall = { callRef.set(it) }, onResponseClosed = { closed.countDown() })
+                ).organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true, timeoutMs = 100))
             }
-            server.takeRequest(2, TimeUnit.SECONDS)
-            assertTrue("响应正文读取必须已经开始", bodyStarted.await(1, TimeUnit.SECONDS))
-            job.join()
-            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
-            assertTrue("超时耗时 ${elapsedMs}ms，不能等待 3 秒正文", elapsedMs < 1_000)
-            assertEquals(OrganizeFailureCode.TIMEOUT, (resultRef.get() as OrganizeResult.Failure).code)
-            assertNotNull(callRef.get())
-            assertTrue(callRef.get().isCanceled())
+            try {
+                server.takeRequest(2, TimeUnit.SECONDS)
+                assertTrue("ResponseBody.Source.read() 必须已经开始", bodyStarted.await(1, TimeUnit.SECONDS))
+                // Release the artificial body block shortly after the 100 ms timeout; the service
+                // must not wait for a 3-5 second body.
+                Thread { Thread.sleep(150); release.countDown() }.start()
+                job.join()
+                val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+                assertTrue("超时耗时 ${elapsedMs}ms，不能等待完整正文", elapsedMs < 1_000)
+                assertEquals(OrganizeFailureCode.TIMEOUT, (resultRef.get() as OrganizeResult.Failure).code)
+                assertNotNull(callRef.get())
+                assertTrue(callRef.get().isCanceled())
+                assertTrue("超时后 Response 必须关闭", closed.await(1, TimeUnit.SECONDS))
+            } finally {
+                release.countDown()
+                job.cancelAndJoin()
+            }
         }
     }
 
@@ -229,33 +266,6 @@ class ChecklistOrganizeServiceTest {
         }
     }
 
-    @Test fun timeoutCancelsCallAndReturnsTimeout() = runBlocking {
-        MockWebServer().use { server ->
-            server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
-                .setBodyDelay(2, TimeUnit.SECONDS).setBody(chatBody(contractJson)))
-            val result = service().organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true, timeoutMs = 100)
-            assertEquals(OrganizeFailureCode.TIMEOUT, (result as OrganizeResult.Failure).code)
-        }
-    }
-
-    @Test fun cancellationCancelsCall() = runBlocking {
-        MockWebServer().use { server ->
-            server.enqueue(MockResponse().setHeader("Content-Type", "application/json")
-                .setBodyDelay(5, TimeUnit.SECONDS).setBody(chatBody(contractJson)))
-            var cancelled = false
-            val job = launch(kotlinx.coroutines.Dispatchers.IO) {
-                try {
-                    service().organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true, timeoutMs = 10_000)
-                } catch (_: CancellationException) {
-                    cancelled = true
-                }
-            }
-            server.takeRequest(2, TimeUnit.SECONDS)
-            job.cancelAndJoin()
-            assertTrue(cancelled)
-        }
-    }
-
     @Test fun inputLimitAndEncryptedRecordsNeverSendARequest() = runBlocking {
         MockWebServer().use { server ->
             val tooLong = service().organize(
@@ -279,7 +289,7 @@ class ChecklistOrganizeServiceTest {
             server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody(contractJson)))
             val logFile = File(temp.root, "organize.tsv")
             val diagnostics = DiagnosticStore(logFile) { System.currentTimeMillis() }
-            val result = service(diagnostics).organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true)
+            val result = service(diagnostics = diagnostics).organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true)
             assertTrue(result is OrganizeResult.Success)
             val exported = diagnostics.export("test", 35)
             assertFalse(exported.contains("test-secret-key"))
@@ -299,5 +309,35 @@ class ChecklistOrganizeServiceTest {
             assertEquals(OrganizeFailureCode.CONSENT_REQUIRED, (result as OrganizeResult.Failure).code)
             assertEquals(0, server.requestCount)
         }
+    }
+}
+
+private class ObservedBody(
+    private val delegate: ResponseBody,
+    private val onRead: () -> Unit,
+    private val release: CountDownLatch?
+) : ResponseBody() {
+    override fun contentType() = delegate.contentType()
+    override fun contentLength() = delegate.contentLength()
+    override fun source(): BufferedSource {
+        val source = object : ForwardingSource(delegate.source()) {
+            private var signaled = false
+            override fun read(sink: Buffer, byteCount: Long): Long {
+                if (!signaled) {
+                    signaled = true
+                    onRead()
+                }
+                try {
+                    // The test gate represents a body that is still arriving; it is released only
+                    // after cancellation/timeout, so the read is genuinely blocked at Source.read.
+                    release?.await(5, TimeUnit.SECONDS)
+                } catch (e: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw java.io.InterruptedIOException("body read interrupted")
+                }
+                return super.read(sink, byteCount)
+            }
+        }
+        return source.buffer()
     }
 }

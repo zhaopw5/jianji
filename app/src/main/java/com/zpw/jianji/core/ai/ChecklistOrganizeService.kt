@@ -41,7 +41,6 @@ enum class OrganizeFailureCode {
 
 internal class OrganizeHooks(
     val onCall: ((okhttp3.Call) -> Unit)? = null,
-    val onBodyReadStarted: (() -> Unit)? = null,
     val onReadThread: ((Thread) -> Unit)? = null,
     val onResponseClosed: (() -> Unit)? = null
 )
@@ -193,7 +192,6 @@ class ChecklistOrganizeService(
                     response.close()
                     return
                 }
-                hooks?.onBodyReadStarted?.invoke()
                 try {
                     val text = client.readReply(response)
                     hooks?.onReadThread?.invoke(Thread.currentThread())
@@ -204,7 +202,7 @@ class ChecklistOrganizeService(
                             // Cancellation won the resume race; response is still closed below.
                         }
                     }
-                } catch (e: Throwable) {
+                } catch (e: Exception) {
                     if (continuation.isActive) {
                         try {
                             continuation.resumeWithException(e)

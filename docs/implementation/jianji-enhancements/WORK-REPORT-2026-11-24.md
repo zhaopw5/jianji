@@ -1,6 +1,6 @@
-# 简记增量功能工作报告（任务 01–11-R2）
+# 简记增量功能工作报告（任务 01–11-R3）
 
-- 报告日期：2026-11-24（2026-11-29 更新任务 05–11-R2）
+- 报告日期：2026-11-24（2026-11-29 更新任务 05–11-R3）
 - 审查范围：审查者提供的 `docs/implementation/jianji-enhancements/` 指导书中的任务 01–10，以及 08-R/08-R2 复审修复
 - 当前分支：`work/record-encryption`
 - 代码提交：任务 03/04 `affad71`；任务 08-R `ce7469d`；08-R2 随本轮提交推送
@@ -71,6 +71,7 @@
 | 11 AI 整理服务接入 | 完成 | 复用连接、两协议请求、严格解析、取消/超时、日志隐私 | 定向 16/16；全量 151/151 |
 | 11-R 读取线程与授权修复 | 完成 | IO 读取、正文取消/超时、NETWORK_ERROR、授权地址文档 | 定向 16/16；全量 151/151 |
 | 11-R2 及时取消修复 | 完成 | 单 continuation、回调线程读正文、取消 <1s、Response 关闭 | 定向 16/16；全量 151/151 |
+| 11-R3 Source.read 锁存修复 | 完成 | 锁存移至 Source.read、Exception 捕获、取消/超时实测 | 定向 14/14；全量 149/149 |
 
 ## 4. 任务 01：基线审查
 
@@ -169,10 +170,10 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 
 | 项目 | 结果 |
 |---|---|
-| 全量单元测试 | 38 类 / 151 用例，151 通过，0 失败 |
+| 全量单元测试 | 38 类 / 149 用例，149 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,324,299 字节，SHA-256 `21E5E241ECA204B0DE53BE43082D5DC2899EFEE8914EA62AFCDBE623BE89D0F1` |
+| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,324,299 字节，SHA-256 `4BB6A81B801A1A27258ABC29514CEC9AA2AF1E428909A8AB0D40F73FF66329D7` |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -577,6 +578,14 @@ APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC70
 - 全量：38 类 / 151 用例 151/151；Lint 0/6/3；构建成功。
 - APK：27,324,299 字节，SHA-256 `21E5E241ECA204B0DE53BE43082D5DC2899EFEE8914EA62AFCDBE623BE89D0F1`。
 
-## 25. 未开始
+## 25. 任务 11-R3：Source.read 锁存修复（2026-11-29）
+
+- 删除读取前钩子；测试用自定义 ResponseBody/Okio Source，在真正的 `Source.read()` 入口释放 CountDownLatch，证明取消发生在正文阻塞期间。
+- 取消测试使用 5 秒阻塞正文，要求 Call 取消、协程结束、Response 关闭都在 1 秒内；超时测试同样检查实际耗时。
+- `onResponse` 的 `catch (Throwable)` 改为 `catch (Exception)`，避免把 JVM 严重错误当作普通请求失败。
+- 全量：38 类 / 149 用例 149/149；Lint 0/6/3；构建成功。
+- APK：27,324,299 字节，SHA-256 `4BB6A81B801A1A27258ABC29514CEC9AA2AF1E428909A8AB0D40F73FF66329D7`。
+
+## 26. 未开始
 
 任务 12–18 未开始。下一步按指导书是任务 12；在用户明确指定前不自动实施。

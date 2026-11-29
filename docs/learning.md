@@ -398,3 +398,5 @@ MockWebServer 测试必须直接检查请求 JSON，而不是只看最终返回�
 `invokeOnCompletion` 只在 Job 完成时触发；正文同步阻塞读取时，协程取消后仍可能等读取结束才 cancel，表现为“取消按钮没反应”。正确结构是单个 `suspendCancellableCoroutine` 覆盖请求和正文读取：`invokeOnCancellation { call.cancel() }` 在取消进入时立即调用，OkHttp 异步回调线程读完正文后再 resume。Response 在正常、异常和取消竞态都要关闭；取消与 resume 的竞态用 `isActive` 检查保护，不吞 `CancellationException`。
 
 测试必须用延迟正文和“正文读取已开始”的锁存证明取消发生在阻塞阶段，并检查实际耗时；只断言最终 `call.isCanceled()` 不够。超时测试也要测量实际耗时，不能只看到 TIMEOUT 结果。
+
+11-R3 进一步把锁存放进自定义 ResponseBody 的 `Source.read()` 入口：读取前的服务回调不能证明正文已经阻塞，只有在真正 `Source.read()` 里释放锁存，取消测试才覆盖到流读取阶段。`onResponse` 只捕获 `Exception`；JVM 严重错误不应被伪装成普通网络失败。
