@@ -499,5 +499,9 @@ fun PreviewEntry.searchableText(): String = title + "\n" + document().plainText(
 - 任务 11-R2 已修正：改为单 continuation + OkHttp 异步回调读取正文；取消进入即 `call.cancel()`，5 秒正文测试在 1 秒内结束；Response 全路径关闭。
 - 任务 11-R3 已修正：测试锁存移动到真实 `ResponseBody.Source.read()`，证明取消/超时发生在正文阻塞阶段；回调只捕获 `Exception`。
 - 任务 11-R4 已修正：测试改用 MockWebServer 5 秒真实正文延迟，删除人工 release；取消/超时在真实网络读取中验证。
+- 任务 12 已实施：普通未加密随手记的 AI 整理入口、确认、可编辑预览和确认后保存；sourceText 与图片保留；取消/失败/冲突不覆盖原文。
+- 任务 13 已实施：`LocalSearch` 内存搜索覆盖标题、正文、Checklist 分组/事项/备注/原始语音；锁定记录不进入结果；无 FTS/网络。
+- 任务 14 已实施：首页防抖搜索跨 Tab，显示类型/时间/摘要，点击打开，清空恢复原 pager。
+- 任务 15 已实施：ICU grapheme 字数统计，空白排除，Emoji/旗帜/组合 Emoji 按可见字符；待办编辑显示完成进度。
 - 授权约束：`consentConfirmed` 只能绑定当前 `SavedConnection` 的最终 endpoint；Endpoint/Protocol/Model/连接配置变化后必须重新确认，不能用长期布尔值授权任意地址。
-- 当前边界：任务 12–18 未实现；任务 11-R 服务层随本轮提交推送。
+- 当前边界：任务 16–18 未实现；任务 12–15 随本轮批次提交推送。

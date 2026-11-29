@@ -399,6 +399,14 @@ MockWebServer 测试必须直接检查请求 JSON，而不是只看最终返回�
 
 测试必须用延迟正文和“正文读取已开始”的锁存证明取消发生在阻塞阶段，并检查实际耗时；只断言最终 `call.isCanceled()` 不够。超时测试也要测量实际耗时，不能只看到 TIMEOUT 结果。
 
+## 任务 12–15：把 AI、搜索、统计接进现有编辑流程
+
+AI 整理只在普通未加密随手记出现。请求前先显示目标地址，结果只进入可编辑预览；用户点击保存后才复用现有 `draftBlocks`/`persistNow` 写库。原始 `sourceText` 和图片保留，保存失败恢复旧草稿，空任务不落库。
+
+搜索先用内存 `LocalSearch`，不引入 FTS：覆盖标题、Text、Checklist 分组/事项/备注/sourceText，锁定记录一开始就被排除。首页搜索只做输入防抖，清空恢复原 pager；点击结果仍走 `state.open`。
+
+字数统计用 Android ICU `BreakIterator` 而不是 `String.length`：Emoji、旗帜、ZWJ 组合按用户可见 grapheme 计一个；空白不计，标点计。待办编辑优先显示 `progress()` 完成项，不混入字数。
+
 11-R3 进一步把锁存放进自定义 ResponseBody 的 `Source.read()` 入口：读取前的服务回调不能证明正文已经阻塞，只有在真正 `Source.read()` 里释放锁存，取消测试才覆盖到流读取阶段。`onResponse` 只捕获 `Exception`；JVM 严重错误不应被伪装成普通网络失败。
 
 11-R4 去掉了测试里的人工 release：用 MockWebServer 的 5 秒正文延迟让 `Source.read()` 真正阻塞在网络 I/O 上，取消后不再主动放行，确认 `call.cancel()` 自己就能结束读取。测试清理延迟服务时只忽略关闭竞态，不用释放开关伪造成功。
