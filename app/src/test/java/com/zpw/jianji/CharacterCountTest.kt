@@ -22,6 +22,13 @@ class CharacterCountTest {
         assertEquals(0, CharacterCount.ofText(" \t\n "))
     }
 
+    @Test fun ignoresUnicodeWhitespaceIncludingNbsp() {
+        assertEquals(2, CharacterCount.ofText("A\u00A0B"))
+        assertEquals(0, CharacterCount.ofText("\u00A0"))
+        assertEquals(0, CharacterCount.ofText("\u2007"))
+        assertEquals(0, CharacterCount.ofText("\u202F"))
+    }
+
     @Test fun countsEmojiAsVisibleGraphemes() {
         assertEquals(1, CharacterCount.ofText("😀"))
         assertEquals(1, CharacterCount.ofText("👍🏽"))

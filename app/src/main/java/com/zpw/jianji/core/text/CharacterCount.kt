@@ -18,12 +18,16 @@ object CharacterCount {
         var end = iterator.next()
         while (end != BreakIterator.DONE) {
             val cluster = text.substring(start, end)
-            if (cluster.any { !Character.isWhitespace(it) }) count++
+            if (cluster.any { !isUnicodeWhitespace(it) }) count++
             start = end
             end = iterator.next()
         }
         return count
     }
+
+    /** Unicode spaces such as NBSP are not all covered by Character.isWhitespace. */
+    private fun isUnicodeWhitespace(c: Char): Boolean =
+        Character.isWhitespace(c) || Character.isSpaceChar(c) || c == '\u200B' || c == '\uFEFF'
 
     fun ofBlocks(blocks: List<DocumentBlock>): Int =
         blocks.filterIsInstance<DocumentBlock.Text>().sumOf { ofText(it.text) }
