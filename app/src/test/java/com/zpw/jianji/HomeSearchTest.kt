@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.zpw.jianji.core.database.JianjiDatabase
 import com.zpw.jianji.core.images.LocalImages
 import com.zpw.jianji.core.repository.RecordRepository
+import com.zpw.jianji.core.security.SecureRecords
 import com.zpw.jianji.feature.editor.RecordState
 import com.zpw.jianji.feature.home.HomeScreen
 import com.zpw.jianji.prototype.DocumentBlock
@@ -24,6 +25,7 @@ import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -86,6 +88,27 @@ class HomeSearchTest {
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("更新后的正文", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("更新后的正文", substring = true).assertExists()
         Unit
+    }
+
+    @Test fun lockingARecordRemovesCachedHitWithoutChangingCount() = runBlocking {
+        compose.setContent { JianjiTheme { HomeScreen(state) } }
+        compose.onNodeWithTag("home-search").performTextInput("正文")
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("跨栏随手记")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("搜索结果 · 1").assertExists()
+        val countBefore = state.entries.size
+
+        val current = repository.get("note")!!
+        val secure = SecureRecords(context, repository)
+        secure.setup("test-password-123".toCharArray())
+        secure.encrypt(current, "test-password-123".toCharArray())
+        await { state.entries.firstOrNull { it.id == "note" }?.locked == true }
+        compose.waitUntil(5_000) { compose.onAllNodes(hasText("搜索结果 · 0")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("跨栏随手记").assertDoesNotExist()
+        compose.onNodeWithText("普通正文").assertDoesNotExist()
+        assertEquals(countBefore, state.entries.size)
+        val note = state.entries.single { it.id == "note" }
+        assertTrue(note.locked)
+        assertEquals("", note.title)
     }
 
     @Test fun clearingSearchRestoresPager() {
