@@ -18,6 +18,65 @@ class ChatSession(val id: String = UUID.randomUUID().toString()) {
     val turns = mutableStateListOf<ChatTurn>()
 }
 
+/**
+ * All AI organize UI state is generation-guarded. A canceled or delayed old request may finish
+ * after a newer request starts, but only the current generation may mutate visible state.
+ */
+internal class OrganizeRequestState {
+    var busy by mutableStateOf(false)
+        private set
+    var preview by mutableStateOf<OrganizedChecklist?>(null)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+    private var generation = 0L
+
+    fun begin(): Long {
+        generation++
+        busy = true
+        preview = null
+        error = null
+        return generation
+    }
+
+    fun cancel(): Long {
+        generation++
+        busy = false
+        preview = null
+        error = "已取消 AI 整理。"
+        return generation
+    }
+
+    fun clear(): Long {
+        generation++
+        busy = false
+        preview = null
+        error = null
+        return generation
+    }
+
+    fun reportError(message: String) { error = message }
+
+    fun isCurrent(token: Long): Boolean = token == generation
+
+    fun complete(token: Long, checklist: OrganizedChecklist) {
+        if (!isCurrent(token)) return
+        preview = checklist
+        error = null
+        busy = false
+    }
+
+    fun fail(token: Long, message: String) {
+        if (!isCurrent(token)) return
+        error = message
+        busy = false
+    }
+
+    fun finish(token: Long) {
+        if (isCurrent(token)) busy = false
+    }
+}
+
 class AiViewModel(application: Application) : AndroidViewModel(application) {    private val store = ConnectionStore(application)
     private val client = AiClient()
     private val diagnostics = DiagnosticStore(application)
@@ -36,12 +95,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
     var prompt by mutableStateOf("")
     var configStatus by mutableStateOf<String?>(null)
         private set
-    var organizeBusy by mutableStateOf(false)
-        private set
-    var organizePreview by mutableStateOf<OrganizedChecklist?>(null)
-        private set
-    var organizeError by mutableStateOf<String?>(null)
-        private set
+    private val organizeState = OrganizeRequestState()
+    val organizeBusy: Boolean get() = organizeState.busy
+    val organizePreview: OrganizedChecklist? get() = organizeState.preview
+    val organizeError: String? get() = organizeState.error
     private var organizeJob: Job? = null
     private var pendingOrganizeConfig: SavedConnection? = null
     var chatStatus by mutableStateOf<String?>(null)
@@ -159,17 +216,17 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
 
     /** Binds the confirmation dialog to the connection that was visible when it opened. */
     fun beginOrganizeConsent(): AiConnection? {
-        val config = saved ?: run { organizeError = "请先在 AI 助手中保存连接配置。"; return null }
+        val config = saved ?: run { organizeState.reportError("请先在 AI 助手中保存连接配置。"); return null }
         pendingOrganizeConfig = config
         return config.connection
     }
 
     /** Captures the connection snapshot without exposing the API key to Compose. */
     fun createConsentSnapshot(draft: AiOrganizeDraft): AiOrganizeConsent? {
-        val config = saved ?: run { organizeError = "请先在 AI 助手中保存连接配置。"; return null }
+        val config = saved ?: run { organizeState.reportError("请先在 AI 助手中保存连接配置。"); return null }
         if (pendingOrganizeConfig != null && organizeConfigChanged(config, pendingOrganizeConfig)) {
             pendingOrganizeConfig = null
-            organizeError = "AI 连接配置已变化，请重新确认。"
+            organizeState.reportError("AI 连接配置已变化，请重新确认。")
             return null
         }
         pendingOrganizeConfig = config
@@ -187,18 +244,16 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
     fun organize(consent: AiOrganizeConsent, timeoutMs: Long = 60_000) {
         if (organizeBusy) return
         val config = saved ?: run {
-            organizeError = "请先在 AI 助手中保存连接配置。"
+            organizeState.reportError("请先在 AI 助手中保存连接配置。")
             return
         }
         val pending = pendingOrganizeConfig
         if (organizeConfigChanged(config, pending) || config.connection != consent.connection) {
             pendingOrganizeConfig = null
-            organizeError = "AI 连接配置已变化，请重新确认。"
+            organizeState.reportError("AI 连接配置已变化，请重新确认。")
             return
         }
-        organizeError = null
-        organizePreview = null
-        organizeBusy = true
+        val token = organizeState.begin()
         organizeJob = viewModelScope.launch {
             try {
                 val entry = PreviewEntry(
@@ -209,33 +264,30 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
                     revision = consent.revision
                 )
                 when (val result = organizeService.organize(config, entry, consentConfirmed = true, timeoutMs = timeoutMs)) {
-                    is OrganizeResult.Success -> organizePreview = result.checklist
-                    is OrganizeResult.Failure -> organizeError = result.message
+                    is OrganizeResult.Success -> organizeState.complete(token, result.checklist)
+                    is OrganizeResult.Failure -> organizeState.fail(token, result.message)
                 }
             } catch (_: CancellationException) {
-                organizeError = "已取消 AI 整理。"
+                organizeState.fail(token, "已取消 AI 整理。")
             } catch (_: Exception) {
-                organizeError = "AI 整理失败，请检查网络、服务地址和模型权限。"
+                organizeState.fail(token, "AI 整理失败，请检查网络、服务地址和模型权限。")
             } finally {
-                organizeBusy = false
+                organizeState.finish(token)
             }
         }
     }
 
     fun cancelOrganize() {
+        organizeState.cancel()
         organizeJob?.cancel()
         organizeJob = null
-        organizeBusy = false
-        organizeError = "已取消 AI 整理。"
         pendingOrganizeConfig = null
     }
 
     fun clearOrganize() {
+        organizeState.clear()
         organizeJob?.cancel()
         organizeJob = null
-        organizeBusy = false
-        organizePreview = null
-        organizeError = null
         pendingOrganizeConfig = null
     }
 
