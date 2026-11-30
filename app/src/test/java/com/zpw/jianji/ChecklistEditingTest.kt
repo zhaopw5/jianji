@@ -5,6 +5,9 @@ import android.os.Looper
 import android.graphics.Bitmap
 import androidx.room.Room
 import androidx.compose.ui.text.input.TextFieldValue
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicReference
 import com.zpw.jianji.core.images.LocalImages
 import androidx.test.core.app.ApplicationProvider
 import com.zpw.jianji.core.database.JianjiDatabase
@@ -57,6 +60,29 @@ class ChecklistEditingTest {
             assertFalse(state.applyOrganizedChecklist(draft.entryId, draft.revision, draft.localVersion, "旧结果", checklist, draft.sourceText, ""))
             assertEquals("用户修改后", state.draftBlocks.filterIsInstance<DocumentBlock.Text>().single().text)
             assertFalse(state.applyOrganizedChecklist(draft.entryId, draft.revision + 1, draft.localVersion, "旧结果", checklist, draft.sourceText, ""))
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun aiSnapshotFreezesEditingWhileSaving() = runBlocking {
+        val name = "checklist-ai-freeze-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(DocumentBlock.Text("原文内容"))), 0)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.open(saved); state.edit()
+            val textId = state.draftBlocks.filterIsInstance<DocumentBlock.Text>().single().id
+            state.updateText(textId, TextFieldValue("已修改但未保存"))
+            val draftRef = AtomicReference<com.zpw.jianji.core.ai.AiOrganizeDraft?>()
+            val job = launch(start = CoroutineStart.UNDISPATCHED) { draftRef.set(state.prepareAiOrganize()) }
+            assertTrue("准备 AI 快照期间必须冻结编辑", state.busy)
+            state.updateText(textId, TextFieldValue("保存中修改"))
+            assertEquals("已修改但未保存", state.draftBlocks.filterIsInstance<DocumentBlock.Text>().single().text)
+            job.join()
+            val draft = draftRef.get()
+            assertNotNull(draft)
+            assertEquals("已修改但未保存", draft!!.sourceText)
         } finally { db.close(); context.deleteDatabase(name) }
     }
 

@@ -411,16 +411,24 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         if (!ready || page != Page.EDIT || busy || imageBusy) return null
         val entry = active ?: return null
         if (entry.locked || entry.date != null || draftBlocks.any { it is DocumentBlock.Checklist }) return null
-        debounce?.cancel()
-        if (!persistNow()) return null
-        val saved = active ?: return null
-        return AiOrganizeDraft(
-            entryId = saved.id,
-            revision = saved.revision,
-            localVersion = localVersion,
-            title = draftTitle,
-            sourceText = draftBlocks.organizeSourceText()
-        )
+        // Freeze editor/navigation only while taking and persisting the stable snapshot. The AI
+        // network request itself must not hold this lock.
+        busy = true
+        try {
+            debounce?.cancel()
+            if (!persistNow()) return null
+            if (committedVersion != localVersion) return null
+            val saved = active ?: return null
+            return AiOrganizeDraft(
+                entryId = saved.id,
+                revision = saved.revision,
+                localVersion = localVersion,
+                title = draftTitle,
+                sourceText = draftBlocks.organizeSourceText()
+            )
+        } finally {
+            busy = false
+        }
     }
 
     /**
