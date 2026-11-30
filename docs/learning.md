@@ -403,6 +403,8 @@ MockWebServer 测试必须直接检查请求 JSON，而不是只看最终返回�
 
 AI 预览最容易出现“旧结果覆盖新草稿”：不能只比对当前页面是否还是同一条记录。请求前先 `persistNow()` 保存草稿，并冻结 entryId、revision、localVersion、正文快照和连接快照；保存时这五项任一变化都拒绝。API Key 只留在 ViewModel 的私有 pending 配置中，Compose 只拿 endpoint/协议/模型。正文提取必须由服务和 UI 共用 `organizeSourceText()`，否则空 Text 块或图片位置会让发送内容与保存的 sourceText 不一致。
 
+补丁 12-R2 进一步给请求加代次：取消/清理会推进代次，旧协程即使延迟结束也拿不到写 `preview/error/busy` 的权限。12-R3 在 `prepareAiOrganize()` 保存期间短暂 `busy=true`，避免保存中继续输入而产生“旧 revision + 新 sourceText”；只有 committedVersion == localVersion 才返回快照，网络阶段不冻结。
+
 搜索不能只监听 `entries.size`：修改正文/标题或锁定记录时数量不变。用 `snapshotFlow { query to entries.toList() } + debounce(250) + collectLatest` 处理输入防抖，再用一个 entries 监听立即清理旧命中；锁定记录仍由 LocalSearch 排除。
 
 字数测试要覆盖不同 Android SDK：ICU grapheme 在 API 26 和 35 上对家庭 Emoji、肤色、旗帜和组合字符应给出相同结果。`Character.isWhitespace` 不覆盖 NBSP、figure space 等，需同时检查 `Character.isSpaceChar` 并明确列出零宽空格/BOM。

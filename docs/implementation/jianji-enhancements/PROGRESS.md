@@ -51,13 +51,26 @@
 | 12-R AI 一致性与生命周期 | 已完成 | 2026-11-29 | `f71e7ae` | 请求前保存+快照；sourceText 统一；过期/配置变化拒绝；密钥不进入 UI |
 | 13-R 搜索刷新 | 已完成 | 2026-11-29 | `6f2872a` | snapshotFlow + collectLatest + 250ms；同数量内容变化刷新 |
 | 15-R 字素兼容性 | 已完成 | 2026-11-29 | `5bbd0c2` | SDK 26/35 家庭/肤色/旗帜/组合字符；NBSP 排除 |
-| 16 文档同步 | 已完成 | 2026-11-29 | 本任务文档提交 | README/design/ai-guide/learning/PROGRESS 更新 |
-| 17 集成回归 | 已完成（主机） | 2026-11-29 | 本任务报告 | 全量 43 类 / 173 用例 173/173；Lint 0/6/3；APK `1EEF9D39…26807F`；schema 无变化；真机未验收 |
-| 16 文档同步 | 未开始 | | | |
-| 17 集成回归 | 未开始 | | | |
-| 18 真机验收 | 未开始 | | | |
+| 12-R2 AI 请求代次 | 已完成 | 2026-11-30 | `9967310` | 代次隔离；A 取消后不能改写 B 的 busy/error/preview |
+| 12-R3 稳定快照 | 已完成 | 2026-11-30 | `4c0113e` | 保存期间冻结编辑；committedVersion == localVersion 才返回快照 |
+| 13-R2 锁定搜索刷新测试 | 已完成 | 2026-11-30 | `7afc983` | 总数不变、原地锁定后摘要/结果数量立即消失 |
+| 15-R2 U+0085 | 已完成 | 2026-11-30 | `5914663` | NEXT LINE 按 Unicode 空白排除；SDK 26/35 测试 |
+| 16 文档同步 | 已完成 | 2026-11-29 | `b86719a` | README/design/ai-guide/learning/PROGRESS 更新 |
+| 17 集成回归 | 已完成（主机） | 2026-11-30 | `3af64ff` 及本批 | 全量 43 类 / 176 用例 176/176；Lint 0/6/3；APK `D896E8C0…96082`；schema 无变化；真机未验收 |
+| 18 真机验收 | 未开始 | | | 清单已准备，不能用 Robolectric 替代 |
 
 ## 最近一次执行记录
+
+### 修复批次 12-R2/12-R3/13-R2/15-R2 与文档清理
+
+- 12-R2 `9967310`：`OrganizeRequestState` 代次保护；开始/取消/清理都会推进代次，只有当前代次能写 preview/error/busy；确定性 A 取消→B 启动→A 延迟返回测试通过。
+- 12-R3 `4c0113e`：`prepareAiOrganize()` 在保存快照期间短期冻结编辑和导航，`committedVersion == localVersion` 才返回；网络请求期间不冻结，继续依靠 revision/localVersion 拒绝旧结果；并发编辑测试通过。
+- 13-R2 `7afc983`：记录总数不变、原地加密锁定后，首页旧结果/标题/摘要和结果数量及时消失；状态行保持 locked、标题为空；没有解锁或读取明文。
+- 15-R2 `5914663`：U+0085 NEXT LINE 与 NBSP/figure space 同样排除，SDK 26/35 测试通过。
+- 任务 16：标记已完成；README/design/ai-guide/learning/进度已同步。
+- 任务 17：主机集成验证完成；全量 43 类 / 176 用例 176/176，Lint 0/6/3，Debug APK 构建成功，schema 无变化。
+- 任务 18：未开始；真机验收清单已准备，不能用 Robolectric 代替。
+- 明确未完成：真实 AI 服务/真实密钥未联调；真机键盘、字体放大、Emoji 输入、图片选择器、锁屏/超时未验收。
 
 ### 修复批次 12-R/13-R/15-R 与任务 16
 
@@ -65,7 +78,7 @@
 - 13-R `6f2872a`：首页搜索用 `snapshotFlow(query, entries)` + `collectLatest` + 250ms 防抖；额外监听 entries 内容立即失效旧结果；新增同数量内容更新测试。
 - 15-R `5bbd0c2`：SDK 26 与 35 字素测试；NBSP/figure space 等 Unicode 空白不计。
 - 任务 16：同步 README、design、ai-guide、learning、PROGRESS/WORK-REPORT；明确 Mock 测试不等于真实 AI/真机。
-- 任务 17：主机集成验证完成，全量 43 类 / 173 用例 173/173；Lint 0/6/3；Debug APK 构建成功；数据库 schema 无变化；真机验收仍未执行。
+- 任务 17：主机集成验证完成，全量 43 类 / 176 用例 176/176；Lint 0/6/3；Debug APK 构建成功；数据库 schema 无变化；真机验收仍未执行。
 - 验证报告：[verification-task12-17.md](../../verification-task12-17.md)；真机清单：[PHONE-CHECK-task12-17.md](../../PHONE-CHECK-task12-17.md)。
 
 ### 任务 12–15 功能批次

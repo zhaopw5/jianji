@@ -81,7 +81,11 @@
 | 13-R 搜索刷新 | 完成 | snapshotFlow/collectLatest/250ms；内容变化刷新 | 定向通过 |
 | 15-R 字素兼容 | 完成 | SDK 26/35；NBSP 排除 | 定向通过 |
 | 16 文档同步 | 完成 | README/design/ai-guide/learning/进度 | 文档-only |
-| 17 集成回归 | 完成（主机） | 全量/Lint/APK/schema/集成 | 43 类 / 173 用例 173/173 |
+| 17 集成回归 | 完成（主机） | 全量/Lint/APK/schema/集成 | 43 类 / 176 用例 176/176 |
+| 12-R2 请求代次 | 完成 | 代次隔离旧请求状态 | 确定性测试通过 |
+| 12-R3 稳定快照 | 完成 | 保存期间冻结、版本一致才返回 | 并发编辑测试通过 |
+| 13-R2 锁定刷新测试 | 完成 | 原地锁定后旧结果立即移除 | Compose 测试通过 |
+| 15-R2 U+0085 | 完成 | NEXT LINE 排除 | SDK 26/35 通过 |
 
 ## 4. 任务 01：基线审查
 
@@ -180,10 +184,10 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 
 | 项目 | 结果 |
 |---|---|
-| 全量单元测试 | 43 类 / 173 用例，173 通过，0 失败 |
+| 全量单元测试 | 43 类 / 176 用例，176 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,319,896 字节，SHA-256 `1EEF9D39B9A955281D8FB5EAE2B2A403C66AA9ADD922CFFDF6C29E38DE26807F` |
+| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,457,416 字节，SHA-256 `D896E8C04E49D33B5C3CE12491583B8A154EE023EF33148FCFD620DF0CC96082` |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -621,19 +625,28 @@ APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC70
 - 13-R `6f2872a`：`snapshotFlow(query, entries)` + `collectLatest` + 250ms 防抖；entries 内容变化立即触发重算；新增同数量内容刷新 Compose 测试。
 - 15-R `5bbd0c2`：SDK 26/35 家庭 Emoji、肤色、旗帜、组合字符测试；NBSP/figure space 等 Unicode 空白明确排除。
 - 任务 16：README 更新 AI 整理/搜索/字数及隐私边界；design 增加实现决定；ai-guide 增加连接配置、确认快照、Mock 测试边界；learning 增加快照/刷新/Unicode 经验。
-- 任务 17 数据待最终全量、Lint、构建回填。
+- 任务 17：最终数据见第 31 节；全量 43 类 / 176 用例 176/176；真机未验收。
 
-## 31. 任务 17 主机集成回归（2026-11-29）
+## 31. 任务 17 主机集成回归（2026-11-30）
 
-- 强制全量：43 类 / 173 用例 173/173，0 失败。
+- 强制全量：43 类 / 176 用例 176/176，0 失败。
 - Lint：0 errors / 6 warnings / 3 hints。
-- Debug APK 构建成功：`dist/jianji-0.6.1-preview-debug.apk`，27,319,896 字节，SHA-256 `1EEF9D39B9A955281D8FB5EAE2B2A403C66AA9ADD922CFFDF6C29E38DE26807F`。
+- Debug APK 构建成功：`dist/jianji-0.6.1-preview-debug.apk`，27,457,416 字节，SHA-256 `D896E8C04E49D33B5C3CE12491583B8A154EE023EF33148FCFD620DF0CC96082`。
 - 版本：versionCode 12 / versionName `0.6.1-preview`。
-- 数据库 schema 无变化：`d8c8c50..HEAD` 下 `app/schemas` 与 database 源码无 diff。
+- 数据库 schema 无变化：`3af64ff..HEAD` 下 `app/schemas` 与 database 源码无 diff。
 - 集成检查：AI、搜索、字数变更未改加密/备份/导出格式；原有功能测试通过。
 - 详细报告：[verification-task12-17.md](../../verification-task12-17.md)。
 - 真机清单：[PHONE-CHECK-task12-17.md](../../PHONE-CHECK-task12-17.md)；**未执行任务 18 真机验收**。
 
-## 32. 未开始
+## 32. 修复批次 12-R2/12-R3/13-R2/15-R2（2026-11-30）
+
+- 12-R2 `9967310`：新增 `OrganizeRequestState` 代次；开始/取消/清理推进代次，旧请求不能写 preview/error/busy；增加 A 取消→B 启动→A 延迟返回测试。
+- 12-R3 `4c0113e`：`prepareAiOrganize()` 保存阶段短暂冻结编辑/导航，committedVersion == localVersion 才返回；增加并发编辑测试；网络阶段不冻结。
+- 13-R2 `7afc983`：新增 Compose 测试，记录总数不变原地锁定后旧结果/摘要立即移除，记录保持 locked 且标题为空。
+- 15-R2 `5914663`：U+0085 NEXT LINE 排除；SDK 26/35 测试。
+- 最终结果：43 类 / 176 用例 176/176；Lint 0/6/3；APK 27,457,416 字节，SHA-256 `D896E8C04E49D33B5C3CE12491583B8A154EE023EF33148FCFD620DF0CC96082`。
+- 未完成：真实 AI 服务/密钥未联调；任务 18 真机验收未执行；Mock 测试不能替代真实服务/真机。
+
+## 33. 未开始
 
 任务 18 真机验收未开始。不能用 Robolectric 替代真实 Android 设备验证；不得宣称真机验收完成。

@@ -17,12 +17,12 @@
 
 | 项目 | 结果 |
 |---|---|
-| 强制全量单元测试 | **43 个测试类 / 173 用例，173/173 通过，0 失败** |
+| 强制全量单元测试 | **43 个测试类 / 176 用例，176/176 通过，0 失败** |
 | Lint | **0 errors / 6 warnings / 3 hints** |
 | Debug APK | **BUILD SUCCESSFUL** |
 | APK 路径 | `dist/jianji-0.6.1-preview-debug.apk` |
-| APK 大小 | **27,319,896 字节** |
-| APK SHA-256 | **`1EEF9D39B9A955281D8FB5EAE2B2A403C66AA9ADD922CFFDF6C29E38DE26807F`** |
+| APK 大小 | **27,457,416 字节** |
+| APK SHA-256 | **`D896E8C04E49D33B5C3CE12491583B8A154EE023EF33148FCFD620DF0CC96082`** |
 
 ## 新增/修复功能验证
 
@@ -38,18 +38,24 @@
 - 离开编辑页会取消请求并清理预览。
 - 主机测试使用 MockWebServer；**不是真实 AI 服务或真机测试**。
 
-### 搜索（13 / 13-R / 14）
+### 搜索（13 / 13-R / 13-R2 / 14）
 
 - 标题、正文、Checklist 分组/事项/备注/原始语音可搜；中文子串、英文大小写不敏感。
 - 锁定记录不进入结果，不读取/索引明文。
 - 首页结果跨 Tab；显示类型/时间/摘要；点击走 `state.open`；清空恢复 pager。
-- `snapshotFlow(query, entries)` + `collectLatest` + 250ms 防抖；同数量内容变化和锁定变化会刷新结果。
+- `snapshotFlow(query, entries)` + `collectLatest` + 250ms 防抖；同数量内容变化和锁定变化会刷新结果；原地锁定测试确认旧标题/摘要/结果数量立即消失。
 
-### 字数（15 / 15-R）
+### 字数（15 / 15-R / 15-R2）
 
-- Android ICU grapheme；空白（含 NBSP/figure space）排除；标点、数字、Emoji 计数。
+- Android ICU grapheme；空白（含 NBSP、figure space、U+0085 NEXT LINE）排除；标点、数字、Emoji 计数。
 - SDK 26 与 35 的家庭 Emoji、肤色 Emoji、旗帜 Emoji、组合字符测试通过。
 - 待办编辑显示完成进度。
+
+### 请求代次与快照稳定性（12-R2 / 12-R3）
+
+- 每个 AI 请求有代次；取消/清理推进代次，旧请求延迟结束时不能覆盖新请求的 busy/error/preview。
+- `prepareAiOrganize()` 保存期间短暂冻结编辑/导航；只有 `committedVersion == localVersion` 才返回快照；网络请求阶段不冻结，继续用 revision/localVersion 检测。
+- 确定性测试覆盖 A 取消→B 启动→A 延迟结束，以及保存中尝试修改正文。
 
 ## 集成检查
 
