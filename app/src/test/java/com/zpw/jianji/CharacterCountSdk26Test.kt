@@ -16,5 +16,6 @@ class CharacterCountSdk26Test {
         assertEquals(1, CharacterCount.ofText("🇨🇳"))
         assertEquals(1, CharacterCount.ofText("e\u0301"))
         assertEquals(0, CharacterCount.ofText("\u00A0"))
+        assertEquals(0, CharacterCount.ofText("\u0085"))
     }
 }

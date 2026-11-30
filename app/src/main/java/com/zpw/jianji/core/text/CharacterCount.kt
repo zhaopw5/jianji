@@ -27,7 +27,8 @@ object CharacterCount {
 
     /** Unicode spaces such as NBSP are not all covered by Character.isWhitespace. */
     private fun isUnicodeWhitespace(c: Char): Boolean =
-        Character.isWhitespace(c) || Character.isSpaceChar(c) || c == '\u200B' || c == '\uFEFF'
+        Character.isWhitespace(c) || Character.isSpaceChar(c) ||
+            c == '\u0085' || c == '\u200B' || c == '\uFEFF'
 
     fun ofBlocks(blocks: List<DocumentBlock>): Int =
         blocks.filterIsInstance<DocumentBlock.Text>().sumOf { ofText(it.text) }

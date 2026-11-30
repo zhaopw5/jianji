@@ -27,6 +27,8 @@ class CharacterCountTest {
         assertEquals(0, CharacterCount.ofText("\u00A0"))
         assertEquals(0, CharacterCount.ofText("\u2007"))
         assertEquals(0, CharacterCount.ofText("\u202F"))
+        assertEquals(0, CharacterCount.ofText("\u0085"))
+        assertEquals(2, CharacterCount.ofText("A\u0085B"))
     }
 
     @Test fun countsEmojiAsVisibleGraphemes() {
