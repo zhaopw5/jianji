@@ -68,6 +68,7 @@ class HomeSearchTest {
     @Test fun searchesAcrossTabsAndOpensResult() {
         state.section = com.zpw.jianji.prototype.Section.DIARY
         compose.setContent { JianjiTheme { HomeScreen(state) } }
+        compose.onNodeWithTag("home-search-toggle").performClick()
         compose.onNodeWithTag("home-search").performTextInput("跨栏")
         compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("跨栏随手记")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("跨栏随手记").assertExists()
@@ -80,6 +81,7 @@ class HomeSearchTest {
 
     @Test fun contentChangeWithSameRecordCountRefreshesResults() = runBlocking {
         compose.setContent { JianjiTheme { HomeScreen(state) } }
+        compose.onNodeWithTag("home-search-toggle").performClick()
         compose.onNodeWithTag("home-search").performTextInput("正文")
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("普通正文", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         val current = repository.get("note")!!
@@ -92,6 +94,7 @@ class HomeSearchTest {
 
     @Test fun lockingARecordRemovesCachedHitWithoutChangingCount() = runBlocking {
         compose.setContent { JianjiTheme { HomeScreen(state) } }
+        compose.onNodeWithTag("home-search-toggle").performClick()
         compose.onNodeWithTag("home-search").performTextInput("正文")
         compose.waitUntil(5_000) { compose.onAllNodes(hasText("跨栏随手记")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("搜索结果 · 1").assertExists()
@@ -113,9 +116,10 @@ class HomeSearchTest {
 
     @Test fun clearingSearchRestoresPager() {
         compose.setContent { JianjiTheme { HomeScreen(state) } }
+        compose.onNodeWithTag("home-search-toggle").performClick()
         compose.onNodeWithTag("home-search").performTextInput("跨栏")
         compose.waitUntil(5_000) { compose.onAllNodes(androidx.compose.ui.test.hasText("跨栏随手记")).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("home-search-clear").performClick()
+        compose.onNodeWithTag("home-search-close").performClick()
         compose.onNodeWithTag("home-pager").assertExists()
     }
 }

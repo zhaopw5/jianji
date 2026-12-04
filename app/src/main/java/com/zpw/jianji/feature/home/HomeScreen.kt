@@ -2,6 +2,7 @@ package com.zpw.jianji.feature.home
 
 import android.app.DatePickerDialog
 import androidx.compose.foundation.Canvas
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -12,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -19,7 +21,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import com.zpw.jianji.R
 import androidx.compose.ui.semantics.contentDescription
@@ -49,7 +55,25 @@ fun HomeScreen(state: RecordState) {
     val diary = pager.currentPage == 1
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     var results by remember { mutableStateOf<List<LocalSearchHit>>(emptyList()) }
+    val searchFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    fun closeSearch() {
+        searchOpen = false
+        query = ""
+        results = emptyList()
+        focusManager.clearFocus()
+        keyboard?.hide()
+    }
+    BackHandler(enabled = searchOpen) { closeSearch() }
+    LaunchedEffect(searchOpen) {
+        if (searchOpen) {
+            searchFocus.requestFocus()
+            keyboard?.show()
+        }
+    }
     LaunchedEffect(pager) {
         snapshotFlow { pager.currentPage }.collect { page ->
             state.section = if (page == 0) Section.QUICKNOTE else Section.DIARY
@@ -73,12 +97,15 @@ fun HomeScreen(state: RecordState) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("简记", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+                IconButton(onClick = { searchOpen = true }, enabled = !searchOpen, modifier = Modifier.testTag("home-search-toggle")) {
+                    Icon(painterResource(R.drawable.ic_search), contentDescription = "搜索", tint = Pine)
+                }
                 TextButton(onClick = { state.page = Page.AI }) { Text("AI 助手") }
                 IconButton(onClick = { state.page = Page.SETTINGS }) {
                     Icon(painterResource(R.drawable.ic_settings), contentDescription = "设置", tint = Pine)
                 }
             }
-            SearchBar(query, { query = it }, onClear = { query = "" })
+            if (searchOpen) SearchBar(query, { query = it }, onClose = ::closeSearch, focusRequester = searchFocus)
             TabRow(selectedTabIndex = if (diary) 1 else 0, containerColor = Paper, divider = { HorizontalDivider(color = Line) },
                 indicator = { positions ->
                     // Follow the same drag/animation as the pages; never animate a second time.
@@ -110,18 +137,20 @@ fun HomeScreen(state: RecordState) {
 }
 
 @Composable
-private fun SearchBar(query: String, onChange: (String) -> Unit, onClear: () -> Unit) {
+private fun SearchBar(query: String, onChange: (String) -> Unit, onClose: () -> Unit, focusRequester: FocusRequester) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(
             value = query,
             onValueChange = onChange,
             singleLine = true,
-            modifier = Modifier.weight(1f).testTag("home-search"),
+            modifier = Modifier.weight(1f).focusRequester(focusRequester).testTag("home-search"),
             placeholder = { Text("搜索日记、随手记和待办……", color = Muted, style = MaterialTheme.typography.bodyMedium) },
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink),
             shape = RoundedCornerShape(14.dp)
         )
-        if (query.isNotEmpty()) TextButton(onClick = onClear, modifier = Modifier.testTag("home-search-clear")) { Text("清空") }
+        IconButton(onClick = onClose, modifier = Modifier.testTag("home-search-close")) {
+            Icon(painterResource(R.drawable.ic_close), contentDescription = "关闭搜索", tint = Muted)
+        }
     }
 }
 
@@ -165,7 +194,7 @@ private fun EntryList(state: RecordState, diary: Boolean, activePage: Boolean) {
     val visible = if (diary) state.entries.filter { it.date != null && YearMonth.from(it.date) == state.month }.sortedByDescending { it.date }
         else state.entries.filter { it.date == null }.sortedByDescending { it.createdAt }
             LazyColumn(modifier = Modifier.fillMaxSize().testTag(if (activePage) "entry-list" else "inactive-entry-list"), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { InfoNote(if (!state.ready) "正在读取本地记录…" else "离线可用 · 记录保存在这台手机")
+                item { if (!state.ready) InfoNote("正在读取本地记录…")
                     state.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (!state.ready && !state.busy) TextButton(onClick = state::load) { Text("重新读取") } }
                 item {

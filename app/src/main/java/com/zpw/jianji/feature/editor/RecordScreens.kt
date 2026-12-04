@@ -127,7 +127,6 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
             }
             ai.organizeError?.let { InfoNote(it); TextButton(onClick = ai::clearOrganize) { Text("知道了") } }
             aiNotice?.let { InfoNote(it); TextButton(onClick = { aiNotice = null }) { Text("知道了") } }
-            InfoNote("自动保存到本机。图片不会发送给 AI。")
             if(state.active?.locked == true) InfoNote("当前内容以密文保存。插入图片会经过系统选择器，返回后需再次输入密码完成加密插入；离开应用后自动锁定。")
         }
         HorizontalDivider(color = Line)
@@ -240,7 +239,6 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
     var exportingPlain by remember { mutableStateOf(false) }
     val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
     val context = LocalContext.current
-    val exportText = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { backup.export(it, "txt") }
     val exportPlain = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { backup.export(it, "plaintext") }
     Column(Modifier.fillMaxSize()) {
         PageHeader(if (entry.date != null) "日记" else "随手记", state::back) {
@@ -251,11 +249,6 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                     if (!entry.locked) {
                         if (entry.date == null && entry.document().none { it is DocumentBlock.Checklist }) QuietMenuItem(text = { Text("转成日记") }, onClick = { menu = false; state.refreshToday(); converting = true })
                         QuietMenuItem(text = { Text("复制全文") }, onClick = { clipboard.setPrimaryClip(ClipData.newPlainText("简记试用文字", ReadableExport.copyText(entry))); menu = false; notice = if (entry.document().pictureCount() > 0) "已复制文字，图片不包含在剪贴板中。" else "已复制文字" })
-                        QuietMenuItem(text = { Text("导出 TXT") }, onClick = { menu = false; backup.pendingTextRecord = entry; exportText.launch("简记_${entry.date ?: entry.id}.txt") })
-                        QuietMenuItem(text = { Text("系统分享") }, onClick = {
-                            menu = false
-                            backup.shareRecord(entry)
-                        })
                         QuietMenuItem(text = { Text("加密记录") }, onClick = { menu = false; passwordAction = if(state.passwordConfigured) "encrypt" else "setup" })
                     }
                     if (entry.locked && state.unlocked) {
@@ -301,7 +294,6 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                 }
                 if (entry.body.isBlank() && entry.document().pictureCount() == 0) Text("暂无正文", color = Muted)
                 HorizontalDivider(color = Line)
-                if (!hasChecklist && entry.document().pictureCount() > 0) Text("TXT 和文字分享只包含图片位置提示；完整图片请使用数据管理中的 JSON 或 ZIP 导出。", style = MaterialTheme.typography.bodySmall, color = Muted)
                 if (!entry.locked) backup.status?.let { InfoNote(it) }
             }
         }

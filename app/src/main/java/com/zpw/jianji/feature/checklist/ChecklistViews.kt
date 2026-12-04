@@ -95,11 +95,11 @@ fun ChecklistReadView(
                 onClick = { sourceExpanded = !sourceExpanded },
                 modifier = Modifier.testTag("checklist-source-toggle")
             ) {
-                Text(if (sourceExpanded) "收起原始语音记录" else "显示原始语音记录")
+                Text(if (sourceExpanded) "收起原始记录" else "显示原始记录")
             }
             if (sourceExpanded) {
                 Text(
-                    "原始语音记录：$source",
+                    "原始记录：$source",
                     style = MaterialTheme.typography.bodySmall,
                     color = Muted,
                     modifier = Modifier.padding(top = 4.dp)

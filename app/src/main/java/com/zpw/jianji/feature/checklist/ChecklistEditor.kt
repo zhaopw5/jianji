@@ -82,7 +82,7 @@ fun ChecklistEditor(
             TextButton(
                 onClick = { sourceExpanded = !sourceExpanded },
                 modifier = Modifier.testTag("checklist-editor-source-toggle")
-            ) { Text(if (sourceExpanded) "收起原始语音记录" else "显示原始语音记录") }
+            ) { Text(if (sourceExpanded) "收起原始记录" else "显示原始记录") }
             if (sourceExpanded) Text(source, style = MaterialTheme.typography.bodySmall, color = Muted)
         }
     }
