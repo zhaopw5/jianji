@@ -42,8 +42,11 @@ object BackupCodec {
         val schemaVersion = if (records.any { record ->
                 record.isPinned || record.trashedAt != null ||
                     (!record.locked && record.document().filterIsInstance<DocumentBlock.Text>().any { it.hasFormatting() }) ||
-                    (record.locked && EncryptedPayload.parse(requireNotNull(record.encryptedPayload)).version >= 2)
-            }) 4 else if (records.any { record -> !record.locked && record.document().any { it is DocumentBlock.Checklist } }) 3 else 2
+                    (record.locked && EncryptedPayload.parse(requireNotNull(record.encryptedPayload)).version >= 3)
+            }) 4 else if (records.any { record ->
+                (record.locked && EncryptedPayload.parse(requireNotNull(record.encryptedPayload)).version >= 2) ||
+                    (!record.locked && record.document().any { it is DocumentBlock.Checklist })
+            }) 3 else 2
         val names = records.flatMap(::references).toSet()
         var bytes = 0L
         val files = names.associateWith { name -> imageFile(name).also { file ->

@@ -503,5 +503,10 @@ fun PreviewEntry.searchableText(): String = title + "\n" + document().plainText(
 - 任务 13 已实施：`LocalSearch` 内存搜索覆盖标题、正文、Checklist 分组/事项/备注/原始语音；锁定记录不进入结果；无 FTS/网络。
 - 任务 14 已实施：首页防抖搜索跨 Tab，显示类型/时间/摘要，点击打开，清空恢复原 pager。
 - 任务 15 已实施：ICU grapheme 字数统计，空白排除，Emoji/旗帜/组合 Emoji 按可见字符；待办编辑显示完成进度。
+- 任务 19–22 已实施：搜索图标、正文末尾统计/路径、光标、富文本 spans/style、取消固定图片张数、待办零默认事项。
+- 任务 23 已实施：Room schema 4 新增 `isPinned`、`trashedAt`、`PasswordEntity.hint`；唯一 `MIGRATION_3_4`；备份 schema 4 兼容 1/2/3。
+- 任务 24 已实施：`trashedAt` 软删除、回收站恢复/永久删除、`isPinned` 排序；搜索和首页排除回收站。
+- 任务 25 已实施：密码提示仅本机明文元数据，不纳入备份，不改变 verifier/KDF。
+- 任务 26–27 已实施：versionCode 13、0.7.0-preview、签名一致说明、主机回归。
 - 授权约束：`consentConfirmed` 只能绑定当前 `SavedConnection` 的最终 endpoint；Endpoint/Protocol/Model/连接配置变化后必须重新确认，不能用长期布尔值授权任意地址。
-- 当前边界：任务 16–18 未实现；任务 12–15 随本轮批次提交推送。
+- 当前边界：任务 18 真机验收未执行；任务 19–27 主机验证完成，不能宣称真机或真实 AI 服务通过。

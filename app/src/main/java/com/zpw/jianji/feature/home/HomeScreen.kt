@@ -195,7 +195,7 @@ private fun EntryList(state: RecordState, diary: Boolean, activePage: Boolean) {
             .sortedWith(compareByDescending<PreviewEntry> { it.isPinned }.thenByDescending { it.date })
         else state.entries.filter { it.date == null && it.trashedAt == null }
             .sortedWith(compareByDescending<PreviewEntry> { it.isPinned }.thenByDescending { it.createdAt })
-            LazyColumn(modifier = Modifier.fillMaxSize().testTag(if (activePage) "entry-list" else "inactive-entry-list"), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(modifier = Modifier.fillMaxSize().testTag(if (activePage) "entry-list" else "inactive-entry-list"), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { if (!state.ready) InfoNote("正在读取本地记录…")
                     state.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (!state.ready && !state.busy) TextButton(onClick = state::load) { Text("重新读取") } }

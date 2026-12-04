@@ -1,6 +1,6 @@
-# 简记增量功能工作报告（任务 01–17）
+# 简记增量功能工作报告（任务 01–27）
 
-- 报告日期：2026-11-24（2026-11-29 更新任务 05–17）
+- 报告日期：2026-11-24（2026-12-05 更新任务 05–27）
 - 审查范围：审查者提供的 `docs/implementation/jianji-enhancements/` 指导书中的任务 01–10，以及 08-R/08-R2 复审修复
 - 当前分支：`work/record-encryption`
 - 代码提交：任务 03/04 `affad71`；任务 08-R `ce7469d`；08-R2 随本轮提交推送
@@ -184,10 +184,10 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 
 | 项目 | 结果 |
 |---|---|
-| 全量单元测试 | 43 类 / 176 用例，176 通过，0 失败 |
+| 全量单元测试 | 46 类 / 186 用例，186 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.6.1-preview-debug.apk`，27,457,416 字节，SHA-256 `D896E8C04E49D33B5C3CE12491583B8A154EE023EF33148FCFD620DF0CC96082` |
+| APK | `dist/jianji-0.7.0-preview-debug.apk`，27,393,976 字节，SHA-256 `64D01EF8BA2FA3B216BA1500B1EBB83EBB4E5EEC38723728BFF985632F91D637`；versionCode 13 |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -647,6 +647,19 @@ APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC70
 - 最终结果：43 类 / 176 用例 176/176；Lint 0/6/3；APK 27,457,416 字节，SHA-256 `D896E8C04E49D33B5C3CE12491583B8A154EE023EF33148FCFD620DF0CC96082`。
 - 未完成：真实 AI 服务/密钥未联调；任务 18 真机验收未执行；Mock 测试不能替代真实服务/真机。
 
-## 33. 未开始
+## 33. 任务 19–27 功能批次（2026-12-04/05）
+
+- 19 `48dafa7`：清理记录菜单/说明，首页放大镜搜索、关闭/返回清空恢复。
+- 20 `696b07d`：正文末尾 stats/数据库路径、光标末尾、BringIntoView/IME。
+- 21 `c1828aa`：结构化 spans/style，payload 持久化，加密文档 v3，富文本工具栏和 HTML。
+- 22 `563440b`：取消图片固定张数限制，待办默认零事项。
+- 23 `f55d1c4`：Room 3→4（pin/trash/hint）、schema4、备份4兼容1/2/3。
+- 24 `e375a86`：回收站软删除/恢复/永久删除和置顶。
+- 25 `2f234d3`：本机密码提示，不进入备份。
+- 26 `e4dbc66`：versionCode 13/0.7.0、签名一致、升级说明。
+- 27：全量 46 类 / 186 用例 186/186；Lint 0/6/3；APK 27,393,976 字节，SHA-256 `64D01EF8BA2FA3B216BA1500B1EBB83EBB4E5EEC38723728BFF985632F91D637`。
+- 未完成：真实 AI 服务/密钥、真实覆盖升级、任务18真机验收；Robolectric/Mock 结果不能替代真机/真实服务。
+
+## 34. 未开始
 
 任务 18 真机验收未开始。不能用 Robolectric 替代真实 Android 设备验证；不得宣称真机验收完成。

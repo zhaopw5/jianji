@@ -37,12 +37,12 @@ class SmallScreenTest {
         compose.onNodeWithText("随手记").performClick()
         compose.onNodeWithText("一个小小的想法").performClick()
         compose.onNodeWithText("更多").performClick()
-        compose.onNodeWithText("删除记录").performClick()
+        compose.onNodeWithText("放入回收站").performClick()
         compose.onNodeWithText("取消").performClick()
         compose.onNodeWithText("一个小小的想法").assertExists()
         compose.onNodeWithText("更多").performClick()
-        compose.onNodeWithText("删除记录").performClick()
-        compose.onNodeWithText("确认删除").performClick()
+        compose.onNodeWithText("放入回收站").performClick()
+        compose.onNodeWithText("确认放入回收站").performClick()
         compose.awaitRecordCondition { !state.busy && state.entries.none { it.title == "一个小小的想法" } }
         compose.onNodeWithText("一个小小的想法").assertDoesNotExist()
     }

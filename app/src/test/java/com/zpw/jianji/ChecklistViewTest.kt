@@ -60,9 +60,9 @@ class ChecklistViewTest {
         compose.onNodeWithText("已完成 1/2 项").assertExists()
         compose.onNodeWithText("第一项").assertExists()
         compose.onNodeWithText("备注：备注").assertExists()
-        compose.onNodeWithText("原始语音记录：原始语音内容").assertDoesNotExist()
+        compose.onNodeWithText("原始记录：原始语音内容").assertDoesNotExist()
         compose.onNodeWithTag("checklist-source-toggle").performClick()
-        compose.onNodeWithText("原始语音记录：原始语音内容").assertExists()
+        compose.onNodeWithText("原始记录：原始语音内容").assertExists()
         compose.onNodeWithTag("checklist-checkbox-i1").performClick()
         compose.runOnIdle { assertEquals(true, overrides["checklist:i1"]) }
         compose.onNodeWithText("已完成 2/2 项").assertExists()

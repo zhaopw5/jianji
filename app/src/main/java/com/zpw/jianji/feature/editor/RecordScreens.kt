@@ -378,7 +378,7 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
     if (converting) ConvertToDiaryDialog(state) { converting = false }
     if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("放入回收站？") },
         text = { Text("记录会保留在回收站，图片和密文不会立即删除；可在回收站恢复或再次确认永久删除。") },
-        confirmButton = { TextButton(onClick = { deleting = false; state.trashActive() }) { Text("放入回收站") } },
+        confirmButton = { TextButton(onClick = { deleting = false; state.trashActive() }) { Text("确认放入回收站") } },
         dismissButton = { TextButton(onClick = { deleting = false }) { Text("取消") } })
     notice?.let { message -> AlertDialog(onDismissRequest = { notice = null }, title = { Text("提示") }, text = { Text(message) }, confirmButton = { TextButton(onClick = { notice = null }) { Text("知道了") } }) }
 }
