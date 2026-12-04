@@ -191,8 +191,10 @@ private fun SearchResults(state: RecordState, hits: List<LocalSearchHit>, query:
 @Composable
 private fun EntryList(state: RecordState, diary: Boolean, activePage: Boolean) {
     val context = LocalContext.current
-    val visible = if (diary) state.entries.filter { it.date != null && YearMonth.from(it.date) == state.month }.sortedByDescending { it.date }
-        else state.entries.filter { it.date == null }.sortedByDescending { it.createdAt }
+    val visible = if (diary) state.entries.filter { it.date != null && it.trashedAt == null && YearMonth.from(it.date) == state.month }
+            .sortedWith(compareByDescending<PreviewEntry> { it.isPinned }.thenByDescending { it.date })
+        else state.entries.filter { it.date == null && it.trashedAt == null }
+            .sortedWith(compareByDescending<PreviewEntry> { it.isPinned }.thenByDescending { it.createdAt })
             LazyColumn(modifier = Modifier.fillMaxSize().testTag(if (activePage) "entry-list" else "inactive-entry-list"), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { if (!state.ready) InfoNote("正在读取本地记录…")
                     state.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -216,7 +218,7 @@ private fun EntryList(state: RecordState, diary: Boolean, activePage: Boolean) {
                         Text(if (diary) "这个月还没有记录" else "想到什么，就写下来吧", color = Muted)
                     }
                 }
-                items(visible, key = { it.id }) { entry -> EntryCard(entry, state.today) { state.open(entry) } }
+                items(visible, key = { it.id }) { entry -> EntryCard(entry, state.today, onOpen = { state.open(entry) }, onTogglePin = { state.togglePin(entry) }) }
                 if (diary) item {
                     TextButton(onClick = {
                         val initial = if (state.month == YearMonth.from(state.today)) state.today else state.month.atDay(1)
@@ -230,12 +232,23 @@ private fun EntryList(state: RecordState, diary: Boolean, activePage: Boolean) {
 }
 
 @Composable
-private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit) {
+private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit, onTogglePin: () -> Unit) {
+    var pinMenu by remember { mutableStateOf(false) }
     Card(onClick = onOpen, colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (entry.date != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(entry.date.format(DateTimeFormatter.ofPattern("MM月dd日 · EEEE", Locale.CHINA)), style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.weight(1f))
-                if (entry.date == today) Text("今天", style = MaterialTheme.typography.bodySmall, color = Pine)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (entry.date != null) {
+                    Text(entry.date.format(DateTimeFormatter.ofPattern("MM月dd日 · EEEE", Locale.CHINA)), style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.weight(1f))
+                    if (entry.date == today) Text("今天", style = MaterialTheme.typography.bodySmall, color = Pine)
+                } else {
+                    Text(if (entry.isPinned) "已置顶" else "", style = MaterialTheme.typography.bodySmall, color = Pine, modifier = Modifier.weight(1f))
+                }
+                Box {
+                    IconButton(onClick = { pinMenu = true }, modifier = Modifier.testTag("entry-pin-menu-${entry.id}")) { Text("⋮", color = Muted) }
+                    DropdownMenu(expanded = pinMenu, onDismissRequest = { pinMenu = false }) {
+                        DropdownMenuItem(text = { Text(if (entry.isPinned) "取消置顶" else "置顶") }, onClick = { pinMenu = false; onTogglePin() })
+                    }
+                }
             }
             if (entry.locked) Row(verticalAlignment = Alignment.CenterVertically) {
                 LockMark(); Spacer(Modifier.width(10.dp)); Text(if(entry.date != null) "这篇日记已加密" else "这条随手记已加密", color = Muted, style = MaterialTheme.typography.bodyMedium)

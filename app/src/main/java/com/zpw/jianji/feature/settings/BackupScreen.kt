@@ -55,6 +55,10 @@ fun BackupScreen(state: RecordState, backup: BackupViewModel, onBack: () -> Unit
                 }
                 if (state.legacyCount > 0) OutlinedButton(onClick = state::recoverLegacyPictures, enabled = !state.busy && !backup.busy) { Text("恢复旧版图片（${state.legacyCount} 张）") }
                 Text("普通记录在备份中仍是明文，加密记录保留密文，请保管好备份和密码。上限：10000 条记录、图片共 1GiB、单图 20MiB、总文字 1600 万字符；文件最多 2GiB。", style = MaterialTheme.typography.bodySmall, color = Muted)
+                HorizontalDivider(color = Line)
+                Text("回收站", style = MaterialTheme.typography.titleLarge)
+                Text("回收站记录不会出现在首页和搜索结果中；可恢复或永久删除。永久删除会再次确认并清理不再被引用的图片/密文。", color = Muted)
+                OutlinedButton(onClick = { state.page = com.zpw.jianji.prototype.Page.TRASH }, enabled = !backup.busy, modifier = Modifier.fillMaxWidth()) { Text("打开回收站") }
             }
         } else {
             val conflicts = plan.rows.count { it.kind == ImportKind.CONFLICT }

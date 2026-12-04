@@ -28,7 +28,7 @@ object LocalSearch {
         if (needle.isEmpty() || limit <= 0) return emptyList()
         val lowerNeedle = needle.lowercase(Locale.ROOT)
         return entries.asSequence()
-            .filterNot { it.locked }
+            .filterNot { it.locked || it.trashedAt != null }
             .mapNotNull { entry -> firstMatch(entry, lowerNeedle)?.let { hit -> hit.copy(entryId = entry.id, type = typeOf(entry), updatedAt = entry.updatedAt) } }
             .take(limit)
             .toList()

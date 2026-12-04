@@ -3,7 +3,7 @@ package com.zpw.jianji.prototype
 import java.time.LocalDate
 
 enum class Section { DIARY, QUICKNOTE }
-enum class Page { HOME, READ, EDIT, AI, AI_CONFIG, AI_HISTORY, SETTINGS, DATA, PRIVACY }
+enum class Page { HOME, READ, EDIT, AI, AI_CONFIG, AI_HISTORY, SETTINGS, DATA, TRASH, PRIVACY }
 enum class ConversionResult { SUCCESS, CONFLICT, LOCKED, FUTURE_DATE, NOT_A_NOTE }
 
 // UI record projection. Persistent storage is owned by RecordRepository.

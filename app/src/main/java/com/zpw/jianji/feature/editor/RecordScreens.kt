@@ -310,7 +310,7 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                         QuietMenuItem(text = { Text("解除加密") }, onClick = { menu = false; passwordAction = "remove" })
                     }
                     if (!entry.locked) HorizontalDivider(color = Line, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                    QuietMenuItem(destructive = true, text = { Text("删除记录") }, onClick = { menu = false; deleting = true })
+                    QuietMenuItem(destructive = true, text = { Text("放入回收站") }, onClick = { menu = false; deleting = true })
                 }
             }
         }
@@ -376,9 +376,9 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
         dismissButton = { TextButton(onClick = { exportingPlain = false; backup.cancelPlainExport() }) { Text("取消") } })
     state.lastError?.let { error -> AlertDialog(onDismissRequest = { state.lastError = null }, title = { Text("操作未完成") }, text = { Text(error) }, confirmButton = { TextButton(onClick = { state.lastError = null }) { Text("知道了") } }) }
     if (converting) ConvertToDiaryDialog(state) { converting = false }
-    if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("删除这条记录？") },
-        text = { Text("删除后不能直接撤销。建议先在数据管理导出完整备份，再确认是否删除。") },
-        confirmButton = { TextButton(onClick = { deleting = false; state.deleteActive() }) { Text("确认删除") } },
+    if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("放入回收站？") },
+        text = { Text("记录会保留在回收站，图片和密文不会立即删除；可在回收站恢复或再次确认永久删除。") },
+        confirmButton = { TextButton(onClick = { deleting = false; state.trashActive() }) { Text("放入回收站") } },
         dismissButton = { TextButton(onClick = { deleting = false }) { Text("取消") } })
     notice?.let { message -> AlertDialog(onDismissRequest = { notice = null }, title = { Text("提示") }, text = { Text(message) }, confirmButton = { TextButton(onClick = { notice = null }) { Text("知道了") } }) }
 }

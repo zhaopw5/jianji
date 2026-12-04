@@ -66,6 +66,7 @@ fun JianjiApp(state: RecordState = viewModel(factory = RecordState.factory(Local
                 Page.AI_HISTORY -> AiHistoryScreen(ai, state::back)
                 Page.SETTINGS -> SettingsScreen(state::back, { state.page = Page.DATA }, { state.page = Page.PRIVACY })
                 Page.DATA -> BackupScreen(state, backup, state::back)
+                Page.TRASH -> TrashScreen(state, state::back)
                 Page.PRIVACY -> PrivacyScreen(state, state::back)
             }
         }
