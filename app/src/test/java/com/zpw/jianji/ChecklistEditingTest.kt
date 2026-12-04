@@ -211,10 +211,13 @@ class ChecklistEditingTest {
             val id = state.active!!.id
             var block = state.draftBlocks.filterIsInstance<DocumentBlock.Checklist>().single()
             val groupId = block.groups.single().id
-            val firstItem = block.groups.single().items.single().id
+            assertTrue("新建清单默认没有事项", block.groups.single().items.isEmpty())
             assertNull("空白新清单不能落库", repository.get(id))
             assertEquals(0 to 0, block.progress())
 
+            state.addChecklistItem(block.id, groupId)
+            block = state.draftBlocks.filterIsInstance<DocumentBlock.Checklist>().single()
+            val firstItem = block.groups.single().items.single().id
             state.draftTitle = "本周采购"
             state.renameChecklistGroup(block.id, groupId, "生活")
             state.updateChecklistItemText(block.id, firstItem, "牛奶")

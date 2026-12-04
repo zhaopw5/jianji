@@ -37,7 +37,7 @@ object BackupLimits {
         val blocks = entry.document()
         if (entry.title.length > MAX_TITLE_CHARS || blocks.size > MAX_BLOCKS ||
             blockTextLength(blocks) > MAX_TEXT_CHARS ||
-            blocks.filterIsInstance<DocumentBlock.Text>().any { it.text.toByteArray(Charsets.UTF_8).size > MAX_BLOCK_TEXT_BYTES } || blocks.pictureCount() > 12) throw BackupCapacityException()
+            blocks.filterIsInstance<DocumentBlock.Text>().any { it.text.toByteArray(Charsets.UTF_8).size > MAX_BLOCK_TEXT_BYTES }) throw BackupCapacityException()
     }
     fun validateStructure(entry: PreviewEntry) {
         require(safeId(entry.id))

@@ -90,7 +90,6 @@ class PrototypeState(private val clock: Clock = Clock.systemDefaultZone()) : Vie
         val existing = entries.firstOrNull { it.date == date }
         if (existing?.locked == true) return ConversionResult.LOCKED
         if (existing != null && !append) return ConversionResult.CONFLICT
-        if (note.document().pictureCount() + (existing?.document()?.pictureCount() ?: 0) > 12) return ConversionResult.TOO_MANY_IMAGES
         val target = if (existing == null) note.copy(id = date.toString(), date = date) else {
             val addition = listOf(note.title, note.body).filter { it.isNotEmpty() }.joinToString("\n\n")
             val merged = existing.document() + (if (note.title.isNotEmpty()) listOf(DocumentBlock.Text(note.title)) else emptyList()) + note.document()
@@ -119,7 +118,6 @@ class PrototypeState(private val clock: Clock = Clock.systemDefaultZone()) : Vie
         draftBlocks = draftBlocks.map { if (it is DocumentBlock.Text && it.id == id) it.copy(text = value.text) else it }
     }
     fun addPicture(fileName: String, textId: String, offset: Int) {
-        require(draftBlocks.pictureCount() < 12) { "每条记录最多插入 12 张图片。" }
         draftBlocks = insertPicture(draftBlocks, textId, offset, fileName)
         val left = draftBlocks.first { it.id == textId } as DocumentBlock.Text
         draftValues[textId] = TextFieldValue(left.text, TextRange(left.text.length))
@@ -136,7 +134,6 @@ class PrototypeState(private val clock: Clock = Clock.systemDefaultZone()) : Vie
     }
     fun importPicture(context: Context, uri: Uri?) {
         if (uri == null || page != Page.EDIT || imageBusy) return
-        if (draftBlocks.pictureCount() >= 12) { imageStatus = "每条记录最多插入 12 张图片。"; return }
         val text = draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.id == focusedTextId }
             ?: draftBlocks.filterIsInstance<DocumentBlock.Text>().last()
         val offset = draftValues[text.id]?.selection?.max ?: text.text.length

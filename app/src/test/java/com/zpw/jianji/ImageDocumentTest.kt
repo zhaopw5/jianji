@@ -53,17 +53,19 @@ class ImageDocumentTest {
     @Test fun editingTextDoesNotDropPicturesAndLimitDoesNotConsumeSource() {
         val state = PrototypeState()
         state.newEntry(null)
-        repeat(12) { state.addPicture("photo$it.jpg", state.draftBlocks.last().id, 0) }
+        repeat(13) { state.addPicture("photo$it.jpg", state.draftBlocks.last().id, 0) }
         val first = state.draftBlocks.first().id
         state.updateText(first, TextFieldValue("说明", TextRange(2)))
-        assertEquals(12, state.draftBlocks.pictureCount())
-        assertThrows(IllegalArgumentException::class.java) { state.addPicture("extra.jpg", first, 0) }
+        assertEquals(13, state.draftBlocks.pictureCount())
+        state.addPicture("extra.jpg", first, 0)
+        assertEquals(14, state.draftBlocks.pictureCount())
         state.finishEditing()
         val note = state.active!!
         val target = state.entries.first { it.date == state.today }
         val targetWithImage = target.copy(blocks = listOf(DocumentBlock.Text(target.body), DocumentBlock.Picture("existing.jpg")))
         state.entries[state.entries.indexOf(target)] = targetWithImage
-        assertEquals(ConversionResult.TOO_MANY_IMAGES, state.convertNoteToDiary(state.today, true))
-        assertTrue(state.entries.contains(note)); assertTrue(state.entries.contains(targetWithImage))
+        assertEquals(ConversionResult.SUCCESS, state.convertNoteToDiary(state.today, true))
+        assertFalse(state.entries.any { it.id == note.id })
+        assertEquals(15, state.active!!.document().pictureCount())
     }
 }

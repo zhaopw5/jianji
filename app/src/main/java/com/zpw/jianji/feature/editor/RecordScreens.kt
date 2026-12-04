@@ -198,8 +198,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
             TextButton(onClick = {
                 if (state.active?.locked == true) state.prepareEncryptedPicturePicker()
                 onPickPicture()
-            }, enabled = !state.imageBusy && (state.active?.locked != true || state.unlocked) && state.draftBlocks.pictureCount() < 12) { Text("＋ 插入图片") }
-            Text("${state.draftBlocks.pictureCount()} / 12", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }, enabled = !state.imageBusy && (state.active?.locked != true || state.unlocked)) { Text("＋ 插入图片") }
             if (state.imageBusy) TextButton(onClick = state::cancelImageImport) { Text("取消导入") }
         }
         if (!editingChecklist) {

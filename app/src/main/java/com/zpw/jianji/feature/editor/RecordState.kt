@@ -333,7 +333,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         if (!ready || busy || imageBusy) return
         refreshToday()
         val action = {
-            val checklist = DocumentBlock.Checklist(groups = listOf(ChecklistGroup(items = listOf(ChecklistItem()))))
+            val checklist = DocumentBlock.Checklist(groups = listOf(ChecklistGroup()))
             beginDraft(PreviewEntry(UUID.randomUUID().toString(), null, blocks = listOf(checklist)), false)
         }
         if (checklistController.hasPending() || checklistController.status == com.zpw.jianji.feature.checklist.ChecklistSaveStatus.FAILED) {
@@ -527,7 +527,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         val target = entries.firstOrNull { it.date == date }
         if (target?.locked == true) return ConversionResult.LOCKED
         if (target != null && !append) return ConversionResult.CONFLICT
-        if (note.document().pictureCount() + (target?.document()?.pictureCount() ?: 0) > 12) return ConversionResult.TOO_MANY_IMAGES
+        
         busy = true
         return try { writes.withLock {
             val converted = withContext(Dispatchers.IO) { repository.convert(note.id, date, append, expectedTargetRevision, note.revision) }
@@ -580,7 +580,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     }
     fun addPicture(fileName: String, textId: String, offset: Int) {
         if (busy) return
-        require(draftBlocks.pictureCount() < 12)
+        
         draftBlocks = insertPicture(draftBlocks, textId, offset, fileName)
         LocalImages.protectDraft(listOf(fileName))
         val left = draftBlocks.first { it.id == textId } as DocumentBlock.Text
@@ -621,7 +621,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             return
         }
         if (busy || page != Page.EDIT) return
-        if (draftBlocks.pictureCount() >= 12) { imageStatus = "每条记录最多插入 12 张图片。"; return }
+        
         val text = draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.id == focusedTextId }
             ?: draftBlocks.filterIsInstance<DocumentBlock.Text>().lastOrNull() ?: return
         val offset = draftValues[text.id]?.selection?.max ?: text.text.length

@@ -152,7 +152,7 @@ private fun ChecklistItemEditor(
                 modifier = Modifier.weight(1f).testTag("checklist-edit-text-${item.id}"),
                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink, textDecoration = if (item.completed) androidx.compose.ui.text.style.TextDecoration.LineThrough else null),
                 cursorBrush = SolidColor(Pine),
-                decorationBox = { inner -> Box { if (item.text.isEmpty()) Text("事项", color = Muted); inner() } }
+                decorationBox = { inner -> Box { if (item.text.isEmpty()) Text("输入待办内容", color = Muted); inner() } }
             )
             TextButton(onClick = onDelete, enabled = enabled, modifier = Modifier.testTag("checklist-delete-item-${item.id}")) { Text("删除") }
         }
