@@ -63,6 +63,25 @@ class ChecklistEditingTest {
         } finally { db.close(); context.deleteDatabase(name) }
     }
 
+    @Test fun editPlacesCursorAtLastTextAndExposesDatabasePath() = runBlocking {
+        val name = "checklist-cursor-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("todo", null, blocks = listOf(
+            DocumentBlock.Text("第一段"),
+            DocumentBlock.Text("最后一段")
+        )), 0)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.open(saved); state.edit()
+            val last = state.draftBlocks.filterIsInstance<DocumentBlock.Text>().last()
+            assertEquals(last.id, state.focusedTextId)
+            assertEquals(last.text.length, state.draftValues[last.id]?.selection?.end)
+            assertTrue(state.databasePath.endsWith("jianji-records.db"))
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
     @Test fun aiSnapshotFreezesEditingWhileSaving() = runBlocking {
         val name = "checklist-ai-freeze-${UUID.randomUUID()}.db"
         val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()

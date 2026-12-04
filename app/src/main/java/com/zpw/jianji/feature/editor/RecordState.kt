@@ -35,6 +35,7 @@ data class ChecklistSaveResult(val stored: PreviewEntry, val view: PreviewEntry?
 
 class RecordState(context: Context, val repository: RecordRepository, private val clock: Clock = Clock.systemDefaultZone(), private val closeDatabaseOnClear: Boolean = false) : ViewModel() {
     private val app = context.applicationContext
+    val databasePath: String = app.getDatabasePath(DATABASE_NAME).absolutePath
     private val preferences = UserPreferences(app)
     private val secure by lazy { SecureRecords(app, repository) }
     /** Checklist queue is owned by the ViewModel, not by ReadScreen composition. */
@@ -484,6 +485,10 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         localVersion = 0; committedVersion = 0; savedVersionState = 0; localVersionState = 0
         saveError = null; saveConflict = false; imageStatus = null; returnToRead = reading
         focusedTextId = draftBlocks.filterIsInstance<DocumentBlock.Text>().lastOrNull()?.id
+        focusedTextId?.let { id ->
+            val text = draftBlocks.filterIsInstance<DocumentBlock.Text>().last { it.id == id }
+            draftValues[id] = TextFieldValue(text.text, TextRange(text.text.length))
+        }
         focusRequestId = focusedTextId; page = Page.EDIT
     }
     fun finishEditing() {

@@ -1,6 +1,9 @@
 package com.zpw.jianji.feature.editor
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -24,6 +27,7 @@ import java.util.Locale
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.focus.onFocusChanged
 import com.zpw.jianji.feature.settings.BackupViewModel
 import com.zpw.jianji.feature.ai.AiViewModel
@@ -61,6 +65,25 @@ fun SensitiveHiddenScreen() {
 }
 
 @Composable
+private fun SaveLocation(path: String) {
+    val context = LocalContext.current
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("保存位置（应用私有数据库）", style = MaterialTheme.typography.labelSmall, color = Muted)
+        Text(
+            path,
+            style = MaterialTheme.typography.bodySmall,
+            color = Muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().clickable {
+                context.getSystemService(ClipboardManager::class.java)
+                    .setPrimaryClip(ClipData.newPlainText("简记数据库路径", path))
+            }.testTag("save-location")
+        )
+    }
+}
+
+@Composable
 fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit) {
     val editingChecklist = state.draftBlocks.any { it is DocumentBlock.Checklist }
     val scope = rememberCoroutineScope()
@@ -74,7 +97,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
     DisposableEffect(state.active?.id) {
         onDispose { ai.clearOrganize() }
     }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().imePadding()) {
         PageHeader(if (editingChecklist) "编辑待办清单" else if (state.active?.date != null) "写日记" else "写随手记", state::back) {
             Text(state.saveStatus, style = MaterialTheme.typography.bodySmall, color = Pine, modifier = Modifier.padding(end = 16.dp))
         }
@@ -89,17 +112,26 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                     when (block) {
                         is DocumentBlock.Text -> {
                             val focus = remember { FocusRequester() }
+                            val bring = remember { BringIntoViewRequester() }
                             val value = state.draftValues[block.id] ?: TextFieldValue(block.text)
                             BasicTextField(value = value, onValueChange = { state.updateText(block.id, it) }, enabled = !state.imageBusy && !state.busy,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = if (state.draftBlocks.size == 1) 220.dp else 64.dp)
-                                    .focusRequester(focus).onFocusChanged { if (it.isFocused) state.focusedTextId = block.id }
+                                    .focusRequester(focus).bringIntoViewRequester(bring)
+                                    .onFocusChanged { if (it.isFocused) state.focusedTextId = block.id }
                                     .testTag(if (block.id == state.draftBlocks.first().id) "editor-body" else "editor-text-${block.id}"),
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink), cursorBrush = SolidColor(Pine),
+                                onTextLayout = {
+                                    if (state.focusedTextId == block.id) scope.launch { runCatching { bring.bringIntoView() } }
+                                },
                                 decorationBox = { inner -> Box { if (value.text.isEmpty()) Text("在这里继续写……", style = MaterialTheme.typography.bodyLarge, color = Muted); inner() } })
                             LaunchedEffect(state.focusRequestId, state.imageBusy) {
                                 if (!state.imageBusy && state.focusRequestId == block.id) {
                                     focus.requestFocus(); state.focusRequestId = null
+                                    bring.bringIntoView()
                                 }
+                            }
+                            LaunchedEffect(value.selection, state.focusedTextId) {
+                                if (state.focusedTextId == block.id) runCatching { bring.bringIntoView() }
                             }
                         }
                         is DocumentBlock.Picture -> RecordPicture(block, if (state.imageBusy || state.busy) null else { { state.removeDraftPicture(block.id) } }, state.unlockedImages[block.fileName])
@@ -118,6 +150,15 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                     }
                 }
             }
+            HorizontalDivider(color = Line)
+            if (editingChecklist) {
+                val checklist = state.draftBlocks.filterIsInstance<DocumentBlock.Checklist>().firstOrNull()
+                val progress = checklist?.progress() ?: (0 to 0)
+                Text("已完成 ${progress.first}/${progress.second} 项", style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.testTag("editor-checklist-progress"))
+            } else {
+                Text("${CharacterCount.ofBlocks(state.draftBlocks)} 字", style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.testTag("editor-character-count"))
+            }
+            SaveLocation(state.databasePath)
             state.imageStatus?.let { InfoNote(it) }
             state.saveError?.let { InfoNote(it); TextButton(onClick = state::retrySave, enabled = !state.saveBusy) { Text("重试保存") } }
             if (state.saveConflict) TextButton(onClick = state::saveConflictAsNote, enabled = !state.saveBusy && !state.busy) { Text("另存为随手记") }
@@ -151,13 +192,6 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                 onPickPicture()
             }, enabled = !state.imageBusy && (state.active?.locked != true || state.unlocked) && state.draftBlocks.pictureCount() < 12) { Text("＋ 插入图片") }
             Text("${state.draftBlocks.pictureCount()} / 12", color = Muted, style = MaterialTheme.typography.bodySmall)
-            if (editingChecklist) {
-                val checklist = state.draftBlocks.filterIsInstance<DocumentBlock.Checklist>().firstOrNull()
-                val progress = checklist?.progress() ?: (0 to 0)
-                Text("已完成 ${progress.first}/${progress.second} 项", color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp).testTag("editor-checklist-progress"))
-            } else {
-                Text("${CharacterCount.ofBlocks(state.draftBlocks)} 字", color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = 8.dp).testTag("editor-character-count"))
-            }
             if (state.imageBusy) TextButton(onClick = state::cancelImageImport) { Text("取消导入") }
         }
     }
@@ -293,6 +327,14 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                     Text("已保存到本机", style = MaterialTheme.typography.bodySmall, color = Muted)
                 }
                 if (entry.body.isBlank() && entry.document().pictureCount() == 0) Text("暂无正文", color = Muted)
+                val readChecklist = entry.document().filterIsInstance<DocumentBlock.Checklist>().firstOrNull()
+                if (readChecklist != null) {
+                    val progress = readChecklist.progress()
+                    Text("已完成 ${progress.first}/${progress.second} 项", style = MaterialTheme.typography.bodySmall, color = Muted)
+                } else {
+                    Text("${CharacterCount.ofBlocks(entry.document())} 字", style = MaterialTheme.typography.bodySmall, color = Muted)
+                }
+                SaveLocation(state.databasePath)
                 HorizontalDivider(color = Line)
                 if (!entry.locked) backup.status?.let { InfoNote(it) }
             }
