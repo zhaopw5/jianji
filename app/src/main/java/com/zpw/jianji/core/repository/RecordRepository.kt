@@ -31,8 +31,13 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
     /** Decode one persisted block. Unknown or conflicting field combinations fail closed instead of becoming empty Text. */
     private fun BlockEntity.toBlock(): DocumentBlock = when {
         payload != null -> {
-            require(text == null && attachmentId == null) { "内容块字段冲突" }
-            ChecklistCodec.decode(payload!!, blockId)
+            require(attachmentId == null) { "内容块字段冲突" }
+            if (com.zpw.jianji.prototype.TextBlockCodec.isTextPayload(payload!!)) {
+                com.zpw.jianji.prototype.TextBlockCodec.decode(payload!!, blockId, text.orEmpty())
+            } else {
+                require(text == null) { "内容块字段冲突" }
+                ChecklistCodec.decode(payload!!, blockId)
+            }
         }
         attachmentId != null -> {
             require(text == null) { "内容块字段冲突" }
@@ -42,7 +47,9 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
     }
     /** Encode one model block; the only place that writes the payload column. */
     private fun DocumentBlock.toEntity(recordId: String, position: Int): BlockEntity = when (this) {
-        is DocumentBlock.Text -> BlockEntity(recordId, position, id, text, null)
+        is DocumentBlock.Text -> if (hasFormatting()) {
+            BlockEntity(recordId, position, id, text, null, com.zpw.jianji.prototype.TextBlockCodec.encode(this))
+        } else BlockEntity(recordId, position, id, text, null)
         is DocumentBlock.Picture -> BlockEntity(recordId, position, id, null, fileName)
         is DocumentBlock.Checklist -> BlockEntity(recordId, position, id, null, null, ChecklistCodec.encode(this))
     }

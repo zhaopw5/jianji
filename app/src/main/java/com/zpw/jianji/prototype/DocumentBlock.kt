@@ -4,7 +4,12 @@ import java.util.UUID
 
 sealed interface DocumentBlock {
     val id: String
-    data class Text(val text: String = "", override val id: String = UUID.randomUUID().toString()) : DocumentBlock
+    data class Text(
+        val text: String = "",
+        override val id: String = UUID.randomUUID().toString(),
+        val spans: List<TextSpan> = emptyList(),
+        val style: TextBlockStyle = TextBlockStyle.NORMAL
+    ) : DocumentBlock
     data class Picture(val fileName: String, override val id: String = UUID.randomUUID().toString()) : DocumentBlock
     data class Checklist(
         val groups: List<ChecklistGroup> = emptyList(),
@@ -97,7 +102,17 @@ fun insertPicture(blocks: List<DocumentBlock>, textId: String, offset: Int, file
     require(index >= 0) { "找不到插入位置，请重新点击正文。" }
     val source = blocks[index] as DocumentBlock.Text
     val at = offset.coerceIn(0, source.text.length)
-    return blocks.take(index) + listOf(source.copy(text = source.text.take(at)), DocumentBlock.Picture(fileName), DocumentBlock.Text(source.text.drop(at))) + blocks.drop(index + 1)
+    val leftSpans = source.spans.mapNotNull { span ->
+        if (span.start >= at) null else span.copy(end = minOf(span.end, at)).takeIf { it.start < it.end }
+    }
+    val rightSpans = source.spans.mapNotNull { span ->
+        if (span.end <= at) null else span.copy(start = (span.start - at).coerceAtLeast(0), end = span.end - at).takeIf { it.start < it.end }
+    }
+    return blocks.take(index) + listOf(
+        source.copy(text = source.text.take(at), spans = leftSpans),
+        DocumentBlock.Picture(fileName),
+        DocumentBlock.Text(source.text.drop(at), spans = rightSpans)
+    ) + blocks.drop(index + 1)
 }
 
 fun removePicture(blocks: List<DocumentBlock>, id: String): List<DocumentBlock> {
@@ -105,7 +120,9 @@ fun removePicture(blocks: List<DocumentBlock>, id: String): List<DocumentBlock> 
     if (index < 0) return blocks
     val before = blocks.getOrNull(index - 1) as? DocumentBlock.Text
     val after = blocks.getOrNull(index + 1) as? DocumentBlock.Text
-    return if (before != null && after != null)
-        blocks.take(index - 1) + before.copy(text = before.text + after.text) + blocks.drop(index + 2)
-    else blocks.filterNot { it.id == id }
+    return if (before != null && after != null) {
+        val shift = before.text.length
+        val spans = before.spans + after.spans.map { it.copy(start = it.start + shift, end = it.end + shift) }
+        blocks.take(index - 1) + before.copy(text = before.text + after.text, spans = spans.sortedBy { it.start }) + blocks.drop(index + 2)
+    } else blocks.filterNot { it.id == id }
 }

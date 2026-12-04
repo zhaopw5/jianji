@@ -542,7 +542,41 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         if (busy) return
         val previous = draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.id == id } ?: return
         draftValues[id] = value
-        if (previous.text != value.text) { draftBlocks = draftBlocks.map { if (it.id == id) previous.copy(text = value.text) else it }; changed() }
+        if (previous.text != value.text) {
+            draftBlocks = draftBlocks.map {
+                if (it.id == id) previous.copy(
+                    text = value.text,
+                    spans = adjustTextSpans(previous.text, value.text, previous.spans)
+                ) else it
+            }
+            changed()
+        }
+    }
+
+    /** Applies bold/highlight to the current selection of the focused text block. */
+    fun toggleTextSpan(bold: Boolean) {
+        if (busy) return
+        val id = focusedTextId ?: return
+        val value = draftValues[id] ?: return
+        val start = value.selection.min.coerceIn(0, value.text.length)
+        val end = value.selection.max.coerceIn(0, value.text.length)
+        if (start >= end) return
+        val current = draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.id == id } ?: return
+        val existing = current.spans.firstOrNull { it.start == start && it.end == end }
+        val spans = if (existing == null) {
+            current.spans + TextSpan(start, end, bold = bold, highlight = !bold)
+        } else {
+            val updated = if (bold) existing.copy(bold = true) else existing.copy(highlight = true)
+            if (updated.bold && updated.highlight) current.spans - existing else current.spans - existing + updated
+        }
+        draftBlocks = draftBlocks.map { if (it.id == id) current.copy(spans = spans.sortedBy { s -> s.start }) else it }
+        changed()
+    }
+
+    fun setTextStyle(blockId: String, style: TextBlockStyle) {
+        if (busy) return
+        draftBlocks = draftBlocks.map { if (it.id == blockId && it is DocumentBlock.Text) it.copy(style = style) else it }
+        changed()
     }
     fun addPicture(fileName: String, textId: String, offset: Int) {
         if (busy) return

@@ -1,6 +1,7 @@
 package com.zpw.jianji.feature.editor
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -119,7 +120,14 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                                     .focusRequester(focus).bringIntoViewRequester(bring)
                                     .onFocusChanged { if (it.isFocused) state.focusedTextId = block.id }
                                     .testTag(if (block.id == state.draftBlocks.first().id) "editor-body" else "editor-text-${block.id}"),
-                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink), cursorBrush = SolidColor(Pine),
+                                textStyle = when (block.style) {
+                                    TextBlockStyle.HEADING -> MaterialTheme.typography.headlineSmall.copy(color = Ink)
+                                    TextBlockStyle.QUOTE -> MaterialTheme.typography.bodyLarge.copy(color = Muted)
+                                    TextBlockStyle.ORDERED -> MaterialTheme.typography.bodyLarge.copy(color = Ink)
+                                    TextBlockStyle.NORMAL -> MaterialTheme.typography.bodyLarge.copy(color = Ink)
+                                },
+                                visualTransformation = remember(block.spans, block.style) { block.visualTransformation() },
+                                cursorBrush = SolidColor(Pine),
                                 onTextLayout = {
                                     if (state.focusedTextId == block.id) scope.launch { runCatching { bring.bringIntoView() } }
                                 },
@@ -193,6 +201,17 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
             }, enabled = !state.imageBusy && (state.active?.locked != true || state.unlocked) && state.draftBlocks.pictureCount() < 12) { Text("＋ 插入图片") }
             Text("${state.draftBlocks.pictureCount()} / 12", color = Muted, style = MaterialTheme.typography.bodySmall)
             if (state.imageBusy) TextButton(onClick = state::cancelImageImport) { Text("取消导入") }
+        }
+        if (!editingChecklist) {
+            val styleTarget = state.focusedTextId
+                ?: state.draftBlocks.filterIsInstance<DocumentBlock.Text>().lastOrNull()?.id
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { state.toggleTextSpan(true) }, enabled = !state.busy) { Text("B", style = MaterialTheme.typography.titleMedium) }
+                TextButton(onClick = { state.toggleTextSpan(false) }, enabled = !state.busy) { Text("高亮") }
+                TextButton(onClick = { styleTarget?.let { state.setTextStyle(it, TextBlockStyle.ORDERED) } }, enabled = !state.busy) { Text("1. 编号") }
+                TextButton(onClick = { styleTarget?.let { state.setTextStyle(it, TextBlockStyle.QUOTE) } }, enabled = !state.busy) { Text("引用") }
+                TextButton(onClick = { styleTarget?.let { state.setTextStyle(it, TextBlockStyle.HEADING) } }, enabled = !state.busy) { Text("节标题") }
+            }
         }
     }
     val destination = ai.organizeDestination()
@@ -310,7 +329,15 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                 if (entry.title.isNotBlank()) Text(entry.title, style = MaterialTheme.typography.headlineMedium)
                 entry.document().forEach { block ->
                     when (block) {
-                        is DocumentBlock.Text -> if (block.text.isNotEmpty()) Text(block.text, style = MaterialTheme.typography.bodyLarge)
+                        is DocumentBlock.Text -> if (block.text.isNotEmpty()) {
+                            val style = when (block.style) {
+                                TextBlockStyle.HEADING -> MaterialTheme.typography.headlineSmall
+                                TextBlockStyle.QUOTE -> MaterialTheme.typography.bodyLarge.copy(color = Muted)
+                                else -> MaterialTheme.typography.bodyLarge
+                            }
+                            if (block.style == TextBlockStyle.ORDERED) Text(block.displayTextForRead(), style = style)
+                            else Text(block.annotated(), style = style)
+                        }
                         is DocumentBlock.Picture -> RecordPicture(block, encryptedBytes = state.unlockedImages[block.fileName])
                         is DocumentBlock.Checklist -> ChecklistReadView(
                             checklist = block,

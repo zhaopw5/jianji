@@ -11,6 +11,7 @@ import com.zpw.jianji.core.checklist.StrictJson
 import com.zpw.jianji.core.checklist.requireArray
 import com.zpw.jianji.core.checklist.requireObject
 import com.zpw.jianji.core.checklist.requireString
+import com.zpw.jianji.core.checklist.toJson
 import com.zpw.jianji.prototype.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -54,7 +55,18 @@ class SecureRecords(private val context: Context, private val repository: Record
     private fun document(record: PreviewEntry): ByteArray = JSONObject().put("title", record.title).put("blocks", JSONArray().apply {
         record.document().forEach { b -> put(JSONObject().put("id", b.id).apply {
             when (b) {
-                is DocumentBlock.Text -> put("type", "text").put("text", b.text)
+                is DocumentBlock.Text -> {
+                    put("type", "text").put("text", b.text)
+                    if (b.hasFormatting()) {
+                        put("style", b.style.name)
+                        put("spans", JSONArray().apply {
+                            b.spans.forEach { span ->
+                                put(JSONObject().put("start", span.start).put("end", span.end)
+                                    .put("bold", span.bold).put("highlight", span.highlight))
+                            }
+                        })
+                    }
+                }
                 is DocumentBlock.Picture -> put("type", "image").put("fileName", b.fileName)
                 is DocumentBlock.Checklist -> put("type", "checklist").put("payload", JSONObject(ChecklistCodec.encode(b)))
             }
@@ -89,7 +101,8 @@ class SecureRecords(private val context: Context, private val repository: Record
         BackupLimits.validateRecord(plain)
         ChecklistDocumentRules.validate(plain)
         document(plain).fill(0)
-        val documentVersion = if (plain.document().any { it is DocumentBlock.Checklist }) 2 else 1
+        val documentVersion = if (plain.document().filterIsInstance<DocumentBlock.Text>().any { it.hasFormatting() }) 3
+        else if (plain.document().any { it is DocumentBlock.Checklist }) 2 else 1
         val generated = mutableListOf<CipherEnvelope>()
         try {
             val pictures = plain.document().filterIsInstance<DocumentBlock.Picture>().map { it.fileName }.distinct().map { token ->
@@ -133,8 +146,26 @@ class SecureRecords(private val context: Context, private val repository: Record
                 val id = b.values.getValue("id").requireString("内容块 ID")
                 when (type) {
                     "text" -> {
-                        require(b.values.keys == setOf("id", "type", "text"))
-                        DocumentBlock.Text(b.values.getValue("text").requireString("文字"), id)
+                        val text = b.values.getValue("text").requireString("文字")
+                        val keys = b.values.keys
+                        if (keys == setOf("id", "type", "text")) {
+                            DocumentBlock.Text(text, id)
+                        } else {
+                            require(payload.version >= 3) { "旧加密格式不支持富文本" }
+                            require(keys == setOf("id", "type", "text", "style", "spans"))
+                            val rich = JSONObject(b.toJson())
+                            val style = TextBlockStyle.entries.firstOrNull { it.name == rich.getString("style") }
+                                ?: error("未知文字样式")
+                            val spans = rich.getJSONArray("spans")
+                            val ranges = (0 until spans.length()).map { index ->
+                                val span = spans.getJSONObject(index)
+                                require(span.keys().asSequence().toSet() == setOf("start", "end", "bold", "highlight"))
+                                val range = TextSpan(span.getInt("start"), span.getInt("end"), span.getBoolean("bold"), span.getBoolean("highlight"))
+                                require(range.end <= text.length) { "文本格式越界" }
+                                range
+                            }
+                            DocumentBlock.Text(text, id, ranges.sortedBy { it.start }, style)
+                        }
                     }
                     "image" -> {
                         require(b.values.keys == setOf("id", "type", "fileName"))
