@@ -6,6 +6,7 @@ import android.util.JsonReader
 import android.util.JsonToken
 import android.util.JsonWriter
 import com.zpw.jianji.prototype.*
+import com.zpw.jianji.prototype.TextBlockCodec
 import com.zpw.jianji.core.checklist.ChecklistCodec
 import com.zpw.jianji.core.checklist.ChecklistLimits
 import com.zpw.jianji.core.security.EncryptedPayload
@@ -39,9 +40,10 @@ object BackupCodec {
         require(records.map { it.id }.distinct().size == records.size)
         val dates = records.mapNotNull { it.date }; require(dates.distinct().size == dates.size)
         val schemaVersion = if (records.any { record ->
-                if (record.locked) EncryptedPayload.parse(requireNotNull(record.encryptedPayload)).version >= 2
-                else record.document().any { it is DocumentBlock.Checklist }
-            }) 3 else 2
+                record.isPinned || record.trashedAt != null ||
+                    (!record.locked && record.document().filterIsInstance<DocumentBlock.Text>().any { it.hasFormatting() }) ||
+                    (record.locked && EncryptedPayload.parse(requireNotNull(record.encryptedPayload)).version >= 2)
+            }) 4 else if (records.any { record -> !record.locked && record.document().any { it is DocumentBlock.Checklist } }) 3 else 2
         val names = records.flatMap(::references).toSet()
         var bytes = 0L
         val files = names.associateWith { name -> imageFile(name).also { file ->
@@ -61,11 +63,19 @@ object BackupCodec {
             checkCancelled()
             writer.beginObject().name("id").value(r.id).name("date").value(r.date?.toString()).name("title").value(r.title)
                 .name("createdAt").value(r.createdAt).name("updatedAt").value(r.updatedAt).name("revision").value(r.revision)
-                .name("locked").value(r.locked).name("encryptedPayload").value(r.encryptedPayload).name("blocks").beginArray()
+                .name("locked").value(r.locked).name("encryptedPayload").value(r.encryptedPayload)
+            if (schemaVersion >= 4) writer.name("isPinned").value(r.isPinned).name("trashedAt").value(r.trashedAt)
+            writer.name("blocks").beginArray()
             (if (r.locked) emptyList() else r.document()).forEach { b ->
                 writer.beginObject().name("id").value(b.id)
                 when (b) {
-                    is DocumentBlock.Text -> writer.name("type").value("text").name("text").value(b.text)
+                    is DocumentBlock.Text -> {
+                        writer.name("type").value("text").name("text").value(b.text)
+                        if (b.hasFormatting()) {
+                            writer.name("payload")
+                            writeJsonValue(writer, JSONObject(TextBlockCodec.encode(b)))
+                        }
+                    }
                     is DocumentBlock.Picture -> writer.name("type").value("image").name("fileName").value(b.fileName)
                     is DocumentBlock.Checklist -> {
                         writer.name("type").value("checklist").name("payload")
@@ -151,7 +161,7 @@ object BackupCodec {
             while (reader.hasNext()) {
                 checkCancelled(); val key = reader.nextName(); require(seen.add(key))
                 when (key) {
-                    "schemaVersion" -> { val v = reader.integer(); require(v in 1L..3L); schema = v.toInt() }
+                    "schemaVersion" -> { val v = reader.integer(); require(v in 1L..4L); schema = v.toInt() }
                     "appVersion" -> require(reader.string().length <= 100)
                     "exportedAt" -> require(reader.integer() >= 0)
                     "records" -> {
@@ -159,7 +169,7 @@ object BackupCodec {
                         var textChars = 0L; var blockCount = 0L
                         while (reader.hasNext()) {
                             require(records.size < BackupLimits.MAX_RECORDS)
-                            val record = readRecord(reader, presence); textChars += BackupLimits.recordTextLength(record); blockCount += record.document().size
+                            val record = readRecord(reader, presence, schema); textChars += BackupLimits.recordTextLength(record); blockCount += record.document().size
                             require(blockCount <= BackupLimits.MAX_TOTAL_BLOCKS)
                             require(textChars <= BackupLimits.MAX_TOTAL_TEXT_CHARS); records.add(record); checkCancelled()
                         }
@@ -228,6 +238,10 @@ object BackupCodec {
                 require(records.none { record -> record.document().any { it is DocumentBlock.Checklist } }) { "格式 1/2 不支持 Checklist" }
                 require(records.none { record -> record.locked && EncryptedPayload.parse(requireNotNull(record.encryptedPayload)).version >= 2 }) { "格式 1/2 不支持 v2 加密记录" }
             }
+            if (schema < 4) {
+                require(records.none { it.isPinned || it.trashedAt != null }) { "旧格式不支持置顶/回收站" }
+                require(records.none { it.document().filterIsInstance<DocumentBlock.Text>().any { text -> text.hasFormatting() } }) { "旧格式不支持富文本" }
+            }
             verifyEncrypted(records, files)
             return DecodedBackup(records, files, directory)
         } catch (e: Throwable) { directory.deleteRecursively(); throw e }
@@ -289,9 +303,9 @@ object BackupCodec {
         }
         override fun toString(): String = text.toString()
     }
-    private fun readRecord(reader: JsonReader, presence: MutableList<Boolean>): PreviewEntry {
+    private fun readRecord(reader: JsonReader, presence: MutableList<Boolean>, schema: Int): PreviewEntry {
         val seen = mutableSetOf<String>(); var id = ""; var date: LocalDate? = null; var title = ""; var created = 0L; var updated = 0L; var revision = 0L
-        var locked = false; var payload: String? = null
+        var locked = false; var payload: String? = null; var isPinned = false; var trashedAt: Long? = null
         val blocks = mutableListOf<DocumentBlock>()
         reader.beginObject()
         while (reader.hasNext()) {
@@ -305,6 +319,8 @@ object BackupCodec {
                 "revision" -> revision = reader.integer()
                 "locked" -> locked = reader.nextBoolean()
                 "encryptedPayload" -> if(reader.peek() == JsonToken.NULL) reader.nextNull() else payload = reader.string()
+                "isPinned" -> isPinned = reader.nextBoolean()
+                "trashedAt" -> if (reader.peek() == JsonToken.NULL) reader.nextNull() else trashedAt = reader.integer()
                 "blocks" -> {
                     reader.beginArray(); var chars = 0L
                     while (reader.hasNext()) {
@@ -326,11 +342,14 @@ object BackupCodec {
                         val blockId = fields["id"] ?: error("缺少内容 ID")
                         val block = when (fields["type"]) {
                             "text" -> {
-                                require(payloadJson == null)
                                 require(fields.keys == setOf("id", "type", "text"))
                                 val text = fields.getValue("text"); chars += text.length
                                 require(chars <= BackupLimits.MAX_TEXT_CHARS)
-                                DocumentBlock.Text(text, blockId)
+                                if (payloadJson == null) DocumentBlock.Text(text, blockId)
+                                else {
+                                    require(schema >= 4) { "旧格式不支持富文本" }
+                                    TextBlockCodec.decode(requireNotNull(payloadJson), blockId, text)
+                                }
                             }
                             "image" -> {
                                 require(payloadJson == null)
@@ -353,7 +372,7 @@ object BackupCodec {
         }
         reader.endObject()
         presence.add("encryptedPayload" in seen)
-        require(seen - "encryptedPayload" == setOf("id", "date", "title", "createdAt", "updatedAt", "revision", "locked", "blocks"))
-        return PreviewEntry(id, date, title, blocks.plainText(), locked, created, blocks, updated, revision, encryptedPayload = payload).also(BackupLimits::validateRecord)
+        require(seen - setOf("encryptedPayload", "isPinned", "trashedAt") == setOf("id", "date", "title", "createdAt", "updatedAt", "revision", "locked", "blocks"))
+        return PreviewEntry(id, date, title, blocks.plainText(), locked, created, blocks, updated, revision, encryptedPayload = payload, isPinned = isPinned, trashedAt = trashedAt).also(BackupLimits::validateRecord)
     }
 }

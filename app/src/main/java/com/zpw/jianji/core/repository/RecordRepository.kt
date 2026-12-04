@@ -55,7 +55,7 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
     }
     private suspend fun load(): List<PreviewEntry> = dao.records().map { r ->
         val blocks = (if (r.locked) emptyList() else dao.blocks(r.id)).map { it.toBlock() }
-        PreviewEntry(r.id, r.date?.let(LocalDate::parse), if(r.locked) "" else r.title, blocks.plainText(), r.locked, r.createdAt, blocks, r.updatedAt, r.revision, r.encryptedPayload)
+        PreviewEntry(r.id, r.date?.let(LocalDate::parse), if(r.locked) "" else r.title, blocks.plainText(), r.locked, r.createdAt, blocks, r.updatedAt, r.revision, r.encryptedPayload, r.isPinned, r.trashedAt)
     }
     suspend fun list(): List<PreviewEntry> = guarded { db.withTransaction { load() } }
     fun observe(): Flow<List<PreviewEntry>> = dao.observeRecords().map { list() }
@@ -106,8 +106,8 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
             file.inputStream().use { input -> val buffer = ByteArray(8192); while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) } }
             dao.attachment(AttachmentEntity(p.fileName, options.outWidth, options.outHeight, file.length(), digest.digest().joinToString("") { "%02x".format(it) }, options.outMimeType ?: "application/octet-stream"))
         }
-        val saved = entry.copy(createdAt = old?.createdAt ?: entry.createdAt, updatedAt = System.currentTimeMillis(), revision = expected + 1, blocks = blocks, body = blocks.plainText())
-        val record = RecordEntity(saved.id, saved.date?.toString(), saved.title, saved.locked, saved.createdAt, saved.updatedAt, saved.revision)
+        val saved = entry.copy(createdAt = old?.createdAt ?: entry.createdAt, updatedAt = System.currentTimeMillis(), revision = expected + 1, blocks = blocks, body = blocks.plainText(), isPinned = old?.isPinned ?: entry.isPinned, trashedAt = old?.trashedAt ?: entry.trashedAt)
+        val record = RecordEntity(saved.id, saved.date?.toString(), saved.title, saved.locked, saved.createdAt, saved.updatedAt, saved.revision, saved.encryptedPayload, saved.isPinned, saved.trashedAt)
         if (old == null) dao.insert(record) else dao.update(record)
         dao.clearBlocks(saved.id)
         dao.insertBlocks(blocks.mapIndexed { i, b -> b.toEntity(saved.id, i) })
@@ -144,7 +144,7 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         records.filter { it.locked }.forEach { verifyCipher(it) }
         records.forEach { incoming ->
             val revision = maxOf(incoming.revision, (expected[incoming.id] ?: 0) + 1, 1)
-            dao.insert(RecordEntity(incoming.id, incoming.date?.toString(), incoming.title, incoming.locked, incoming.createdAt, incoming.updatedAt, revision, incoming.encryptedPayload))
+            dao.insert(RecordEntity(incoming.id, incoming.date?.toString(), incoming.title, incoming.locked, incoming.createdAt, incoming.updatedAt, revision, incoming.encryptedPayload, incoming.isPinned, incoming.trashedAt))
             dao.insertBlocks((if(incoming.locked) emptyList() else incoming.document()).mapIndexed { index, block -> block.toEntity(incoming.id, index) })
         }
         load()
@@ -173,7 +173,7 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
             updates.forEach { update ->
                 val old = before.first { it.id == update.id }
                 dao.clearBlocks(update.id)
-                dao.update(RecordEntity(old.id, old.date?.toString(), "", true, old.createdAt, System.currentTimeMillis(), old.revision + 1, update.encryptedPayload))
+                dao.update(RecordEntity(old.id, old.date?.toString(), "", true, old.createdAt, System.currentTimeMillis(), old.revision + 1, update.encryptedPayload, old.isPinned, old.trashedAt))
             }
             if (verifier != null) dao.setPassword(PasswordEntity(verifier = verifier))
             load()
@@ -183,7 +183,7 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         db.withTransaction {
             val old = load().firstOrNull { it.id == entry.id } ?: throw RecordConflictException()
             if (!old.locked || old.revision != expectedRevision) throw RecordConflictException()
-            dao.update(RecordEntity(old.id, old.date?.toString(), "", false, old.createdAt, old.updatedAt, old.revision, null))
+            dao.update(RecordEntity(old.id, old.date?.toString(), "", false, old.createdAt, old.updatedAt, old.revision, null, old.isPinned, old.trashedAt))
             persist(entry.copy(locked = false, encryptedPayload = null), expectedRevision)
         }
     }
@@ -196,6 +196,36 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         val old = load().find { it.id == id } ?: throw RecordConflictException()
         if (old.revision != expectedRevision) throw RecordConflictException()
         dao.delete(id)
+    } }
+    suspend fun setPinned(id: String, pinned: Boolean, expectedRevision: Long): PreviewEntry = guarded { db.withTransaction {
+        val old = load().find { it.id == id } ?: throw RecordConflictException()
+        if (old.revision != expectedRevision) throw RecordConflictException()
+        val updated = old.copy(isPinned = pinned, revision = old.revision + 1)
+        dao.update(RecordEntity(updated.id, updated.date?.toString(), if (updated.locked) "" else updated.title, updated.locked, updated.createdAt, System.currentTimeMillis(), updated.revision, updated.encryptedPayload, pinned, updated.trashedAt))
+        load().first { it.id == id }
+    } }
+    suspend fun trash(id: String, expectedRevision: Long): PreviewEntry = guarded { db.withTransaction {
+        val old = load().find { it.id == id } ?: throw RecordConflictException()
+        if (old.revision != expectedRevision) throw RecordConflictException()
+        val now = System.currentTimeMillis()
+        dao.update(RecordEntity(old.id, old.date?.toString(), if (old.locked) "" else old.title, old.locked, old.createdAt, now, old.revision + 1, old.encryptedPayload, old.isPinned, now))
+        load().first { it.id == id }
+    } }
+    suspend fun restoreFromTrash(id: String, expectedRevision: Long): PreviewEntry = guarded { db.withTransaction {
+        val old = load().find { it.id == id } ?: throw RecordConflictException()
+        if (old.revision != expectedRevision || old.trashedAt == null) throw RecordConflictException()
+        dao.update(RecordEntity(old.id, old.date?.toString(), if (old.locked) "" else old.title, old.locked, old.createdAt, System.currentTimeMillis(), old.revision + 1, old.encryptedPayload, old.isPinned, null))
+        load().first { it.id == id }
+    } }
+    /** Permanent delete, only removing files that are no longer referenced by any record/ciphertext. */
+    suspend fun permanentlyDelete(id: String, expectedRevision: Long) = guarded { db.withTransaction {
+        val old = load().find { it.id == id } ?: throw RecordConflictException()
+        if (old.revision != expectedRevision) throw RecordConflictException()
+        val before = referencedAttachments()
+        dao.delete(id)
+        dao.clearUnusedAttachmentMetadata()
+        val after = referencedAttachments()
+        (before - after).forEach { name -> runCatching { attachmentResolver(name).delete() } }
     } }
     suspend fun convert(noteId: String, date: LocalDate, append: Boolean, expectedTargetRevision: Long?, expectedSourceRevision: Long? = null): PreviewEntry = guarded { db.withTransaction {
         val all = load()

@@ -4,7 +4,7 @@ import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
 @Entity(indices = [Index(value = ["date"], unique = true)])
-data class RecordEntity(@PrimaryKey val id: String, val date: String?, val title: String, val locked: Boolean, val createdAt: Long, val updatedAt: Long, val revision: Long, @ColumnInfo(defaultValue = "NULL") val encryptedPayload: String? = null)
+data class RecordEntity(@PrimaryKey val id: String, val date: String?, val title: String, val locked: Boolean, val createdAt: Long, val updatedAt: Long, val revision: Long, @ColumnInfo(defaultValue = "NULL") val encryptedPayload: String? = null, @ColumnInfo(defaultValue = "0") val isPinned: Boolean = false, @ColumnInfo(defaultValue = "NULL") val trashedAt: Long? = null)
 
 @Entity(primaryKeys = ["recordId", "position"], foreignKeys = [ForeignKey(entity = RecordEntity::class, parentColumns = ["id"], childColumns = ["recordId"], onDelete = ForeignKey.CASCADE)], indices = [Index(value = ["recordId", "blockId"], unique = true)])
 data class BlockEntity(val recordId: String, val position: Int, val blockId: String, val text: String?, val attachmentId: String?, val payload: String? = null)
@@ -30,9 +30,9 @@ interface RecordDao {
 }
 
 @Entity
-data class PasswordEntity(@PrimaryKey val id: Int = 1, val verifier: String)
+data class PasswordEntity(@PrimaryKey val id: Int = 1, val verifier: String, val hint: String? = null)
 
-@Database(entities = [RecordEntity::class, BlockEntity::class, AttachmentEntity::class, PasswordEntity::class], version = 3, exportSchema = true)
+@Database(entities = [RecordEntity::class, BlockEntity::class, AttachmentEntity::class, PasswordEntity::class], version = 4, exportSchema = true)
 abstract class JianjiDatabase : RoomDatabase() { abstract fun records(): RecordDao
     companion object {
         val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
@@ -45,6 +45,13 @@ abstract class JianjiDatabase : RoomDatabase() { abstract fun records(): RecordD
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 // Nullable on purpose: existing Text/Picture rows keep NULL and retain their old meaning.
                 db.execSQL("ALTER TABLE BlockEntity ADD COLUMN payload TEXT")
+            }
+        }
+        val MIGRATION_3_4 = object : androidx.room.migration.Migration(3, 4) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE RecordEntity ADD COLUMN isPinned INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE RecordEntity ADD COLUMN trashedAt INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE PasswordEntity ADD COLUMN hint TEXT DEFAULT NULL")
             }
         }
     }

@@ -69,7 +69,7 @@ class ChecklistMigrationTest {
             db.execSQL("INSERT INTO PasswordEntity(id,verifier) VALUES(1,'old-verifier')")
         }
         val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name)
-            .addMigrations(JianjiDatabase.MIGRATION_2_3).build()
+            .addMigrations(JianjiDatabase.MIGRATION_2_3, JianjiDatabase.MIGRATION_3_4).build()
         try {
             val repo = RecordRepository(db) { File(context.cacheDir, it) }
             assertEquals(2, db.records().records().size)
@@ -95,7 +95,7 @@ class ChecklistMigrationTest {
             db.execSQL("INSERT INTO BlockEntity(recordId,position,blockId,text,attachmentId) VALUES('old',1,'p0',NULL,'old-image')")
         }
         val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name)
-            .addMigrations(JianjiDatabase.MIGRATION_1_2, JianjiDatabase.MIGRATION_2_3).build()
+            .addMigrations(JianjiDatabase.MIGRATION_1_2, JianjiDatabase.MIGRATION_2_3, JianjiDatabase.MIGRATION_3_4).build()
         try {
             val repo = RecordRepository(db) { File(context.cacheDir, it) }
             val record = repo.get("old")!!
