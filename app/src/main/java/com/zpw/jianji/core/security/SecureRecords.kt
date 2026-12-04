@@ -41,6 +41,15 @@ class SecureRecords(private val context: Context, private val repository: Record
     private val unsealJournal = File(context.noBackupFilesDir, "unseal-cleanup.json")
     private val rekeyJournal = File(context.noBackupFilesDir, "rekey-cleanup.pending")
     suspend fun hasPassword(): Boolean = repository.db.records().password() != null
+
+    suspend fun passwordHint(): String? = repository.db.records().password()?.hint
+
+    /** Update only the local plaintext hint; verifier/encryption parameters are untouched. */
+    suspend fun updateHint(password: CharArray, hint: String?) = SensitiveOperations.mutex.withLock {
+        verifyDefault(password)
+        val current = repository.db.records().password() ?: error("请先设置加密密码")
+        repository.db.records().setPassword(current.copy(hint = hint?.trim()?.takeIf { it.isNotEmpty() }))
+    }
     suspend fun setup(password: CharArray) = SensitiveOperations.mutex.withLock {
         require(password.size in 10..256) { "密码至少10个字符，最长256个字符" }
         check(!hasPassword()) { "已设置密码，请使用修改密码" }

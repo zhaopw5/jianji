@@ -48,6 +48,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     var securityStatus by mutableStateOf<String?>(null)
     var securityBusy by mutableStateOf(false); private set
     var passwordConfigured by mutableStateOf(false); private set
+    var passwordHint by mutableStateOf<String?>(null); private set
     var lastInteraction by mutableLongStateOf(System.currentTimeMillis())
     private var securityGeneration = 0
     private val ownSavedRevisions = mutableMapOf<String, Long>()
@@ -116,6 +117,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             try {
                 withContext(Dispatchers.IO) { SensitiveOperations.mutex.withLock { secure.finishPendingCleanup() } }
                 passwordConfigured = withContext(Dispatchers.IO) { secure.hasPassword() }
+                passwordHint = withContext(Dispatchers.IO) { secure.passwordHint() }
                 val loaded = withContext(Dispatchers.IO) { repository.list() }
                 val pref = withContext(Dispatchers.IO) { preferences.read() }
                 entries.clear(); entries.addAll(loaded)
@@ -859,7 +861,25 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             else -> page = Page.HOME
         }
     }
-    fun securityAction(action: String, password: CharArray, confirmation: CharArray = charArrayOf()) {
+    fun setPasswordHint(password: CharArray, hint: String) {
+        if (securityBusy || busy || saveBusy) { password.fill('\u0000'); return }
+        securityBusy = true
+        securityStatus = null
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { secure.updateHint(password, hint) }
+                passwordHint = withContext(Dispatchers.IO) { secure.passwordHint() }
+                securityStatus = "密码提示已保存（仅本机明文，不包含在备份中）"
+            } catch (_: Exception) {
+                securityStatus = "密码提示未保存：密码不正确或记录正在使用。"
+            } finally {
+                password.fill('\u0000')
+                securityBusy = false
+            }
+        }
+    }
+
+    fun securityAction(action: String, password: CharArray, confirmation: CharArray = charArrayOf(), hint: String? = null) {
         if (securityBusy || busy || saveBusy) { password.fill('\u0000'); confirmation.fill('\u0000'); return }
         val record = active
         val generation = securityGeneration
@@ -869,9 +889,9 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             try {
                 withContext(Dispatchers.IO) {
                     when (action) {
-                        "setup" -> { require(password.contentEquals(confirmation)); secure.setup(password) }
+                        "setup" -> { require(password.contentEquals(confirmation)); secure.setup(password); if (!hint.isNullOrBlank()) secure.updateHint(password, hint) }
                         "encrypt" -> { check(record != null); secure.encrypt(record, password) }
-                        "change" -> { require(confirmation.size >= 10); secure.changePassword(password, confirmation) }
+                        "change" -> { require(confirmation.size >= 10); secure.changePassword(password, confirmation); if (!hint.isNullOrBlank()) secure.updateHint(confirmation, hint) }
                         "remove" -> { check(record != null); secure.removeEncryption(record, password) }
                         "unlock" -> Unit
                     }
@@ -890,6 +910,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                     val rows = withContext(Dispatchers.IO) { repository.list() }; entries.clear(); entries.addAll(rows)
                     active = record?.let { r -> rows.firstOrNull { it.id == r.id } }
                     passwordConfigured = withContext(Dispatchers.IO) { secure.hasPassword() }
+                    passwordHint = withContext(Dispatchers.IO) { secure.passwordHint() }
                     legacyCount = withContext(Dispatchers.IO) { LocalImages(app).legacyNames().size }
                     securityStatus = when (action) { "setup" -> "加密密码已设置"; "encrypt" -> "记录已加密"; "change" -> "全部加密记录密码已更新；旧备份仍使用旧密码"; else -> "已解除加密，记录现在是普通明文" }
                 }

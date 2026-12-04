@@ -367,8 +367,8 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
         }
     }
     state.securityStatus?.let { status -> AlertDialog(onDismissRequest = { state.securityStatus = null }, title = { Text("隐私与安全") }, text = { Text(status) }, confirmButton = { TextButton(onClick = { state.securityStatus = null }) { Text("知道了") } }) }
-    passwordAction?.let { action -> PasswordDialog(action, { passwordAction = null }) { password, second ->
-        if (action == "rekey") state.rekeyActive(password) else state.securityAction(action, password, second)
+    passwordAction?.let { action -> PasswordDialog(action, { passwordAction = null }, hint = state.passwordHint) { password, second, hint ->
+        if (action == "rekey") state.rekeyActive(password) else state.securityAction(action, password, second, hint)
     } }
     if (exportingPlain) AlertDialog(onDismissRequest = { exportingPlain = false; backup.cancelPlainExport() }, title = { Text("导出明文 TXT？") },
         text = { Text("本次会把这条记录的标题和正文写成明文 TXT，保存到你选择的位置。文件离开应用保护范围，无法收回；图片不包含在 TXT 中。授权仅本次有效，锁定后需重新解锁才能再次导出。") },

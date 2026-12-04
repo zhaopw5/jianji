@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import com.zpw.jianji.feature.editor.PasswordDialog
+import com.zpw.jianji.feature.editor.PasswordHintDialog
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.zpw.jianji.ui.*
@@ -30,12 +31,16 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
 @Composable
 fun PrivacyScreen(state: RecordState, onBack: () -> Unit) {
     var action by remember { mutableStateOf<String?>(null) }
+    var editingHint by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         PageHeader("隐私与安全", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         InfoNote("日记和随手记可逐条加密，保护标题、正文和图片。先设置密码，再到记录的更多菜单选择加密。")
         OutlinedButton(onClick = { action = "setup" }, enabled = !state.securityBusy && !state.passwordConfigured) { Text(if(state.passwordConfigured) "已设置加密密码" else "设置加密密码") }
         OutlinedButton(onClick = { action = "change" }, enabled = !state.securityBusy && state.passwordConfigured) { Text("修改全部加密记录密码") }
+        OutlinedButton(onClick = { editingHint = true }, enabled = !state.securityBusy && state.passwordConfigured) { Text(if (state.passwordHint.isNullOrBlank()) "设置密码提示（可选）" else "修改密码提示") }
+        if (state.passwordConfigured) Text("当前提示：" + (state.passwordHint ?: "未设置"), color = Muted, style = MaterialTheme.typography.bodySmall)
+        Text("密码提示不是密码找回，不能重置密码；只适用于当前统一密码，其他密码导入的记录不一定适用。提示保存在本机明文元数据中，不纳入记录备份，请勿填写密码或高度敏感信息。", style = MaterialTheme.typography.bodySmall, color = Muted)
         if (state.securityBusy) Text("正在处理加密操作，请稍候…", color = Pine)
         state.securityStatus?.let { InfoNote(it) }
         Text("为私密记录加一道锁", style = MaterialTheme.typography.headlineSmall)
@@ -48,5 +53,6 @@ fun PrivacyScreen(state: RecordState, onBack: () -> Unit) {
         Text("普通记录仍是明文，只有主动加密的记录受到保护。旧导出文件不会自动加密。导入的记录需原密码；若导入记录使用其他密码，先打开记录解锁并选择“改用当前统一密码”，再批量改密。解锁记录可单次授权导出明文 TXT，授权一次即失效，导出文件离开应用保护范围后无法收回。", color = Muted)
     }
     }
-    action?.let { operation -> PasswordDialog(operation, { action = null }) { password, second -> state.securityAction(operation, password, second) } }
+    action?.let { operation -> PasswordDialog(operation, { action = null }, hint = state.passwordHint) { password, second, hint -> state.securityAction(operation, password, second, hint) } }
+    if (editingHint) PasswordHintDialog({ editingHint = false }) { password, hint -> state.setPasswordHint(password, hint) }
 }

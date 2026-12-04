@@ -49,7 +49,7 @@ fun JianjiApp(state: RecordState = viewModel(factory = RecordState.factory(Local
     BackHandler(enabled = state.page != Page.HOME) { state.back() }
     // The system picker pauses the app and locks the session, so the chosen picture waits for re-authentication here.
     if (state.pendingLockedImport != null) {
-        PasswordDialog("unlockImage", { if (state.pendingLockedImport != null) state.cancelLockedImport() }) { password, _ -> state.resumeLockedImport(password) }
+        PasswordDialog("unlockImage", { if (state.pendingLockedImport != null) state.cancelLockedImport() }, hint = state.passwordHint) { password, _, _ -> state.resumeLockedImport(password) }
     }
     Surface(Modifier.fillMaxSize(), color = Paper) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().pointerInput(state.unlocked) {
