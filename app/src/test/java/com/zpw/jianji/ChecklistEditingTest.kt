@@ -101,6 +101,65 @@ class ChecklistEditingTest {
         assertEquals("2. 二", second.displayTextForRead(2))
     }
 
+    @Test fun multiParagraphSelectionCreatesOneOrderedBlockPerParagraph() = runBlocking {
+        val name = "paragraph-ordered-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("ordered", null, blocks = listOf(DocumentBlock.Text("一\n二\n三"))), 0)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.open(saved); state.edit()
+            val id = state.active!!.document().filterIsInstance<DocumentBlock.Text>().single().id
+            state.draftValues[id] = TextFieldValue("一\n二\n三", TextRange(0, 5))
+            state.applyParagraphStyle(TextBlockStyle.ORDERED)
+            val blocks = state.draftBlocks.filterIsInstance<DocumentBlock.Text>()
+            assertEquals(listOf("一\n", "二\n", "三"), blocks.map { it.text })
+            assertTrue(blocks.all { it.style == TextBlockStyle.ORDERED })
+            assertEquals("1. 一\n", blocks[0].displayTextForRead(1))
+            assertEquals("2. 二\n", blocks[1].displayTextForRead(2))
+            assertEquals("3. 三", blocks[2].displayTextForRead(3))
+            assertEquals(TextRange(0, 2), state.draftValues[blocks[0].id]?.selection)
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun selectionEndingAtNextParagraphDoesNotFormatNextParagraph() = runBlocking {
+        val name = "paragraph-boundary-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("boundary", null, blocks = listOf(DocumentBlock.Text("一\n二"))), 0)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.open(saved); state.edit()
+            val id = state.active!!.document().filterIsInstance<DocumentBlock.Text>().single().id
+            // End immediately after the newline: this has already reached paragraph 2.
+            state.draftValues[id] = TextFieldValue("一\n二", TextRange(0, 2))
+            state.applyParagraphStyle(TextBlockStyle.HEADING)
+            val blocks = state.draftBlocks.filterIsInstance<DocumentBlock.Text>()
+            assertEquals(listOf("一", "\n二"), blocks.map { it.text })
+            assertEquals(TextBlockStyle.HEADING, blocks[0].style)
+            assertEquals(TextBlockStyle.NORMAL, blocks[1].style)
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun orderedBlocksAreNormalizedOnReopen() = runBlocking {
+        val name = "paragraph-reopen-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("reopen", null, blocks = listOf(
+            DocumentBlock.Text("甲\n乙\n丙", style = TextBlockStyle.ORDERED)
+        )), 0)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.open(saved); state.edit()
+            val blocks = state.draftBlocks.filterIsInstance<DocumentBlock.Text>()
+            assertEquals(listOf("甲\n", "乙\n", "丙"), blocks.map { it.text })
+            assertEquals(listOf(TextBlockStyle.ORDERED, TextBlockStyle.ORDERED, TextBlockStyle.ORDERED), blocks.map { it.style })
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
     @Test fun editPlacesCursorAtLastTextAndExposesDatabasePath() = runBlocking {
         val name = "checklist-cursor-${UUID.randomUUID()}.db"
         val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()

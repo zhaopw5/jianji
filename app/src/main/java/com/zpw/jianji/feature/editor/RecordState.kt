@@ -481,8 +481,27 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         return true
     }
 
+    private fun normalizeOrderedBlocks(blocks: List<DocumentBlock>): List<DocumentBlock> = blocks.flatMap { block ->
+        if (block is DocumentBlock.Text && block.style == TextBlockStyle.ORDERED && block.text.contains('\n')) {
+            val parts = block.text.split('\n')
+            var offset = 0
+            parts.mapIndexed { index, part ->
+                val chunk = part + if (index < parts.lastIndex) "\n" else ""
+                val style = if (part.isBlank()) TextBlockStyle.NORMAL else TextBlockStyle.ORDERED
+                val result = DocumentBlock.Text(
+                    chunk,
+                    if (index == 0) block.id else UUID.randomUUID().toString(),
+                    block.spans.sliceSpans(offset, offset + chunk.length),
+                    style
+                )
+                offset += chunk.length
+                result
+            }
+        } else listOf(block)
+    }
+
     private fun beginDraft(entry: PreviewEntry, reading: Boolean) {
-        editorToken++; checklistController.clearUi(); if (deferredLock == null) sensitiveHidden = false; active = entry; titleState = entry.title; draftBlocks = entry.document().withTextSlots(); draftValues.clear()
+        editorToken++; checklistController.clearUi(); if (deferredLock == null) sensitiveHidden = false; active = entry; titleState = entry.title; draftBlocks = normalizeOrderedBlocks(entry.document().withTextSlots()); draftValues.clear()
         LocalImages.protectDraft(draftBlocks.filterIsInstance<DocumentBlock.Picture>().map { it.fileName })
         localVersion = 0; committedVersion = 0; savedVersionState = 0; localVersionState = 0
         saveError = null; saveConflict = false; imageStatus = null; returnToRead = reading
@@ -620,7 +639,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         changed()
     }
 
-    /** Applies heading/quote/ordered style to the current paragraph (or selected paragraphs). */
+    /** Applies heading/quote/ordered style to the current paragraph (or all selected paragraphs). */
     fun applyParagraphStyle(style: TextBlockStyle) {
         if (busy) return
         val id = focusedTextId ?: draftBlocks.filterIsInstance<DocumentBlock.Text>().lastOrNull()?.id ?: return
@@ -629,32 +648,63 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         val start = value?.selection?.min?.coerceIn(0, current.text.length) ?: current.text.length
         val end = value?.selection?.max?.coerceIn(start, current.text.length) ?: start
         val lineStart = current.text.lastIndexOf('\n', (start - 1).coerceAtLeast(0)).let { if (it < 0) 0 else it + 1 }
-        val lineEnd = current.text.indexOf('\n', end.coerceAtMost(current.text.length)).let { if (it < 0) current.text.length else it }
+        // A selection that ends exactly after a newline has already reached the next paragraph;
+        // do not include that next paragraph.
+        val effectiveEnd = if (end > lineStart && end <= current.text.length && current.text[end - 1] == '\n') end - 1 else end
+        val lineEnd = current.text.indexOf('\n', effectiveEnd.coerceAtMost(current.text.length)).let { if (it < 0) current.text.length else it }
         if (lineStart == 0 && lineEnd == current.text.length) {
-            setTextStyle(id, style)
-            return
+            // A whole-block style still splits multi-line content into one block per paragraph so
+            // editor and reader number every paragraph consistently.
+            if (!current.text.contains('\n') || style == TextBlockStyle.NORMAL) {
+                setTextStyle(id, style)
+                return
+            }
         }
         val index = draftBlocks.indexOfFirst { it.id == id }
         val prefix = current.text.substring(0, lineStart)
-        val targetText = current.text.substring(lineStart, lineEnd)
+        val selected = current.text.substring(lineStart, lineEnd)
         val suffix = current.text.substring(lineEnd)
-        val target = current.copy(
-            text = targetText,
-            spans = current.spans.sliceSpans(lineStart, lineEnd),
-            style = style
-        )
+        val parts = selected.split('\n')
+        val selectedBlocks = mutableListOf<DocumentBlock.Text>()
+        var offset = lineStart
+        parts.forEachIndexed { partIndex, part ->
+            val chunk = part + if (partIndex < parts.lastIndex) "\n" else ""
+            val chunkStyle = if (part.isBlank()) TextBlockStyle.NORMAL else style
+            selectedBlocks.add(
+                DocumentBlock.Text(
+                    text = chunk,
+                    id = if (selectedBlocks.isEmpty()) current.id else UUID.randomUUID().toString(),
+                    spans = current.spans.sliceSpans(offset, offset + chunk.length),
+                    style = chunkStyle
+                )
+            )
+            offset += chunk.length
+        }
         val replacement = buildList {
             if (prefix.isNotEmpty()) add(DocumentBlock.Text(prefix, UUID.randomUUID().toString(), current.spans.sliceSpans(0, lineStart), current.style))
-            add(target)
+            addAll(selectedBlocks)
             if (suffix.isNotEmpty()) add(DocumentBlock.Text(suffix, UUID.randomUUID().toString(), current.spans.sliceSpans(lineEnd, current.text.length), current.style))
         }
         draftBlocks = draftBlocks.take(index) + replacement + draftBlocks.drop(index + 1)
         draftValues.clear()
-        val selectionStart = (start - lineStart).coerceIn(0, targetText.length)
-        val selectionEnd = (end - lineStart).coerceIn(selectionStart, targetText.length)
-        draftValues[target.id] = TextFieldValue(targetText, TextRange(selectionStart, selectionEnd))
-        focusedTextId = target.id
-        focusRequestId = target.id
+        // Keep the cursor/selection in the paragraph where it started.
+        var focusBlock = selectedBlocks.first()
+        var localStart = 0
+        var localEnd = 0
+        var consumed = 0
+        for (block in selectedBlocks) {
+            val length = block.text.length
+            if (start < lineStart + consumed + length || block === selectedBlocks.last()) {
+                focusBlock = block
+                localStart = (start - lineStart - consumed).coerceIn(0, length)
+                localEnd = (end - lineStart - consumed).coerceIn(localStart, length)
+                break
+            }
+            consumed += length
+        }
+        draftValues[focusBlock.id] = TextFieldValue(focusBlock.text, TextRange(localStart, localEnd))
+        focusedTextId = focusBlock.id
+        focusRequestId = focusBlock.id
         changed()
     }
     fun addPicture(fileName: String, textId: String, offset: Int) {
