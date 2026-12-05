@@ -94,7 +94,6 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         require(attachmentNames.sumOf { attachmentResolver(it).length() } <= maxOf(BackupLimits.MAX_TOTAL_IMAGE_BYTES, oldImageBytes))
         if (old == null && entry.title.isBlank() && blocks.isBlankContent()) return entry.copy(revision = 0)
         if (entry.date != null && all.any { it.date == entry.date && it.id != entry.id }) throw RecordConflictException()
-        require(blocks.count { it is DocumentBlock.Picture } <= 12)
         require(blocks.map { it.id }.distinct().size == blocks.size)
         blocks.filterIsInstance<DocumentBlock.Picture>().forEach { p ->
             val file = attachmentResolver(p.fileName)
