@@ -87,4 +87,36 @@ class ImageProductionTest {
             assertTrue(restored.isPinned)
         }
     }
+
+    @Test fun backupEngineRestoresFourteenPicturesIntoEmptyRoom() = runBlocking {
+        val sourceName = "images-engine-source-${UUID.randomUUID()}.db"
+        val targetName = "images-engine-target-${UUID.randomUUID()}.db"
+        val sourceDb = Room.databaseBuilder(context, JianjiDatabase::class.java, sourceName).allowMainThreadQueries().build()
+        val targetDb = Room.databaseBuilder(context, JianjiDatabase::class.java, targetName).allowMainThreadQueries().build()
+        val sourceRepo = repo(sourceDb)
+        val targetRepo = repo(targetDb)
+        val sourceEngine = com.zpw.jianji.core.export.BackupEngine(context, sourceRepo)
+        val targetEngine = com.zpw.jianji.core.export.BackupEngine(context, targetRepo)
+        try {
+            val pictures = fourteenPictures()
+            val originalNames = pictures.map { it.fileName }
+            val originalHashes = originalNames.map { BackupCodec.hash(images.file(it)) }
+            val saved = sourceRepo.save(PreviewEntry("engine-fourteen", null, blocks = pictures + DocumentBlock.Text("完整恢复"), isPinned = true), 0)
+            assertTrue(saved.isPinned)
+            val output = ByteArrayOutputStream()
+            sourceEngine.export(output, "test")
+            val plan = targetEngine.prepare(output.toByteArray().inputStream())
+            try {
+                assertEquals(1, targetEngine.apply(plan, emptySet(), "test"))
+            } finally { plan.close() }
+            val restored = targetRepo.get("engine-fourteen")!!
+            assertEquals(14, restored.document().pictureCount())
+            val restoredPictures = restored.document().filterIsInstance<DocumentBlock.Picture>()
+            assertEquals(originalHashes, restoredPictures.map { BackupCodec.hash(images.file(it.fileName)) })
+            assertEquals("完整恢复", restored.document().filterIsInstance<DocumentBlock.Text>().last().text)
+        } finally {
+            sourceDb.close(); targetDb.close()
+            context.deleteDatabase(sourceName); context.deleteDatabase(targetName)
+        }
+    }
 }
