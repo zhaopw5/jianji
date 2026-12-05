@@ -216,16 +216,52 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         dao.update(RecordEntity(old.id, old.date?.toString(), if (old.locked) "" else old.title, old.locked, old.createdAt, System.currentTimeMillis(), old.revision + 1, old.encryptedPayload, old.isPinned, null))
         load().first { it.id == id }
     } }
-    /** Permanent delete, only removing files that are no longer referenced by any record/ciphertext. */
-    suspend fun permanentlyDelete(id: String, expectedRevision: Long) = guarded { db.withTransaction {
-        val old = load().find { it.id == id } ?: throw RecordConflictException()
-        if (old.revision != expectedRevision) throw RecordConflictException()
-        val before = referencedAttachments()
-        dao.delete(id)
-        dao.clearUnusedAttachmentMetadata()
+    private val pendingAttachmentCleanup = linkedSetOf<String>()
+
+    private fun refsOf(record: PreviewEntry): Set<String> = if (record.locked) {
+        record.encryptedPayload?.let { EncryptedPayload.parse(it).envelopes().map { envelope -> envelope.fileName }.toSet() }.orEmpty()
+    } else {
+        record.document().filterIsInstance<DocumentBlock.Picture>().map { it.fileName }.toSet()
+    }
+
+    private fun deleteUnreferencedFiles(candidates: Set<String>): Boolean {
+        candidates.forEach { name ->
+            if (name.endsWith(".bin")) return@forEach // ciphertext cleanup is owned by SecureRecords
+            val file = attachmentResolver(name)
+            if (file.exists() && !file.delete()) pendingAttachmentCleanup.add(name)
+            else pendingAttachmentCleanup.remove(name)
+        }
+        return pendingAttachmentCleanup.isEmpty()
+    }
+
+    /** Retry files left after a committed delete whose physical cleanup failed. */
+    fun retryPendingCleanup(): Boolean {
+        pendingAttachmentCleanup.toList().forEach { name ->
+            val file = attachmentResolver(name)
+            if (!file.exists() || file.delete()) pendingAttachmentCleanup.remove(name)
+        }
+        return pendingAttachmentCleanup.isEmpty()
+    }
+
+    fun pendingCleanupFiles(): Set<String> = pendingAttachmentCleanup.toSet()
+
+    /**
+     * Delete the row first and commit. Physical files are only candidates after the transaction,
+     * so a rollback cannot leave a live record with missing attachments. Cleanup failure is
+     * retained in [pendingAttachmentCleanup] for an explicit retry.
+     */
+    suspend fun permanentlyDelete(id: String, expectedRevision: Long): Boolean = guarded {
+        var candidates: Set<String> = emptySet()
+        db.withTransaction {
+            val old = load().find { it.id == id } ?: throw RecordConflictException()
+            if (old.revision != expectedRevision) throw RecordConflictException()
+            candidates = refsOf(old)
+            dao.delete(id)
+            dao.clearUnusedAttachmentMetadata()
+        }
         val after = referencedAttachments()
-        (before - after).forEach { name -> runCatching { attachmentResolver(name).delete() } }
-    } }
+        deleteUnreferencedFiles(candidates - after)
+    }
     suspend fun convert(noteId: String, date: LocalDate, append: Boolean, expectedTargetRevision: Long?, expectedSourceRevision: Long? = null): PreviewEntry = guarded { db.withTransaction {
         val all = load()
         val note = all.find { it.id == noteId } ?: throw RecordConflictException()

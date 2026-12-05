@@ -515,8 +515,10 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         busy = true; lastError = null
         viewModelScope.launch {
             try { writes.withLock {
-                withContext(Dispatchers.IO) { repository.permanentlyDelete(entry.id, entry.revision) }
+                val filesClean = withContext(Dispatchers.IO) { repository.permanentlyDelete(entry.id, entry.revision) }
+                val cipherClean = runCatching { withContext(Dispatchers.IO) { secure.cleanupUnreferencedCiphertext() } }.isSuccess
                 entries.removeAll { it.id == entry.id }; active = null; page = Page.HOME; persistPreferences(null)
+                if (!filesClean || !cipherClean) lastError = "记录已删除，但部分附件清理未完成；可稍后在数据管理中重试清理。"
             } } catch (_: Exception) { lastError = "删除未完成，请重新打开记录后重试。" }
             finally { busy = false; runDeferredLockIfReady(); runPendingOpenIfReady() }
         }
@@ -541,8 +543,12 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     }
     fun permanentlyDeleteFromTrash(entry: PreviewEntry) {
         viewModelScope.launch {
-            try { withContext(Dispatchers.IO) { repository.permanentlyDelete(entry.id, entry.revision) }; load() }
-            catch (_: Exception) { lastError = "永久删除失败，请重试。" }
+            try {
+                val filesClean = withContext(Dispatchers.IO) { repository.permanentlyDelete(entry.id, entry.revision) }
+                val cipherClean = runCatching { withContext(Dispatchers.IO) { secure.cleanupUnreferencedCiphertext() } }.isSuccess
+                load()
+                if (!filesClean || !cipherClean) lastError = "记录已删除，但部分附件清理未完成；可稍后重试。"
+            } catch (_: Exception) { lastError = "永久删除失败，请重试。" }
         }
     }
     fun togglePin(entry: PreviewEntry) {

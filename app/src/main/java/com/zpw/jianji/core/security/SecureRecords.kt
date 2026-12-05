@@ -266,6 +266,11 @@ class SecureRecords(private val context: Context, private val repository: Record
         repository.db.records().password()?.let { used.add(CipherEnvelope.fromJson(JSONObject(it.verifier)).fileName) }
         File(context.noBackupFilesDir, "record-images").listFiles()?.filter { it.name.endsWith(".bin") && it.name !in used }?.forEach { check(it.delete()) { "旧密文清理失败" } }
     }
+    /** Remove only ciphertext files not referenced by any record or password verifier. */
+    suspend fun cleanupUnreferencedCiphertext() = SensitiveOperations.mutex.withLock {
+        removeUnreferencedCiphertext()
+    }
+
     suspend fun saveUnlocked(original: PreviewEntry, title: String, blocks: List<DocumentBlock>, imageBytes: Map<String, ByteArray>, password: CharArray): PreviewEntry = SensitiveOperations.mutex.withLock {
         finishPendingCleanup()
         val current = repository.get(original.id) ?: error("记录不存在")
