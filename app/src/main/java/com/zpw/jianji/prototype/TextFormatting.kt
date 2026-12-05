@@ -5,6 +5,13 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import com.zpw.jianji.core.checklist.ChecklistFormatException
+import com.zpw.jianji.core.checklist.StrictJson
+import com.zpw.jianji.core.checklist.requireArray
+import com.zpw.jianji.core.checklist.requireBoolean
+import com.zpw.jianji.core.checklist.requireNumber
+import com.zpw.jianji.core.checklist.requireObject
+import com.zpw.jianji.core.checklist.requireString
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -91,40 +98,79 @@ fun DocumentBlock.Text.visualTransformation(): androidx.compose.ui.text.input.Vi
 object TextBlockCodec {
     private val safeStyle = TextBlockStyle.entries
     const val MAX_SPANS = 2000
+    const val MAX_PAYLOAD_BYTES = 1 * 1024 * 1024
+
+    private fun requireSafeSpan(span: TextSpan, textLength: Int) {
+        if (span.start < 0 || span.end > textLength || span.start >= span.end) {
+            throw ChecklistFormatException("文字格式范围无效")
+        }
+    }
 
     fun encode(block: DocumentBlock.Text): String {
         require(block.hasFormatting())
+        if (block.spans.size > MAX_SPANS) throw ChecklistFormatException("文字格式片段过多")
+        block.spans.forEach { requireSafeSpan(it, block.text.length) }
         val spans = JSONArray().apply {
             block.spans.forEach { span ->
                 put(JSONObject().put("start", span.start).put("end", span.end)
                     .put("bold", span.bold).put("highlight", span.highlight))
             }
         }
-        return JSONObject()
+        val raw = JSONObject()
             .put("kind", "text")
             .put("version", 1)
             .put("style", block.style.name)
             .put("spans", spans)
             .toString()
+        if (raw.toByteArray(Charsets.UTF_8).size > MAX_PAYLOAD_BYTES) {
+            throw ChecklistFormatException("文字格式超过大小限制")
+        }
+        return raw
     }
 
     fun isTextPayload(raw: String): Boolean = runCatching { JSONObject(raw).optString("kind") == "text" }.getOrDefault(false)
 
     fun decode(raw: String, blockId: String, text: String): DocumentBlock.Text {
-        val json = JSONObject(raw)
-        require(json.keys().asSequence().toSet() == setOf("kind", "version", "style", "spans"))
-        require(json.optString("kind") == "text" && json.getInt("version") == 1)
-        val style = safeStyle.firstOrNull { it.name == json.getString("style") } ?: error("未知文字样式")
-        val spansJson = json.getJSONArray("spans")
-        require(spansJson.length() <= MAX_SPANS)
-        val spans = (0 until spansJson.length()).map { index ->
-            val item = spansJson.getJSONObject(index)
-            require(item.keys().asSequence().toSet() == setOf("start", "end", "bold", "highlight"))
-            val span = TextSpan(item.getInt("start"), item.getInt("end"), item.getBoolean("bold"), item.getBoolean("highlight"))
-            require(span.end <= text.length) { "格式范围超出文字" }
-            span
-        }.sortedBy { it.start }
-        return DocumentBlock.Text(text, blockId, spans, style)
+        if (raw.length > MAX_PAYLOAD_BYTES || raw.toByteArray(Charsets.UTF_8).size > MAX_PAYLOAD_BYTES) {
+            throw ChecklistFormatException("文字格式超过大小限制")
+        }
+        try {
+            val root = StrictJson.parse(raw).requireObject("文字格式")
+            if (root.values.keys != setOf("kind", "version", "style", "spans")) {
+                throw ChecklistFormatException("文字格式字段不完整或包含未知字段")
+            }
+            if (root.values.getValue("kind").requireString("文字格式类型") != "text") {
+                throw ChecklistFormatException("文字格式类型无效")
+            }
+            if (root.values.getValue("version").requireNumber("文字格式版本").raw != "1") {
+                throw ChecklistFormatException("不支持的文字格式版本")
+            }
+            val styleName = root.values.getValue("style").requireString("文字样式")
+            val style = safeStyle.firstOrNull { it.name == styleName }
+                ?: throw ChecklistFormatException("未知文字样式")
+            val spansJson = root.values.getValue("spans").requireArray("文字格式片段")
+            if (spansJson.values.size > MAX_SPANS) throw ChecklistFormatException("文字格式片段过多")
+            val spans = spansJson.values.map { value ->
+                val item = value.requireObject("文字格式片段")
+                if (item.values.keys != setOf("start", "end", "bold", "highlight")) {
+                    throw ChecklistFormatException("文字格式字段不完整或包含未知字段")
+                }
+                val start = item.values.getValue("start").requireNumber("格式起点").raw.toIntOrNull()
+                    ?: throw ChecklistFormatException("格式起点无效")
+                val end = item.values.getValue("end").requireNumber("格式终点").raw.toIntOrNull()
+                    ?: throw ChecklistFormatException("格式终点无效")
+                val span = TextSpan(start, end,
+                    bold = item.values.getValue("bold").requireBoolean("加粗"),
+                    highlight = item.values.getValue("highlight").requireBoolean("高亮"))
+                requireSafeSpan(span, text.length)
+                span
+            }.sortedBy { it.start }
+            return DocumentBlock.Text(text, blockId, spans, style)
+        } catch (e: ChecklistFormatException) {
+            throw e
+        } catch (e: Exception) {
+            throw ChecklistFormatException("文字格式数据无效")
+        }
     }
 }
 
