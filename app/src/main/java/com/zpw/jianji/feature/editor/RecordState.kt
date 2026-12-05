@@ -619,6 +619,44 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         draftBlocks = draftBlocks.map { if (it.id == blockId && it is DocumentBlock.Text) it.copy(style = style) else it }
         changed()
     }
+
+    /** Applies heading/quote/ordered style to the current paragraph (or selected paragraphs). */
+    fun applyParagraphStyle(style: TextBlockStyle) {
+        if (busy) return
+        val id = focusedTextId ?: draftBlocks.filterIsInstance<DocumentBlock.Text>().lastOrNull()?.id ?: return
+        val current = draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.id == id } ?: return
+        val value = draftValues[id]
+        val start = value?.selection?.min?.coerceIn(0, current.text.length) ?: current.text.length
+        val end = value?.selection?.max?.coerceIn(start, current.text.length) ?: start
+        val lineStart = current.text.lastIndexOf('\n', (start - 1).coerceAtLeast(0)).let { if (it < 0) 0 else it + 1 }
+        val lineEnd = current.text.indexOf('\n', end.coerceAtMost(current.text.length)).let { if (it < 0) current.text.length else it }
+        if (lineStart == 0 && lineEnd == current.text.length) {
+            setTextStyle(id, style)
+            return
+        }
+        val index = draftBlocks.indexOfFirst { it.id == id }
+        val prefix = current.text.substring(0, lineStart)
+        val targetText = current.text.substring(lineStart, lineEnd)
+        val suffix = current.text.substring(lineEnd)
+        val target = current.copy(
+            text = targetText,
+            spans = current.spans.sliceSpans(lineStart, lineEnd),
+            style = style
+        )
+        val replacement = buildList {
+            if (prefix.isNotEmpty()) add(DocumentBlock.Text(prefix, UUID.randomUUID().toString(), current.spans.sliceSpans(0, lineStart), current.style))
+            add(target)
+            if (suffix.isNotEmpty()) add(DocumentBlock.Text(suffix, UUID.randomUUID().toString(), current.spans.sliceSpans(lineEnd, current.text.length), current.style))
+        }
+        draftBlocks = draftBlocks.take(index) + replacement + draftBlocks.drop(index + 1)
+        draftValues.clear()
+        val selectionStart = (start - lineStart).coerceIn(0, targetText.length)
+        val selectionEnd = (end - lineStart).coerceIn(selectionStart, targetText.length)
+        draftValues[target.id] = TextFieldValue(targetText, TextRange(selectionStart, selectionEnd))
+        focusedTextId = target.id
+        focusRequestId = target.id
+        changed()
+    }
     fun addPicture(fileName: String, textId: String, offset: Int) {
         if (busy) return
         

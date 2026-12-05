@@ -94,6 +94,13 @@ fun DocumentBlock.Text.visualTransformation(): androidx.compose.ui.text.input.Vi
         androidx.compose.ui.text.input.TransformedText(builder.toAnnotatedString(), androidx.compose.ui.text.input.OffsetMapping.Identity)
     }
 
+/** Clip spans to a subrange; used when paragraph-level styling splits a Text block. */
+fun List<TextSpan>.sliceSpans(start: Int, end: Int): List<TextSpan> = mapNotNull { span ->
+    val from = maxOf(span.start, start)
+    val to = minOf(span.end, end)
+    if (from >= to) null else span.copy(start = from - start, end = to - start)
+}
+
 /** Structured payload for formatted Text. Plain legacy Text keeps payload=NULL. */
 object TextBlockCodec {
     private val safeStyle = TextBlockStyle.entries
@@ -175,9 +182,9 @@ object TextBlockCodec {
 }
 
 /** Ordered list visually numbers each non-empty line without adding markers to the stored text. */
-fun DocumentBlock.Text.displayTextForRead(): String {
+fun DocumentBlock.Text.displayTextForRead(startNumber: Int = 1): String {
     if (style != TextBlockStyle.ORDERED) return text
-    var number = 1
+    var number = startNumber
     return text.split('\n').joinToString("\n") { line ->
         if (line.isBlank()) line else "${number++}. $line"
     }

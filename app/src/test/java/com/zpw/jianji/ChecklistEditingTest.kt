@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Looper
 import android.graphics.Bitmap
 import androidx.room.Room
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -18,6 +19,9 @@ import com.zpw.jianji.prototype.ChecklistGroup
 import com.zpw.jianji.prototype.ChecklistItem
 import com.zpw.jianji.prototype.DocumentBlock
 import com.zpw.jianji.prototype.PreviewEntry
+import com.zpw.jianji.prototype.TextBlockStyle
+import com.zpw.jianji.prototype.TextSpan
+import com.zpw.jianji.prototype.displayTextForRead
 import com.zpw.jianji.prototype.progress
 import com.zpw.jianji.prototype.organizeSourceText
 import java.util.UUID
@@ -61,6 +65,40 @@ class ChecklistEditingTest {
             assertEquals("用户修改后", state.draftBlocks.filterIsInstance<DocumentBlock.Text>().single().text)
             assertFalse(state.applyOrganizedChecklist(draft.entryId, draft.revision + 1, draft.localVersion, "旧结果", checklist, draft.sourceText, ""))
         } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun paragraphStyleSplitsOnlyCurrentParagraphAndPreservesSelection() = runBlocking {
+        val name = "paragraph-style-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val original = "第一段\n第二段\n第三段"
+        val saved = repository.save(PreviewEntry("paragraphs", null, blocks = listOf(
+            DocumentBlock.Text(original, spans = listOf(TextSpan(0, 3, bold = true)))
+        )), 0)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.open(saved); state.edit()
+            val id = state.active!!.document().filterIsInstance<DocumentBlock.Text>().single().id
+            state.draftValues[id] = TextFieldValue(original, TextRange(6, 7))
+            state.applyParagraphStyle(TextBlockStyle.HEADING)
+            val blocks = state.draftBlocks.filterIsInstance<DocumentBlock.Text>()
+            assertEquals(listOf("第一段\n", "第二段", "\n第三段"), blocks.map { it.text })
+            assertEquals(listOf(TextBlockStyle.NORMAL, TextBlockStyle.HEADING, TextBlockStyle.NORMAL), blocks.map { it.style })
+            assertEquals(original, blocks.joinToString("") { it.text })
+            assertEquals(TextRange(2, 3), state.draftValues[blocks[1].id]?.selection)
+            assertTrue(blocks[1].spans.isNotEmpty() || blocks[1].text.isNotBlank())
+            assertTrue(state.persistNow())
+            val stored = repository.get("paragraphs")!!.document().filterIsInstance<DocumentBlock.Text>()
+            assertEquals(TextBlockStyle.HEADING, stored[1].style)
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun orderedReadTextNumbersConsecutiveParagraphBlocks() {
+        val first = DocumentBlock.Text("一", style = TextBlockStyle.ORDERED)
+        val second = DocumentBlock.Text("二", style = TextBlockStyle.ORDERED)
+        assertEquals("1. 一", first.displayTextForRead(1))
+        assertEquals("2. 二", second.displayTextForRead(2))
     }
 
     @Test fun editPlacesCursorAtLastTextAndExposesDatabasePath() = runBlocking {
