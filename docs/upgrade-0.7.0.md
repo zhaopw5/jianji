@@ -10,6 +10,8 @@
 ## 签名
 
 - 继续使用项目 `.tools/android-user/debug.keystore`，不重新生成、不替换。
+- **必须单独备份 debug.keystore**：它是覆盖升级的身份凭据，丢失后将无法生产可覆盖安装的更新。
+- debug.keystore 不能提交 GitHub，也不能放进公开备份；它不是应用数据，但泄露签名私钥会让他人伪造同包名 APK。
 - 旧版 `dist/jianji-0.6.1-preview-debug.apk` 的证书 SHA-256：
   `673ed9c2a6ec675610f57a719a344e4cf98b4b203484530dbfed98fcfb557df5`
 - 新版构建后应使用 `apksigner verify --print-certs` 核对证书 SHA-256 与旧版一致；不一致时停止安装，不要用卸载旧版来绕过。

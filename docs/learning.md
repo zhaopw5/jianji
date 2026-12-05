@@ -407,6 +407,13 @@ Room 3→4 把置顶、回收站、密码提示一次迁移完，旧行默认不
 
 这一轮的主机测试和签名/构建结果只能证明 JVM 逻辑与打包一致性；真机键盘、选区工具栏、覆盖升级和真实 AI 服务仍未验收。
 
+### 27-R1 修复经验
+
+- “已经删除数量限制”必须以生产 Repository/加密/备份链路测试证明，test-only `PrototypeState` 不够。
+- 永久删除文件必须放在数据库事务提交之后；事务回滚时删文件会造成“记录还在、附件已丢”。删除前记录候选，提交后重查引用再删。
+- 富文本 payload 的写入和读取必须共用同一上限/范围校验；只校验读取会让坏数据先写进库。
+- 段落样式可以继续复用 block-level style：按换行拆分 Text block，保留前缀/后缀和 span，不新增数据库列或 payload 版本。
+
 ## 任务 12-R、13-R、15-R：快照、刷新与 Unicode
 
 AI 预览最容易出现“旧结果覆盖新草稿”：不能只比对当前页面是否还是同一条记录。请求前先 `persistNow()` 保存草稿，并冻结 entryId、revision、localVersion、正文快照和连接快照；保存时这五项任一变化都拒绝。API Key 只留在 ViewModel 的私有 pending 配置中，Compose 只拿 endpoint/协议/模型。正文提取必须由服务和 UI 共用 `organizeSourceText()`，否则空 Text 块或图片位置会让发送内容与保存的 sourceText 不一致。

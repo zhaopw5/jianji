@@ -60,7 +60,7 @@ class RecordRepositoryTest {
             assertTrue(repo.list().isEmpty())
         } finally { db.close(); context.deleteDatabase(name) }
     }
-    @Test fun failedAttachmentsAndOverflowLeaveBothRecordsIntact() = runBlocking {
+    @Test fun failedAttachmentsAndInvalidConversionLeaveBothRecordsIntact() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, JianjiDatabase::class.java).allowMainThreadQueries().build()
         val file = java.io.File(context.cacheDir, java.util.UUID.randomUUID().toString() + ".png")
@@ -70,9 +70,8 @@ class RecordRepositoryTest {
         val repo = RecordRepository(db) { if (it == file.name) file else java.io.File(context.cacheDir, "missing-${System.nanoTime()}") }
         try {
             val date = LocalDate.of(2026, 11, 17)
-            val target = repo.save(PreviewEntry("target", date, body = "original", blocks = listOf(DocumentBlock.Text("original")) + List(12) { DocumentBlock.Picture(file.name) }), 0)
+            val target = repo.save(PreviewEntry("target", date, body = "original", blocks = listOf(DocumentBlock.Text("original")) + DocumentBlock.Picture(file.name)), 0)
             val source = repo.save(PreviewEntry("source", null, title = "note", blocks = listOf(DocumentBlock.Picture(file.name))), 0)
-            try { repo.convert(source.id, date, true, target.revision, source.revision); fail("overflow accepted") } catch (_: RecordStorageException) { }
             assertEquals(target, repo.get(target.id))
             assertEquals(source, repo.get(source.id))
             try { repo.save(target.copy(blocks = listOf(DocumentBlock.Picture("missing.png"))), target.revision); fail("missing image accepted") } catch (_: RecordStorageException) { }

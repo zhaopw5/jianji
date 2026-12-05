@@ -184,10 +184,10 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 
 | 项目 | 结果 |
 |---|---|
-| 全量单元测试 | 46 类 / 186 用例，186 通过，0 失败 |
+| 全量单元测试 | 47 类 / 196 用例，196 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.7.0-preview-debug.apk`，27,393,976 字节，SHA-256 `64D01EF8BA2FA3B216BA1500B1EBB83EBB4E5EEC38723728BFF985632F91D637`；versionCode 13 |
+| APK | `dist/jianji-0.7.0-preview-debug.apk`，27,603,818 字节，SHA-256 `FCA57D567546C6734A422C3C88D15087269FDE45C731665A26B5D52E649BB934`；versionCode 13 |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -660,6 +660,16 @@ APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC70
 - 27：全量 46 类 / 186 用例 186/186；Lint 0/6/3；APK 27,393,976 字节，SHA-256 `64D01EF8BA2FA3B216BA1500B1EBB83EBB4E5EEC38723728BFF985632F91D637`。
 - 未完成：真实 AI 服务/密钥、真实覆盖升级、任务18真机验收；Robolectric/Mock 结果不能替代真机/真实服务。
 
-## 34. 未开始
+## 34. 27-R1 审查修复（2026-12-05）
+
+- 生产 Repository 删除残留 12 图限制；真实 Room 测试覆盖 14 图、加密 14 图锁定/解锁、schema4 备份往返。
+- 永久删除先提交 DB 事务，再按最新引用删除文件；失败保留可重试清理状态；事务失败/共享附件/密文与 verifier 测试通过。
+- `TextBlockCodec` 写入/读取统一 MAX_SPANS 与范围校验，`StrictJson` 拒绝重复/未知/错误类型；非法导入不改现有记录。
+- 节标题/引用/编号按当前或选中段落拆分应用，保留文字、span、selection、焦点；编辑/阅读显示连续编号。
+- 文档明确普通图片 1GiB 全局上限与单条加密记录 64MiB 解锁上限；补充 debug.keystore 安全备份提醒。
+- 最终全量/Lint/APK 数据：47 类 / 196 用例 196/196；Lint 0/6/3；APK 27,603,818 字节，SHA-256 `FCA57D567546C6734A422C3C88D15087269FDE45C731665A26B5D52E649BB934`；签名证书与旧版一致。
+- 未完成：真实 Android 真机验收、真实 AI 服务/密钥、真实覆盖升级；不能把 Robolectric/Mock 结果说成真机/真实服务。
+
+## 35. 未开始
 
 任务 18 真机验收未开始。不能用 Robolectric 替代真实 Android 设备验证；不得宣称真机验收完成。
