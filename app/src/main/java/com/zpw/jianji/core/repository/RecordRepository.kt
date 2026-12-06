@@ -15,6 +15,8 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.zpw.jianji.core.export.BackupLimits
 import com.zpw.jianji.core.security.EncryptedPayload
 import com.zpw.jianji.core.export.BackupCodec
@@ -36,6 +38,7 @@ class RecordRepository(
     val db: JianjiDatabase,
     private val attachmentResolver: (String) -> File
 ) {    private val dao get() = db.records()
+    private companion object { val cleanupLogMutex = Mutex() }
     internal var cleanupJournalOverride: File? = null
     private val cleanupJournal: File
         get() = cleanupJournalOverride ?: File(attachmentResolver("00000000-0000-0000-0000-000000000000.png").parentFile, ".pending-attachment-cleanup.json")
@@ -292,13 +295,13 @@ class RecordRepository(
     }
 
     /** Retry files left after a committed delete; references are re-read before every deletion. */
-    suspend fun retryPendingCleanup(): Boolean {
+    suspend fun retryPendingCleanup(): Boolean = cleanupLogMutex.withLock {
         val pending = loadPendingCleanup()
-        if (pending.isEmpty()) return true
+        if (pending.isEmpty()) return@withLock true
         val referenced = referencedAttachments()
         pending.removeAll(referenced)
         savePendingCleanup(pending)
-        return deleteUnreferencedFiles(pending)
+        deleteUnreferencedFiles(pending)
     }
 
     fun pendingCleanupFiles(): Set<String> = loadPendingCleanup()
@@ -311,8 +314,9 @@ class RecordRepository(
     suspend fun permanentlyDelete(
         id: String,
         expectedRevision: Long,
-        prepareCiphertext: ((Set<String>) -> Unit)? = null
-    ): Boolean = guarded {
+        prepareCiphertext: (suspend (Set<String>) -> Unit)? = null
+    ): Boolean = cleanupLogMutex.withLock {
+        guarded {
         val old = load().find { it.id == id } ?: throw RecordConflictException()
         if (old.revision != expectedRevision) throw RecordConflictException()
         val refs = refsOf(old)
@@ -334,6 +338,7 @@ class RecordRepository(
         pending.removeAll(after)
         savePendingCleanup(pending)
         deleteUnreferencedFiles(pending)
+        }
     }
     suspend fun convert(noteId: String, date: LocalDate, append: Boolean, expectedTargetRevision: Long?, expectedSourceRevision: Long? = null): PreviewEntry = guarded { db.withTransaction {
         val all = load()

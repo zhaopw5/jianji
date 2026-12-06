@@ -273,8 +273,8 @@ class SecureRecords(private val context: Context, private val repository: Record
         File(context.noBackupFilesDir, "record-images").listFiles()?.filter { it.name.endsWith(".bin") && it.name !in used }?.forEach { check(it.delete()) { "旧密文清理失败" } }
     }
     /** Must be called before the database delete transaction for encrypted records. */
-    fun addPendingCiphertextCleanup(candidates: Set<String>) {
-        if (candidates.isEmpty()) return
+    suspend fun addPendingCiphertextCleanup(candidates: Set<String>) = SensitiveOperations.mutex.withLock {
+        if (candidates.isEmpty()) return@withLock
         val pending = loadCipherCleanup().apply { addAll(candidates) }
         saveCipherCleanup(pending)
     }

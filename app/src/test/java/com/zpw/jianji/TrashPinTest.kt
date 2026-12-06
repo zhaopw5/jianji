@@ -15,6 +15,9 @@ import com.zpw.jianji.prototype.DocumentBlock
 import com.zpw.jianji.prototype.PreviewEntry
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -219,6 +222,101 @@ class TrashPinTest {
             assertTrue(secure.cleanupUnreferencedCiphertext())
             assertTrue(secure.pendingCiphertextCleanup().isEmpty())
         } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun concurrentDeletesRetainBothImageCandidates() = runBlocking {
+        val name = "trash-concurrent-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val images = LocalImages(context)
+        val repo = RecordRepository(db) { images.file(it) }
+        val journal = File(images.file("00000000-0000-0000-0000-000000000000.png").parentFile, ".pending-attachment-cleanup.json")
+        var firstToken = ""
+        var secondToken = ""
+        try {
+            firstToken = image(); secondToken = image()
+            val first = repo.save(PreviewEntry("one", null, blocks = listOf(DocumentBlock.Picture(firstToken))), 0)
+            val second = repo.save(PreviewEntry("two", null, blocks = listOf(DocumentBlock.Picture(secondToken))), 0)
+            listOf(firstToken, secondToken).forEach { token ->
+                val path = images.file(token); path.delete(); path.mkdir(); File(path, "block").writeText("x")
+            }
+            val firstTrashed = repo.trash("one", first.revision)
+            val secondTrashed = repo.trash("two", second.revision)
+            coroutineScope {
+                listOf(
+                    async { repo.permanentlyDelete("one", firstTrashed.revision) },
+                    async { repo.permanentlyDelete("two", secondTrashed.revision) }
+                ).awaitAll()
+            }
+            val pending = repo.pendingCleanupFiles()
+            assertTrue("两个失败候选都不能丢失", pending.containsAll(setOf(firstToken, secondToken)))
+            val rebuilt = RecordRepository(db) { images.file(it) }
+            assertTrue(rebuilt.pendingCleanupFiles().containsAll(setOf(firstToken, secondToken)))
+        } finally {
+            journal.delete()
+            if (firstToken.isNotEmpty()) images.file(firstToken).deleteRecursively()
+            if (secondToken.isNotEmpty()) images.file(secondToken).deleteRecursively()
+            db.close(); context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun concurrentEncryptedDeletesRetainBothCipherCandidates() = runBlocking {
+        val name = "trash-concurrent-cipher-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val images = LocalImages(context)
+        val repo = RecordRepository(db) { images.file(it) }
+        val secure = SecureRecords(context, repo)
+        val password = "test-password-123".toCharArray()
+        val cipherJournal = File(context.noBackupFilesDir, "record-images/.pending-ciphertext-cleanup.json")
+        try {
+            secure.setup(password.copyOf())
+            val first = repo.save(PreviewEntry("one", null, blocks = listOf(DocumentBlock.Text("一"))), 0)
+            val second = repo.save(PreviewEntry("two", null, blocks = listOf(DocumentBlock.Text("二"))), 0)
+            val third = repo.save(PreviewEntry("third", null, blocks = listOf(DocumentBlock.Text("三"))), 0)
+            val sealedFirst = secure.encrypt(first, password.copyOf())
+            val sealedSecond = secure.encrypt(second, password.copyOf())
+            val sealedThird = secure.encrypt(third, password.copyOf())
+            val firstNames = EncryptedPayload.parse(sealedFirst.encryptedPayload!!).envelopes().map { it.fileName }.toSet()
+            val secondNames = EncryptedPayload.parse(sealedSecond.encryptedPayload!!).envelopes().map { it.fileName }.toSet()
+            val firstTrashed = repo.trash(sealedFirst.id, sealedFirst.revision)
+            val secondTrashed = repo.trash(sealedSecond.id, sealedSecond.revision)
+            coroutineScope {
+                listOf(
+                    async { repo.permanentlyDelete(firstTrashed.id, firstTrashed.revision) { bins -> secure.addPendingCiphertextCleanup(bins) } },
+                    async { repo.permanentlyDelete(secondTrashed.id, secondTrashed.revision) { bins -> secure.addPendingCiphertextCleanup(bins) } }
+                ).awaitAll()
+            }
+            assertTrue("两个密文候选都不能丢失", secure.pendingCiphertextCleanup().containsAll(firstNames + secondNames))
+            secure.cleanupUnreferencedCiphertext()
+            secure.unlock(repo.get(sealedThird.id)!!, password.copyOf()).use { assertEquals("三", it.record.document().filterIsInstance<DocumentBlock.Text>().single().text) }
+        } finally {
+            cipherJournal.delete()
+            db.close(); context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun concurrentDeleteAndRetryDoNotLoseCandidate() = runBlocking {
+        val name = "trash-concurrent-retry-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val images = LocalImages(context)
+        val repo = RecordRepository(db) { images.file(it) }
+        val journal = File(images.file("00000000-0000-0000-0000-000000000000.png").parentFile, ".pending-attachment-cleanup.json")
+        var token = ""
+        try {
+            token = image()
+            val saved = repo.save(PreviewEntry("note", null, blocks = listOf(DocumentBlock.Picture(token))), 0)
+            val path = images.file(token); path.delete(); path.mkdir(); File(path, "block").writeText("x")
+            val trashed = repo.trash("note", saved.revision)
+            coroutineScope {
+                listOf(
+                    async { repo.permanentlyDelete("note", trashed.revision) },
+                    async { repo.retryPendingCleanup() }
+                ).awaitAll()
+            }
+            assertTrue(repo.pendingCleanupFiles().contains(token))
+        } finally {
+            journal.delete(); if (token.isNotEmpty()) images.file(token).deleteRecursively()
+            db.close(); context.deleteDatabase(name)
+        }
     }
 
     @Test fun encryptedDeleteDoesNotRemoveOtherCiphertextOrVerifier() = runBlocking {

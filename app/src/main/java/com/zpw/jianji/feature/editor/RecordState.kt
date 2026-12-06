@@ -51,6 +51,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     var passwordHint by mutableStateOf<String?>(null); private set
     var cleanupPending by mutableStateOf(false); private set
     var cleanupBusy by mutableStateOf(false); private set
+    var permanentDeleteBusy by mutableStateOf(false); private set
     var cleanupStatus by mutableStateOf<String?>(null); private set
     var lastInteraction by mutableLongStateOf(System.currentTimeMillis())
     private var securityGeneration = 0
@@ -525,7 +526,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     }
 
     fun retryPendingCleanup() {
-        if (cleanupBusy) return
+        if (cleanupBusy || permanentDeleteBusy) return
         cleanupBusy = true
         cleanupStatus = null
         viewModelScope.launch {
@@ -579,6 +580,8 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         }
     }
     fun permanentlyDeleteFromTrash(entry: PreviewEntry) {
+        if (permanentDeleteBusy || cleanupBusy) return
+        permanentDeleteBusy = true
         viewModelScope.launch {
             try {
                 val filesClean = withContext(Dispatchers.IO) {
@@ -589,6 +592,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 refreshCleanupStatus()
                 if (!filesClean || !cipherClean) lastError = "记录已删除，附件清理待完成；可稍后重试。"
             } catch (_: Exception) { lastError = "永久删除失败，请重试。" }
+            finally { permanentDeleteBusy = false }
         }
     }
     fun togglePin(entry: PreviewEntry) {

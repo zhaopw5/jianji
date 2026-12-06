@@ -36,8 +36,8 @@ fun TrashScreen(state: RecordState, onBack: () -> Unit) {
                         )
                         Text(if (entry.date != null) "日记 · ${entry.date}" else "随手记", style = MaterialTheme.typography.bodySmall, color = Muted)
                         Row {
-                            TextButton(onClick = { state.restoreFromTrash(entry) }) { Text("恢复") }
-                            TextButton(onClick = { permanent = entry }) { Text("永久删除", color = MaterialTheme.colorScheme.error) }
+                            TextButton(onClick = { state.restoreFromTrash(entry) }, enabled = !state.permanentDeleteBusy) { Text("恢复") }
+                            TextButton(onClick = { permanent = entry }, enabled = !state.permanentDeleteBusy) { Text("永久删除", color = MaterialTheme.colorScheme.error) }
                         }
                     }
                 }
