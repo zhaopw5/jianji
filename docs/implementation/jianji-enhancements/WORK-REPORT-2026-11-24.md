@@ -184,10 +184,10 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 
 | 项目 | 结果 |
 |---|---|
-| 全量单元测试 | 47 类 / 209 用例，209 通过，0 失败 |
+| 全量单元测试 | 47 类 / 212 用例，212 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.7.0-preview-debug.apk`，27,607,337 字节，SHA-256 `7C560DFDE47000AC571F1B3A46C8FF556F68307CC1794AC9281F8D1C32BC6BA3`；versionCode 13 |
+| APK | `dist/jianji-0.7.0-preview-debug.apk`，27,607,732 字节，SHA-256 `043CCFABFB17CB8E59CB9E653F0DC4A60D2CB6CCB7488A42CCF530B065B8EFB1`；versionCode 13 |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -687,6 +687,15 @@ APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC70
 - 最终 47 类 / 209 用例 209/209；Lint 0/6/3；APK 27,607,337 字节，SHA-256 `7C560DFDE47000AC571F1B3A46C8FF556F68307CC1794AC9281F8D1C32BC6BA3`。
 - 未做真机/真实 AI 服务测试。
 
-## 37. 未开始
+## 37. 27-R4 并发安全与编号边界（2026-12-06）
+
+- 普通图片清理日志使用进程级 Mutex，覆盖合并/持久化/DB 删除/引用检查/清理；多实例共用。
+- 密文日志 add/cleanup 受 SensitiveOperations.mutex；固定锁顺序；普通图片不处理 `.bin`。
+- 回收站永久删除/重试串行，UI busy；并发候选丢失测试通过。
+- 有序编号修正空白 NORMAL/HEADING/QUOTE 边界。
+- 最终 47 类 / 212 用例 212/212；Lint 0/6/3；APK 27,607,732 字节，SHA-256 `043CCFABFB17CB8E59CB9E653F0DC4A60D2CB6CCB7488A42CCF530B065B8EFB1`。
+- 未做真机/真实 AI 服务测试。
+
+## 38. 未开始
 
 任务 18 真机验收未开始。不能用 Robolectric 替代真实 Android 设备验证；不得宣称真机验收完成。

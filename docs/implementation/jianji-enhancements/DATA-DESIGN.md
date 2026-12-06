@@ -513,3 +513,4 @@ fun PreviewEntry.searchableText(): String = title + "\n" + document().plainText(
 - 27-R1 已修正：生产 Repository 不再保留固定 12 张检查；普通记录图片全局容量仍为 1GiB，单条加密记录解锁图片总量仍为 **64MiB**（不是 1GiB），单图仍 20MiB。永久删除改为先提交数据库删除、再按最新引用清理文件，失败进入可重试清理状态。富文本 payload 写入/读取统一严格校验和 MAX_SPANS。节标题/引用/编号按段落拆分应用。
 - 27-R2 已修正：普通图片与密文的待清理候选分别持久化到应用私有日志；重启/重建后可重新查询全部记录、加密载荷与 verifier 引用并重试；数据管理提供“重试附件清理”。有序编号每段一个 Text block，编辑/阅读连续编号一致；BackupEngine 完整恢复 14 图测试通过。
 - 27-R3 已修正：普通/密文候选在 DB 删除前写入日志；日志使用临时文件 + fsync + 原子替换，损坏/非法日志不当作空集；重试前重查引用，删除成功后才移出日志；阅读页也归一化旧版多行 ORDERED 并按连续编号显示。
+- 27-R4 已修正：普通图片日志使用进程级 Mutex 覆盖读改写、DB 删除、引用检查和清理；密文日志 add/cleanup 受 SensitiveOperations.mutex；固定锁顺序；回收站删除/重试串行。有序编号规则明确：空白 NORMAL 跳过不中断，空白 HEADING/QUOTE 及其他样式中断。

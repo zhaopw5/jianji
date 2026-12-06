@@ -8,18 +8,19 @@
 
 | 项目 | 结果 |
 |---|---|
-| 强制全量单元测试 | **47 个测试类 / 209 用例，209/209 通过，0 失败** |
+| 强制全量单元测试 | **47 个测试类 / 212 用例，212/212 通过，0 失败** |
 | Lint | **0 errors / 6 warnings / 3 hints** |
 | Debug APK | **BUILD SUCCESSFUL** |
 | 版本 | versionCode **13**，versionName **0.7.0-preview** |
 | APK | `dist/jianji-0.7.0-preview-debug.apk` |
-| 大小 | **27,607,337 字节** |
-| SHA-256 | **`7C560DFDE47000AC571F1B3A46C8FF556F68307CC1794AC9281F8D1C32BC6BA3`** |
+| 大小 | **27,607,732 字节** |
+| SHA-256 | **`043CCFABFB17CB8E59CB9E653F0DC4A60D2CB6CCB7488A42CCF530B065B8EFB1`** |
 | 签名证书 SHA-256 | **`673ed9c2a6ec675610f57a719a344e4cf98b4b203484530dbfed98fcfb557df5`**（与 0.6.1 旧 APK 相同） |
 | applicationId | `com.zpw.jianji` |
 
 ## 覆盖范围
 
+- 27-R4：清理日志进程级互斥、密文/普通分离、UI 串行；并发删除/重试候选保护；空白样式编号边界。
 - 27-R3：清理日志先写后删/原子持久化/损坏检测/重试引用检查；旧版多行 ORDERED 阅读与编辑统一编号。
 - 27-R2：持久化附件/密文清理与重试、跨重启恢复；多段有序编号边界；BackupEngine 14 张图片完整恢复到新 Room。
 - 27-R1：生产 Repository 14 图、加密 14 图锁定/解锁、schema4 14 图备份；永久删除事务顺序/故障注入；TextBlockCodec 严格校验；段落级样式；文档容量边界修正。
