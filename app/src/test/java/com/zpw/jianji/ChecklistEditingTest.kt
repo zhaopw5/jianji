@@ -22,6 +22,8 @@ import com.zpw.jianji.prototype.PreviewEntry
 import com.zpw.jianji.prototype.TextBlockStyle
 import com.zpw.jianji.prototype.TextSpan
 import com.zpw.jianji.prototype.displayTextForRead
+import com.zpw.jianji.prototype.normalizedOrderedParagraphs
+import com.zpw.jianji.prototype.orderedNumberAt
 import com.zpw.jianji.prototype.progress
 import com.zpw.jianji.prototype.organizeSourceText
 import java.util.UUID
@@ -92,6 +94,23 @@ class ChecklistEditingTest {
             val stored = repository.get("paragraphs")!!.document().filterIsInstance<DocumentBlock.Text>()
             assertEquals(TextBlockStyle.HEADING, stored[1].style)
         } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun legacyMultilineOrderedBlocksReadAsConsecutiveNumbers() {
+        val legacy = listOf(
+            DocumentBlock.Text("甲\n乙\n丙", style = TextBlockStyle.ORDERED),
+            DocumentBlock.Text("丁", style = TextBlockStyle.ORDERED)
+        ).normalizedOrderedParagraphs()
+        assertEquals(listOf("甲\n", "乙\n", "丙", "丁"), legacy.filterIsInstance<DocumentBlock.Text>().map { it.text })
+        assertEquals(listOf(1, 2, 3, 4), legacy.indices.map { orderedNumberAt(legacy, it) })
+        val withBlank = listOf(DocumentBlock.Text("一\n\n二", style = TextBlockStyle.ORDERED)).normalizedOrderedParagraphs()
+        assertEquals(listOf(1, null, 2), withBlank.indices.map { orderedNumberAt(withBlank, it) })
+        val interrupted = listOf(
+            DocumentBlock.Text("一", style = TextBlockStyle.ORDERED),
+            DocumentBlock.Text("普通", style = TextBlockStyle.NORMAL),
+            DocumentBlock.Text("二", style = TextBlockStyle.ORDERED)
+        )
+        assertEquals(listOf(1, null, 1), interrupted.indices.map { orderedNumberAt(interrupted, it) })
     }
 
     @Test fun orderedReadTextNumbersConsecutiveParagraphBlocks() {

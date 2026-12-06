@@ -189,3 +189,38 @@ fun DocumentBlock.Text.displayTextForRead(startNumber: Int = 1): String {
         if (line.isBlank()) line else "${number++}. $line"
     }
 }
+
+/** Legacy multi-line ORDERED blocks are split for display without mutating the stored entry. */
+fun List<DocumentBlock>.normalizedOrderedParagraphs(): List<DocumentBlock> = flatMap { block ->
+    if (block is DocumentBlock.Text && block.style == TextBlockStyle.ORDERED && block.text.contains('\n')) {
+        val parts = block.text.split('\n')
+        var offset = 0
+        parts.mapIndexed { index, part ->
+            val chunk = part + if (index < parts.lastIndex) "\n" else ""
+            val styled = if (part.isBlank()) TextBlockStyle.NORMAL else TextBlockStyle.ORDERED
+            val result = DocumentBlock.Text(
+                text = chunk,
+                id = if (index == 0) block.id else java.util.UUID.randomUUID().toString(),
+                spans = block.spans.sliceSpans(offset, offset + chunk.length),
+                style = styled
+            )
+            offset += chunk.length
+            result
+        }
+    } else listOf(block)
+}
+
+/** Shared editor/reader numbering. Blank paragraphs are skipped without breaking the sequence. */
+fun orderedNumberAt(blocks: List<DocumentBlock>, index: Int): Int? {
+    if (blocks.getOrNull(index) !is DocumentBlock.Text) return null
+    val current = blocks[index] as DocumentBlock.Text
+    if (current.style != TextBlockStyle.ORDERED || current.text.isBlank()) return null
+    var number = 1
+    for (i in index - 1 downTo 0) {
+        val previous = blocks[i] as? DocumentBlock.Text ?: break
+        if (previous.text.isBlank()) continue
+        if (previous.style != TextBlockStyle.ORDERED) break
+        number++
+    }
+    return number
+}

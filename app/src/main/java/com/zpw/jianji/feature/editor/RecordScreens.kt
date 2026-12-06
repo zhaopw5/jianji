@@ -115,15 +115,9 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                             val focus = remember { FocusRequester() }
                             val bring = remember { BringIntoViewRequester() }
                             val value = state.draftValues[block.id] ?: TextFieldValue(block.text)
-                            var orderedNumber = 1
-                            if (block.style == TextBlockStyle.ORDERED) {
-                                for (i in blockIndex - 1 downTo 0) {
-                                    val previous = state.draftBlocks[i]
-                                    if (previous is DocumentBlock.Text && previous.style == TextBlockStyle.ORDERED) orderedNumber++ else break
-                                }
-                            }
+                            var orderedNumber = orderedNumberAt(state.draftBlocks, blockIndex)
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                                if (block.style == TextBlockStyle.ORDERED) {
+                                if (orderedNumber != null) {
                                     Text("$orderedNumber.", modifier = Modifier.padding(top = 2.dp, end = 8.dp), color = Pine, style = MaterialTheme.typography.bodyLarge)
                                 }
                                 BasicTextField(value = value, onValueChange = { state.updateText(block.id, it) }, enabled = !state.imageBusy && !state.busy,
@@ -336,7 +330,8 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                 backup.status?.let { InfoNote(it) }
             } else {
                 if (entry.title.isNotBlank()) Text(entry.title, style = MaterialTheme.typography.headlineMedium)
-                entry.document().forEachIndexed { blockIndex, block ->
+                val displayBlocks = entry.document().normalizedOrderedParagraphs()
+                displayBlocks.forEachIndexed { blockIndex, block ->
                     when (block) {
                         is DocumentBlock.Text -> if (block.text.isNotEmpty()) {
                             val style = when (block.style) {
@@ -344,14 +339,9 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                                 TextBlockStyle.QUOTE -> MaterialTheme.typography.bodyLarge.copy(color = Muted)
                                 else -> MaterialTheme.typography.bodyLarge
                             }
-                            if (block.style == TextBlockStyle.ORDERED) {
-                                var orderedNumber = 1
-                                for (i in blockIndex - 1 downTo 0) {
-                                    val previous = entry.document()[i]
-                                    if (previous is DocumentBlock.Text && previous.style == TextBlockStyle.ORDERED) orderedNumber++ else break
-                                }
-                                Text(block.displayTextForRead(orderedNumber), style = style)
-                            } else Text(block.annotated(), style = style)
+                            val orderedNumber = orderedNumberAt(displayBlocks, blockIndex)
+                            if (orderedNumber != null) Text(block.displayTextForRead(orderedNumber), style = style)
+                            else Text(block.annotated(), style = style)
                         }
                         is DocumentBlock.Picture -> RecordPicture(block, encryptedBytes = state.unlockedImages[block.fileName])
                         is DocumentBlock.Checklist -> ChecklistReadView(

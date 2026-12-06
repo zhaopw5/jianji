@@ -44,8 +44,19 @@ class BackupRoundTripTest {
     private fun db() = Room.inMemoryDatabaseBuilder(context, JianjiDatabase::class.java).build()
     private fun repo(db: JianjiDatabase) = RecordRepository(db, images::file)
 
-    @Test fun schemaFourRoundTripsFormattingPinAndTrash() {
-        val original = PreviewEntry(
+    @Test fun schemaFourPreservesOrderedParagraphNumbersAfterRestore() {
+        val original = PreviewEntry(UUID.randomUUID().toString(), null, blocks = listOf(
+            DocumentBlock.Text("甲\n乙\n丙", style = TextBlockStyle.ORDERED),
+            DocumentBlock.Text("丁", style = TextBlockStyle.ORDERED)
+        ))
+        val input = bytes(listOf(original))
+        BackupCodec.read(input.inputStream(), staging).use { decoded ->
+            val blocks = decoded.records.single().document().normalizedOrderedParagraphs()
+            assertEquals(listOf(1, 2, 3, 4), blocks.indices.map { orderedNumberAt(blocks, it) })
+        }
+    }
+
+    @Test fun schemaFourRoundTripsFormattingPinAndTrash() {        val original = PreviewEntry(
             id = UUID.randomUUID().toString(), date = null, title = "富文本", createdAt = 1, updatedAt = 2, revision = 3,
             blocks = listOf(DocumentBlock.Text("重点", spans = listOf(TextSpan(0, 2, bold = true)), style = TextBlockStyle.HEADING)),
             isPinned = true, trashedAt = 99L
