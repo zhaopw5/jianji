@@ -1,5 +1,6 @@
 package com.zpw.jianji.core.database
 
+import android.content.Context
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
@@ -35,6 +36,22 @@ data class PasswordEntity(@PrimaryKey val id: Int = 1, val verifier: String, val
 @Database(entities = [RecordEntity::class, BlockEntity::class, AttachmentEntity::class, PasswordEntity::class], version = 4, exportSchema = true)
 abstract class JianjiDatabase : RoomDatabase() { abstract fun records(): RecordDao
     companion object {
+        const val NAME = "jianji-records.db"
+
+        /** Single production entry point; every schema migration must be registered here. */
+        fun open(context: Context, name: String = NAME): JianjiDatabase =
+            Room.databaseBuilder(context.applicationContext, JianjiDatabase::class.java, name)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addCallback(object : RoomDatabase.Callback() {
+                    override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        db.execSQL("PRAGMA synchronous=FULL")
+                        db.query("PRAGMA secure_delete=ON").use {
+                            check(it.moveToFirst() && it.getInt(0) == 1)
+                        }
+                    }
+                })
+                .build()
+
         val MIGRATION_1_2 = object : androidx.room.migration.Migration(1, 2) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE RecordEntity ADD COLUMN encryptedPayload TEXT DEFAULT NULL")

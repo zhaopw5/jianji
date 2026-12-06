@@ -1,6 +1,7 @@
 package com.zpw.jianji.feature.editor
 
 import android.content.Context
+import android.util.Log
 import android.net.Uri
 import androidx.compose.runtime.*
 import androidx.compose.ui.text.TextRange
@@ -149,7 +150,11 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                         }
                     }
                 }
-            } catch (_: Exception) { lastError = "本地记录未能读取，请重试；不会清空原数据。" }
+            } catch (e: Exception) {
+                // Log only failure metadata/stack. Never log user content, passwords, keys or hints.
+                Log.e("RecordState", "本地记录数据库打开或读取失败：${e.javaClass.name}", e)
+                lastError = "本地记录未能读取，请重试；不会清空原数据。"
+            }
             finally { busy = false }
         }
     }
@@ -1163,15 +1168,11 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         if (closeDatabaseOnClear) CoroutineScope(Dispatchers.IO).launch { writes.withLock { repository.db.close() } }
     }
     companion object {
-        const val DATABASE_NAME = "jianji-records.db"
+        const val DATABASE_NAME = JianjiDatabase.NAME
         fun factory(context: Context) = object : ViewModelProvider.Factory {
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                 val app = context.applicationContext
-                val db = Room.databaseBuilder(app, JianjiDatabase::class.java, DATABASE_NAME)
-                    .addMigrations(JianjiDatabase.MIGRATION_1_2, JianjiDatabase.MIGRATION_2_3)
-                    .addCallback(object : androidx.room.RoomDatabase.Callback() {
-                        override fun onOpen(db: androidx.sqlite.db.SupportSQLiteDatabase) { db.execSQL("PRAGMA synchronous=FULL"); db.query("PRAGMA secure_delete=ON").use { check(it.moveToFirst() && it.getInt(0) == 1) } }
-                    }).build()
+                val db = JianjiDatabase.open(app)
                 @Suppress("UNCHECKED_CAST")
                 return RecordState(app, RecordRepository(db) { LocalImages(app).file(it) }, closeDatabaseOnClear = true) as T
             }

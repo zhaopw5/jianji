@@ -51,17 +51,29 @@ class SecurityMigrationTest {
     for(i in 0 until entities.length()) { val e=entities.getJSONObject(i); db.execSQL(e.getString("createSql").replace("$" + "{TABLE_NAME}",e.getString("tableName")))
      val indices=e.optJSONArray("indices") ?: org.json.JSONArray(); for(j in 0 until indices.length()) db.execSQL(indices.getJSONObject(j).getString("createSql").replace("$" + "{TABLE_NAME}",e.getString("tableName")))
     }
-    db.execSQL("INSERT INTO RecordEntity(id,date,title,locked,createdAt,updatedAt,revision) VALUES('old',NULL,'旧标题',0,1,2,1)")
-    db.execSQL("INSERT INTO PasswordEntity(id,verifier) VALUES(1,'verifier')")
+    db.execSQL("INSERT INTO RecordEntity(id,date,title,locked,createdAt,updatedAt,revision,encryptedPayload) VALUES('old',NULL,'旧标题',0,1,2,1,'legacy-encrypted-payload')")
+    db.execSQL("INSERT INTO RecordEntity(id,date,title,locked,createdAt,updatedAt,revision,encryptedPayload) VALUES('locked',NULL,'',1,3,4,1,'legacy-ciphertext')")
+    db.execSQL("INSERT INTO BlockEntity(recordId,position,blockId,text,attachmentId,payload) VALUES('old',0,'text-1','旧正文',NULL,NULL)")
+    db.execSQL("INSERT INTO BlockEntity(recordId,position,blockId,text,attachmentId,payload) VALUES('old',1,'picture-1',NULL,'00000000-0000-0000-0000-000000000001.png',NULL)")
+    db.execSQL("INSERT INTO PasswordEntity(id,verifier) VALUES(1,'legacy-verifier')")
    }
    override fun onUpgrade(db:SupportSQLiteDatabase,oldVersion:Int,newVersion:Int) {}
   }).build())
   helper.writableDatabase; helper.close()
-  val db=Room.databaseBuilder(context,JianjiDatabase::class.java,name).addMigrations(JianjiDatabase.MIGRATION_3_4).build()
+  val db = JianjiDatabase.open(context, name)
   try {
-   val record=RecordRepository(db){context.getFileStreamPath(it)}.get("old")!!
-   assertEquals("旧标题",record.title); assertFalse(record.isPinned); assertNull(record.trashedAt)
-   val password=db.records().password()!!; assertEquals("verifier",password.verifier); assertNull(password.hint)
+   assertEquals(4, db.openHelper.readableDatabase.version)
+   val record = RecordRepository(db) { context.getFileStreamPath(it) }.get("old")!!
+   assertEquals("旧标题", record.title)
+   assertEquals("旧正文", record.body)
+   assertEquals("00000000-0000-0000-0000-000000000001.png", record.document().filterIsInstance<com.zpw.jianji.prototype.DocumentBlock.Picture>().single().fileName)
+   assertEquals("legacy-encrypted-payload", record.encryptedPayload)
+   assertFalse(record.isPinned); assertNull(record.trashedAt)
+   val locked = RecordRepository(db) { context.getFileStreamPath(it) }.get("locked")!!
+   assertTrue(locked.locked)
+   assertEquals("legacy-ciphertext", locked.encryptedPayload)
+   assertEquals("", locked.title)
+   val password=db.records().password()!!; assertEquals("legacy-verifier",password.verifier); assertNull(password.hint)
   } finally { db.close();context.deleteDatabase(name) }
  }
 }
