@@ -236,32 +236,42 @@ private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit,
     var pinMenu by remember { mutableStateOf(false) }
     Card(onClick = onOpen, colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
         Box {
-            Column(Modifier.padding(start = 18.dp, top = 18.dp, end = 48.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (entry.date != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(entry.date.format(DateTimeFormatter.ofPattern("MM月dd日 · EEEE", Locale.CHINA)), style = MaterialTheme.typography.bodySmall, color = Muted)
-                        if (entry.date == today) {
-                            Spacer(Modifier.width(8.dp))
-                            Text("今天", style = MaterialTheme.typography.bodySmall, color = Pine)
-                        }
-                    }
-                } else if (entry.isPinned) {
-                    Text("已置顶", style = MaterialTheme.typography.bodySmall, color = Pine)
+            Column(
+                Modifier.padding(start = 14.dp, top = 10.dp, end = 44.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                if (entry.title.isNotBlank()) {
+                    Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (entry.locked) Row(verticalAlignment = Alignment.CenterVertically) {
-                    LockMark(); Spacer(Modifier.width(10.dp)); Text(if(entry.date != null) "这篇日记已加密" else "这条随手记已加密", color = Muted, style = MaterialTheme.typography.bodyMedium)
+                if (entry.locked) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        LockMark(Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (entry.date != null) "这篇日记已加密" else "这条随手记已加密", color = Muted, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                    }
                 } else {
-                    if (entry.title.isNotBlank()) Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val checklist = entry.document().filterIsInstance<DocumentBlock.Checklist>().firstOrNull()
                     if (checklist != null) {
                         ChecklistCardSummary(checklist)
                     } else {
-                        Text(entry.body.ifBlank { if (entry.document().pictureCount() > 0) "图片记录" else "暂无正文" }, style = MaterialTheme.typography.bodyMedium, color = Muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            entry.body.ifBlank { if (entry.document().pictureCount() > 0) "图片记录" else "暂无正文" },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Muted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    if (entry.document().pictureCount() > 0) Text("${entry.document().pictureCount()} 张图片", style = MaterialTheme.typography.bodySmall, color = Pine)
                 }
+                Text(
+                    cardTimestamp(entry, today),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
-            Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp)) {
+            Box(Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp)) {
                 IconButton(onClick = { pinMenu = true }, modifier = Modifier.size(36.dp).testTag("entry-pin-menu-${entry.id}")) {
                     Text("⋮", color = Muted)
                 }
@@ -271,6 +281,17 @@ private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit,
             }
         }
     }
+}
+
+private fun cardTimestamp(entry: PreviewEntry, today: LocalDate): String {
+    val instant = Instant.ofEpochMilli(entry.updatedAt).atZone(ZoneId.systemDefault())
+    val day = entry.date ?: instant.toLocalDate()
+    val prefix = when {
+        entry.isPinned -> "已置顶 · "
+        day == today -> "今天 · "
+        else -> ""
+    }
+    return prefix + day.format(DateTimeFormatter.ofPattern("MM月dd日 HH:mm", Locale.CHINA))
 }
 
 @Composable
