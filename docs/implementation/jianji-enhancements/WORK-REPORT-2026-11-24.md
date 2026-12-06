@@ -184,10 +184,10 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 
 | 项目 | 结果 |
 |---|---|
-| 全量单元测试 | 47 类 / 203 用例，203 通过，0 失败 |
+| 全量单元测试 | 47 类 / 209 用例，209 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.7.0-preview-debug.apk`，27,608,456 字节，SHA-256 `BA5C9001C1959437E2FC4F1B9ABCF56E6F93E4BCA1207AF42CBD81AF67F9108F`；versionCode 13 |
+| APK | `dist/jianji-0.7.0-preview-debug.apk`，27,607,337 字节，SHA-256 `7C560DFDE47000AC571F1B3A46C8FF556F68307CC1794AC9281F8D1C32BC6BA3`；versionCode 13 |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -679,6 +679,14 @@ APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC70
 - 最终 47 类 / 203 用例 203/203；Lint 0/6/3；APK 27,608,456 字节，SHA-256 `BA5C9001C1959437E2FC4F1B9ABCF56E6F93E4BCA1207AF42CBD81AF67F9108F`。
 - 未做真机/真实 AI 服务测试。
 
-## 36. 未开始
+## 36. 27-R3 审查修复（2026-12-06）
+
+- 清理日志改为 DB 删除前持久化普通/密文候选；临时文件 + fd.sync + 原子替换；不吞异常；损坏或非法日志报错并停止自动删除。
+- 重试前重查全部引用；删除成功后才移出日志；UI 显示日志/文件清理失败，cleanupBusy 始终复位。
+- 阅读页与编辑页共享旧版多行 ORDERED 段落归一化和连续编号；空白跳过、其他样式结束序列。
+- 最终 47 类 / 209 用例 209/209；Lint 0/6/3；APK 27,607,337 字节，SHA-256 `7C560DFDE47000AC571F1B3A46C8FF556F68307CC1794AC9281F8D1C32BC6BA3`。
+- 未做真机/真实 AI 服务测试。
+
+## 37. 未开始
 
 任务 18 真机验收未开始。不能用 Robolectric 替代真实 Android 设备验证；不得宣称真机验收完成。
