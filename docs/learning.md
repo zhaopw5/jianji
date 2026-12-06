@@ -414,6 +414,13 @@ Room 3→4 把置顶、回收站、密码提示一次迁移完，旧行默认不
 - 富文本 payload 的写入和读取必须共用同一上限/范围校验；只校验读取会让坏数据先写进库。
 - 段落样式可以继续复用 block-level style：按换行拆分 Text block，保留前缀/后缀和 span，不新增数据库列或 payload 版本。
 
+### 27-R2 清理与恢复经验
+
+- 待清理状态必须持久化，不能只放内存；必须先提交数据库删除，再写候选日志，最后重查全部引用才删文件。
+- 普通图片与加密 `.bin` 必须使用不同清理路径；密码 verifier 也是引用，不能误删。
+- 有序列表要“每段一个 block”，编辑和阅读才能共用同一编号规则；选区结束在下一段开头时要排除下一段。
+- BackupCodec 读写成功不等于恢复成功，必须用 BackupEngine.prepare/apply 恢复到新 Room 验证图片顺序和哈希。
+
 ## 任务 12-R、13-R、15-R：快照、刷新与 Unicode
 
 AI 预览最容易出现“旧结果覆盖新草稿”：不能只比对当前页面是否还是同一条记录。请求前先 `persistNow()` 保存草稿，并冻结 entryId、revision、localVersion、正文快照和连接快照；保存时这五项任一变化都拒绝。API Key 只留在 ViewModel 的私有 pending 配置中，Compose 只拿 endpoint/协议/模型。正文提取必须由服务和 UI 共用 `organizeSourceText()`，否则空 Text 块或图片位置会让发送内容与保存的 sourceText 不一致。

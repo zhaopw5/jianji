@@ -184,10 +184,10 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 
 | 项目 | 结果 |
 |---|---|
-| 全量单元测试 | 47 类 / 196 用例，196 通过，0 失败 |
+| 全量单元测试 | 47 类 / 203 用例，203 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.7.0-preview-debug.apk`，27,603,818 字节，SHA-256 `FCA57D567546C6734A422C3C88D15087269FDE45C731665A26B5D52E649BB934`；versionCode 13 |
+| APK | `dist/jianji-0.7.0-preview-debug.apk`，27,608,456 字节，SHA-256 `BA5C9001C1959437E2FC4F1B9ABCF56E6F93E4BCA1207AF42CBD81AF67F9108F`；versionCode 13 |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -670,6 +670,15 @@ APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC70
 - 最终全量/Lint/APK 数据：47 类 / 196 用例 196/196；Lint 0/6/3；APK 27,603,818 字节，SHA-256 `FCA57D567546C6734A422C3C88D15087269FDE45C731665A26B5D52E649BB934`；签名证书与旧版一致。
 - 未完成：真实 Android 真机验收、真实 AI 服务/密钥、真实覆盖升级；不能把 Robolectric/Mock 结果说成真机/真实服务。
 
-## 35. 未开始
+## 35. 27-R2 审查修复（2026-12-06）
+
+- 持久化普通图片/密文待清理日志；DB 删除提交后重查记录、加密载荷、verifier 引用再清理；失败跨进程保留，数据管理可重试。
+- UI 明确“记录已删除，附件清理待完成”；普通图片与 `.bin` 密文分离处理。
+- 有序编号按段独立 block，编辑/阅读连续编号一致，修正多段选择与下一段边界。
+- BackupEngine 完整恢复 14 张图片到新 Room 测试。
+- 最终 47 类 / 203 用例 203/203；Lint 0/6/3；APK 27,608,456 字节，SHA-256 `BA5C9001C1959437E2FC4F1B9ABCF56E6F93E4BCA1207AF42CBD81AF67F9108F`。
+- 未做真机/真实 AI 服务测试。
+
+## 36. 未开始
 
 任务 18 真机验收未开始。不能用 Robolectric 替代真实 Android 设备验证；不得宣称真机验收完成。

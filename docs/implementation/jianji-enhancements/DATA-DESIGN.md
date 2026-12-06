@@ -511,3 +511,4 @@ fun PreviewEntry.searchableText(): String = title + "\n" + document().plainText(
 - 授权约束：`consentConfirmed` 只能绑定当前 `SavedConnection` 的最终 endpoint；Endpoint/Protocol/Model/连接配置变化后必须重新确认，不能用长期布尔值授权任意地址。
 - 当前边界：任务 18 真机验收未执行；任务 19–27 主机验证完成，不能宣称真机或真实 AI 服务通过。
 - 27-R1 已修正：生产 Repository 不再保留固定 12 张检查；普通记录图片全局容量仍为 1GiB，单条加密记录解锁图片总量仍为 **64MiB**（不是 1GiB），单图仍 20MiB。永久删除改为先提交数据库删除、再按最新引用清理文件，失败进入可重试清理状态。富文本 payload 写入/读取统一严格校验和 MAX_SPANS。节标题/引用/编号按段落拆分应用。
+- 27-R2 已修正：普通图片与密文的待清理候选分别持久化到应用私有日志；重启/重建后可重新查询全部记录、加密载荷与 verifier 引用并重试；数据管理提供“重试附件清理”。有序编号每段一个 Text block，编辑/阅读连续编号一致；BackupEngine 完整恢复 14 图测试通过。
