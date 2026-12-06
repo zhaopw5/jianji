@@ -82,7 +82,7 @@
 - 真实 schema 3 测试通过生产入口打开，验证记录/正文/图片引用/加密载荷/verifier 保留，pin=false、trash=NULL、hint=NULL。
 - `load()` 失败增加 Log.e（仅异常元数据/堆栈，不含正文、密码、Key、密钥、提示），用户仍只看到通用提示。
 - versionCode 14 / 0.7.1-preview；未改 schema 4 SQL、备份/加密格式。
-- 最终：212/212；Lint 0/6/3；APK 27,342,445 字节，SHA-256 `EA2E241EFECE84D582AAC92EE360502622963331A2087EDE073755D736E8AC6D`；签名与旧版一致；真机未验收。
+- 最终：212/212；Lint 0/6/3；APK 27,358,248 字节，SHA-256 `C12BB475B0685AB4C05E6DDC38ED6027A199221E068BD604BAE7DD2C14C7B03E`；签名与旧版一致；真机未验收。
 
 ### 27-R4 并发安全与编号边界修复
 

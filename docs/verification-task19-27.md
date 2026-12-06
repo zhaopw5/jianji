@@ -13,8 +13,8 @@
 | Debug APK | **BUILD SUCCESSFUL** |
 | 版本 | versionCode **14**，versionName **0.7.1-preview** |
 | APK | `dist/jianji-0.7.1-preview-debug.apk` |
-| 大小 | **27,342,445 字节** |
-| SHA-256 | **`EA2E241EFECE84D582AAC92EE360502622963331A2087EDE073755D736E8AC6D`** |
+| 大小 | **27,358,248 字节** |
+| SHA-256 | **`C12BB475B0685AB4C05E6DDC38ED6027A199221E068BD604BAE7DD2C14C7B03E`** |
 | 签名证书 SHA-256 | **`673ed9c2a6ec675610f57a719a344e4cf98b4b203484530dbfed98fcfb557df5`**（与 0.6.1 旧 APK 相同） |
 | applicationId | `com.zpw.jianji` |
 

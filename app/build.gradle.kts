@@ -17,6 +17,15 @@ android {
     }
     buildFeatures { compose = true }
     buildFeatures { buildConfig = true }
+    signingConfigs {
+        getByName("debug") {
+            // Some OEM installers/older Android 8 devices reject v2-only debug APKs.
+            // Keep the same debug certificate and add v1/v3 compatibility.
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

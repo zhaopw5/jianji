@@ -187,7 +187,7 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 | 全量单元测试 | 47 类 / 212 用例，212 通过，0 失败 |
 | Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.7.1-preview-debug.apk`，27,342,445 字节，SHA-256 `EA2E241EFECE84D582AAC92EE360502622963331A2087EDE073755D736E8AC6D`；versionCode 14 |
+| APK | `dist/jianji-0.7.1-preview-debug.apk`，27,358,248 字节，SHA-256 `C12BB475B0685AB4C05E6DDC38ED6027A199221E068BD604BAE7DD2C14C7B03E`；versionCode 14 |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -701,7 +701,7 @@ APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC70
 - 修复生产 factory 漏注册 `MIGRATION_3_4`；新增唯一 `JianjiDatabase.open`，factory 只调用它。
 - 真实 schema 3 经生产入口迁移到 4，验证记录、正文、图片引用、加密载荷、verifier、pin/trash/hint 默认值。
 - 启动加载失败增加 Log.e 元数据，不记录用户正文、密码、Key、密钥、提示。
-- versionCode 14 / 0.7.1-preview；APK 27,342,445 字节，SHA-256 `EA2E241EFECE84D582AAC92EE360502622963331A2087EDE073755D736E8AC6D`；签名与旧版一致。
+- versionCode 14 / 0.7.1-preview；APK 27,358,248 字节，SHA-256 `C12BB475B0685AB4C05E6DDC38ED6027A199221E068BD604BAE7DD2C14C7B03E`；签名与旧版一致。
 - 未改 schema 4 SQL、备份/加密格式；未做真机/真实 AI 测试。
 
 ## 39. 未开始

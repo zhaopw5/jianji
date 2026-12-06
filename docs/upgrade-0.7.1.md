@@ -34,9 +34,17 @@
 adb install -r .\dist\jianji-0.7.1-preview-debug.apk
 ```
 
+如果手机安装器提示“解析软件包时出现问题 / PackageInfo is null”，改用同内容的兼容签名包：
+
+```powershell
+adb install -r .\dist\jianji-0.7.1-preview-debug-compat.apk
+```
+
+两个文件内容一致，均使用 v1+v2+v3 签名。先用文件管理器/传输工具核对大小 27,358,248 字节和 SHA-256，避免传输截断。
+
 - applicationId：`com.zpw.jianji`
 - versionCode：14
 - 签名证书 SHA-256：`673ed9c2a6ec675610f57a719a344e4cf98b4b203484530dbfed98fcfb557df5`
-- APK SHA-256：`EA2E241EFECE84D582AAC92EE360502622963331A2087EDE073755D736E8AC6D`
+- APK SHA-256：`C12BB475B0685AB4C05E6DDC38ED6027A199221E068BD604BAE7DD2C14C7B03E`
 
 不要卸载旧版、不要清除应用数据、不要删除现有数据库。覆盖安装前仍建议先导出完整 JSON 备份。
