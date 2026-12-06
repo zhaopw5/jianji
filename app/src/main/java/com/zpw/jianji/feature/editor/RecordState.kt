@@ -49,6 +49,9 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     var securityBusy by mutableStateOf(false); private set
     var passwordConfigured by mutableStateOf(false); private set
     var passwordHint by mutableStateOf<String?>(null); private set
+    var cleanupPending by mutableStateOf(false); private set
+    var cleanupBusy by mutableStateOf(false); private set
+    var cleanupStatus by mutableStateOf<String?>(null); private set
     var lastInteraction by mutableLongStateOf(System.currentTimeMillis())
     private var securityGeneration = 0
     private val ownSavedRevisions = mutableMapOf<String, Long>()
@@ -135,6 +138,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 withContext(Dispatchers.IO) { LocalImages(app).recover(repository.referencedAttachments()) }
                 legacyCount = withContext(Dispatchers.IO) { (LocalImages(app).legacyNames().toSet() - repository.referencedAttachments()).size }
                 ready = true
+                refreshCleanupStatus()
                 observer?.cancel()
                 observer = viewModelScope.launch {
                     repository.observe().catch { lastError = "记录列表刷新失败，请重新打开应用；原数据未被清空。" }.collect { rows ->
@@ -528,16 +532,41 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             finally { busy = false; runDeferredLockIfReady(); runPendingOpenIfReady() }
         }
     }
+    private fun cleanupCandidates(entry: PreviewEntry): Set<String> =
+        if (entry.locked) runCatching {
+            com.zpw.jianji.core.security.EncryptedPayload.parse(requireNotNull(entry.encryptedPayload)).envelopes().map { it.fileName }.toSet()
+        }.getOrDefault(emptySet()) else emptySet()
+
+    fun refreshCleanupStatus() {
+        cleanupPending = repository.pendingCleanupFiles().isNotEmpty() || secure.pendingCiphertextCleanup().isNotEmpty()
+    }
+
+    fun retryPendingCleanup() {
+        if (cleanupBusy) return
+        cleanupBusy = true
+        cleanupStatus = null
+        viewModelScope.launch {
+            val imageOk = withContext(Dispatchers.IO) { repository.retryPendingCleanup() }
+            val cipherOk = withContext(Dispatchers.IO) { secure.retryPendingCiphertextCleanup() }
+            refreshCleanupStatus()
+            cleanupBusy = false
+            cleanupStatus = if (imageOk && cipherOk) "附件清理已完成"
+            else "仍有附件/密文无法清理，任务已保留，可稍后重试"
+        }
+    }
+
     fun deleteActive() {
         val entry = active ?: return
         if (busy) return
         busy = true; lastError = null
         viewModelScope.launch {
             try { writes.withLock {
+                val cipherCandidates = cleanupCandidates(entry)
                 val filesClean = withContext(Dispatchers.IO) { repository.permanentlyDelete(entry.id, entry.revision) }
-                val cipherClean = runCatching { withContext(Dispatchers.IO) { secure.cleanupUnreferencedCiphertext() } }.isSuccess
+                val cipherClean = runCatching { withContext(Dispatchers.IO) { secure.cleanupUnreferencedCiphertext(cipherCandidates) } }.getOrDefault(false)
                 entries.removeAll { it.id == entry.id }; active = null; page = Page.HOME; persistPreferences(null)
-                if (!filesClean || !cipherClean) lastError = "记录已删除，但部分附件清理未完成；可稍后在数据管理中重试清理。"
+                refreshCleanupStatus()
+                if (!filesClean || !cipherClean) lastError = "记录已删除，附件清理待完成；可稍后在数据管理中重试。"
             } } catch (_: Exception) { lastError = "删除未完成，请重新打开记录后重试。" }
             finally { busy = false; runDeferredLockIfReady(); runPendingOpenIfReady() }
         }
@@ -563,10 +592,12 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     fun permanentlyDeleteFromTrash(entry: PreviewEntry) {
         viewModelScope.launch {
             try {
+                val cipherCandidates = cleanupCandidates(entry)
                 val filesClean = withContext(Dispatchers.IO) { repository.permanentlyDelete(entry.id, entry.revision) }
-                val cipherClean = runCatching { withContext(Dispatchers.IO) { secure.cleanupUnreferencedCiphertext() } }.isSuccess
+                val cipherClean = runCatching { withContext(Dispatchers.IO) { secure.cleanupUnreferencedCiphertext(cipherCandidates) } }.getOrDefault(false)
                 load()
-                if (!filesClean || !cipherClean) lastError = "记录已删除，但部分附件清理未完成；可稍后重试。"
+                refreshCleanupStatus()
+                if (!filesClean || !cipherClean) lastError = "记录已删除，附件清理待完成；可稍后重试。"
             } catch (_: Exception) { lastError = "永久删除失败，请重试。" }
         }
     }

@@ -40,6 +40,7 @@ class SecureRecords(private val context: Context, private val repository: Record
     private val cleanup = File(context.noBackupFilesDir, "encryption-cleanup.json")
     private val unsealJournal = File(context.noBackupFilesDir, "unseal-cleanup.json")
     private val rekeyJournal = File(context.noBackupFilesDir, "rekey-cleanup.pending")
+    private val cipherCleanupJournal = File(context.noBackupFilesDir, "record-images/.pending-ciphertext-cleanup.json")
     suspend fun hasPassword(): Boolean = repository.db.records().password() != null
 
     suspend fun passwordHint(): String? = repository.db.records().password()?.hint
@@ -267,8 +268,38 @@ class SecureRecords(private val context: Context, private val repository: Record
         File(context.noBackupFilesDir, "record-images").listFiles()?.filter { it.name.endsWith(".bin") && it.name !in used }?.forEach { check(it.delete()) { "旧密文清理失败" } }
     }
     /** Remove only ciphertext files not referenced by any record or password verifier. */
-    suspend fun cleanupUnreferencedCiphertext() = SensitiveOperations.mutex.withLock {
-        removeUnreferencedCiphertext()
+    suspend fun cleanupUnreferencedCiphertext(candidates: Set<String> = emptySet()): Boolean = SensitiveOperations.mutex.withLock {
+        val pending = loadCipherCleanup().apply { addAll(candidates) }
+        saveCipherCleanup(pending)
+        val referenced = runCatching { repository.referencedAttachments() }.getOrElse { return@withLock false }
+        pending.removeAll(referenced)
+        saveCipherCleanup(pending)
+        pending.toList().forEach { name ->
+            if (!name.endsWith(".bin")) { pending.remove(name); return@forEach }
+            val file = File(context.noBackupFilesDir, "record-images/$name")
+            if (!file.exists() || file.delete()) pending.remove(name)
+        }
+        saveCipherCleanup(pending)
+        pending.isEmpty()
+    }
+
+    suspend fun retryPendingCiphertextCleanup(): Boolean = cleanupUnreferencedCiphertext()
+
+    fun pendingCiphertextCleanup(): Set<String> = loadCipherCleanup()
+
+    private fun loadCipherCleanup(): LinkedHashSet<String> {
+        if (!cipherCleanupJournal.isFile) return linkedSetOf()
+        return runCatching {
+            val array = JSONArray(cipherCleanupJournal.readText())
+            linkedSetOf<String>().apply { for (i in 0 until array.length()) add(array.getString(i)) }
+        }.getOrDefault(linkedSetOf())
+    }
+
+    private fun saveCipherCleanup(names: Set<String>) {
+        runCatching {
+            cipherCleanupJournal.parentFile?.mkdirs()
+            cipherCleanupJournal.writeText(JSONArray(names.toList()).toString())
+        }
     }
 
     suspend fun saveUnlocked(original: PreviewEntry, title: String, blocks: List<DocumentBlock>, imageBytes: Map<String, ByteArray>, password: CharArray): PreviewEntry = SensitiveOperations.mutex.withLock {

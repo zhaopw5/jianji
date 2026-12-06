@@ -59,6 +59,13 @@ fun BackupScreen(state: RecordState, backup: BackupViewModel, onBack: () -> Unit
                 Text("回收站", style = MaterialTheme.typography.titleLarge)
                 Text("回收站记录不会出现在首页和搜索结果中；可恢复或永久删除。永久删除会再次确认并清理不再被引用的图片/密文。", color = Muted)
                 OutlinedButton(onClick = { state.page = com.zpw.jianji.prototype.Page.TRASH }, enabled = !backup.busy, modifier = Modifier.fillMaxWidth()) { Text("打开回收站") }
+                if (state.cleanupPending) {
+                    Text("有附件或密文等待清理。不会删除仍被其他记录或密码验证引用的文件。", color = Muted)
+                    Button(onClick = state::retryPendingCleanup, enabled = !state.cleanupBusy, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (state.cleanupBusy) "正在重试清理…" else "重试附件清理")
+                    }
+                }
+                state.cleanupStatus?.let { InfoNote(it) }
             }
         } else {
             val conflicts = plan.rows.count { it.kind == ImportKind.CONFLICT }

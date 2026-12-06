@@ -27,7 +27,13 @@ internal fun requireRestoreTextCapacity(
     require(records.sumOf { BackupLimits.recordTextLength(it) } <= limit) { "恢复后的文字总量超过当前备份格式容量" }
 }
 
-class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (String) -> File) {    private val dao get() = db.records()
+class RecordRepository(
+    val db: JianjiDatabase,
+    private val attachmentResolver: (String) -> File
+) {    private val dao get() = db.records()
+    private val cleanupJournal: File by lazy {
+        File(attachmentResolver("00000000-0000-0000-0000-000000000000.png").parentFile, ".pending-attachment-cleanup.json")
+    }
     /** Decode one persisted block. Unknown or conflicting field combinations fail closed instead of becoming empty Text. */
     private fun BlockEntity.toBlock(): DocumentBlock = when {
         payload != null -> {
@@ -216,7 +222,27 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
         dao.update(RecordEntity(old.id, old.date?.toString(), if (old.locked) "" else old.title, old.locked, old.createdAt, System.currentTimeMillis(), old.revision + 1, old.encryptedPayload, old.isPinned, null))
         load().first { it.id == id }
     } }
-    private val pendingAttachmentCleanup = linkedSetOf<String>()
+    private fun loadPendingCleanup(): LinkedHashSet<String> {
+        if (!cleanupJournal.isFile) return linkedSetOf()
+        return runCatching {
+            val array = org.json.JSONArray(cleanupJournal.readText())
+            linkedSetOf<String>().apply {
+                for (i in 0 until array.length()) add(array.getString(i))
+            }
+        }.getOrDefault(linkedSetOf())
+    }
+
+    private fun savePendingCleanup(names: Set<String>) {
+        runCatching {
+            cleanupJournal.parentFile?.mkdirs()
+            val temp = File(cleanupJournal.parentFile, cleanupJournal.name + ".tmp")
+            temp.writeText(org.json.JSONArray(names.toList()).toString())
+            if (!temp.renameTo(cleanupJournal)) {
+                cleanupJournal.writeText(temp.readText())
+                temp.delete()
+            }
+        }
+    }
 
     private fun refsOf(record: PreviewEntry): Set<String> = if (record.locked) {
         record.encryptedPayload?.let { EncryptedPayload.parse(it).envelopes().map { envelope -> envelope.fileName }.toSet() }.orEmpty()
@@ -225,25 +251,31 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
     }
 
     private fun deleteUnreferencedFiles(candidates: Set<String>): Boolean {
+        val pending = loadPendingCleanup()
         candidates.forEach { name ->
-            if (name.endsWith(".bin")) return@forEach // ciphertext cleanup is owned by SecureRecords
+            if (name.endsWith(".bin")) {
+                // Ciphertext cleanup is owned by SecureRecords and must never be deleted here.
+                pending.remove(name)
+                return@forEach
+            }
             val file = attachmentResolver(name)
-            if (file.exists() && !file.delete()) pendingAttachmentCleanup.add(name)
-            else pendingAttachmentCleanup.remove(name)
+            if (file.exists() && !file.delete()) pending.add(name) else pending.remove(name)
         }
-        return pendingAttachmentCleanup.isEmpty()
+        savePendingCleanup(pending)
+        return pending.isEmpty()
     }
 
-    /** Retry files left after a committed delete whose physical cleanup failed. */
-    fun retryPendingCleanup(): Boolean {
-        pendingAttachmentCleanup.toList().forEach { name ->
-            val file = attachmentResolver(name)
-            if (!file.exists() || file.delete()) pendingAttachmentCleanup.remove(name)
-        }
-        return pendingAttachmentCleanup.isEmpty()
+    /** Retry files left after a committed delete; references are re-read before every deletion. */
+    suspend fun retryPendingCleanup(): Boolean {
+        val pending = loadPendingCleanup()
+        if (pending.isEmpty()) return true
+        val referenced = runCatching { referencedAttachments() }.getOrElse { return false }
+        pending.removeAll(referenced)
+        savePendingCleanup(pending)
+        return deleteUnreferencedFiles(pending)
     }
 
-    fun pendingCleanupFiles(): Set<String> = pendingAttachmentCleanup.toSet()
+    fun pendingCleanupFiles(): Set<String> = loadPendingCleanup()
 
     /**
      * Delete the row first and commit. Physical files are only candidates after the transaction,
@@ -259,8 +291,13 @@ class RecordRepository(val db: JianjiDatabase, private val attachmentResolver: (
             dao.delete(id)
             dao.clearUnusedAttachmentMetadata()
         }
-        val after = referencedAttachments()
-        deleteUnreferencedFiles(candidates - after)
+        // Persist candidates before physical cleanup so a process death cannot lose the work.
+        val pending = loadPendingCleanup().apply { addAll(candidates) }
+        savePendingCleanup(pending)
+        val after = runCatching { referencedAttachments() }.getOrElse { return@guarded false }
+        pending.removeAll(after)
+        savePendingCleanup(pending)
+        deleteUnreferencedFiles(pending)
     }
     suspend fun convert(noteId: String, date: LocalDate, append: Boolean, expectedTargetRevision: Long?, expectedSourceRevision: Long? = null): PreviewEntry = guarded { db.withTransaction {
         val all = load()
