@@ -185,7 +185,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
             if(state.active?.locked == true) InfoNote("当前内容以密文保存。插入图片会经过系统选择器，返回后需再次输入密码完成加密插入；离开应用后自动锁定。")
         }
         HorizontalDivider(color = Line)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (canOrganize) TextButton(onClick = {
                 val destination = ai.organizeDestination()
                 val entry = state.active
@@ -204,11 +204,9 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
             TextButton(onClick = {
                 if (state.active?.locked == true) state.prepareEncryptedPicturePicker()
                 onPickPicture()
-            }, enabled = !state.imageBusy && (state.active?.locked != true || state.unlocked)) { Text("＋ 插入图片") }
+            }, enabled = !state.imageBusy && (state.active?.locked != true || state.unlocked)) { Text("＋ 图片") }
             if (state.imageBusy) TextButton(onClick = state::cancelImageImport) { Text("取消导入") }
-        }
-        if (!editingChecklist) {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!editingChecklist) {
                 TextButton(onClick = { state.toggleTextSpan(true) }, enabled = !state.busy) { Text("B", style = MaterialTheme.typography.titleMedium) }
                 TextButton(onClick = { state.toggleTextSpan(false) }, enabled = !state.busy) { Text("高亮") }
                 TextButton(onClick = { state.applyParagraphStyle(TextBlockStyle.ORDERED) }, enabled = !state.busy) { Text("1. 编号") }

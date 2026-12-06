@@ -652,14 +652,9 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         val end = value.selection.max.coerceIn(0, value.text.length)
         if (start >= end) return
         val current = draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.id == id } ?: return
-        val existing = current.spans.firstOrNull { it.start == start && it.end == end }
-        val spans = if (existing == null) {
-            current.spans + TextSpan(start, end, bold = bold, highlight = !bold)
-        } else {
-            val updated = if (bold) existing.copy(bold = true) else existing.copy(highlight = true)
-            if (updated.bold && updated.highlight) current.spans - existing else current.spans - existing + updated
-        }
-        draftBlocks = draftBlocks.map { if (it.id == id) current.copy(spans = spans.sortedBy { s -> s.start }) else it }
+        val spans = if (bold) current.spans.toggleBold(start, end, current.text.length)
+        else current.spans.toggleHighlight(start, end, current.text.length)
+        draftBlocks = draftBlocks.map { if (it.id == id) current.copy(spans = spans) else it }
         changed()
     }
 
@@ -674,6 +669,8 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         if (busy) return
         val id = focusedTextId ?: draftBlocks.filterIsInstance<DocumentBlock.Text>().lastOrNull()?.id ?: return
         val current = draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.id == id } ?: return
+        // Standard note-app behavior: pressing an active paragraph style again removes it.
+        val targetStyle = if (style != TextBlockStyle.NORMAL && current.style == style) TextBlockStyle.NORMAL else style
         val value = draftValues[id]
         val start = value?.selection?.min?.coerceIn(0, current.text.length) ?: current.text.length
         val end = value?.selection?.max?.coerceIn(start, current.text.length) ?: start
@@ -685,8 +682,8 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         if (lineStart == 0 && lineEnd == current.text.length) {
             // A whole-block style still splits multi-line content into one block per paragraph so
             // editor and reader number every paragraph consistently.
-            if (!current.text.contains('\n') || style == TextBlockStyle.NORMAL) {
-                setTextStyle(id, style)
+            if (!current.text.contains('\n') || targetStyle == TextBlockStyle.NORMAL) {
+                setTextStyle(id, targetStyle)
                 return
             }
         }
@@ -699,7 +696,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         var offset = lineStart
         parts.forEachIndexed { partIndex, part ->
             val chunk = part + if (partIndex < parts.lastIndex) "\n" else ""
-            val chunkStyle = if (part.isBlank()) TextBlockStyle.NORMAL else style
+            val chunkStyle = if (part.isBlank()) TextBlockStyle.NORMAL else targetStyle
             selectedBlocks.add(
                 DocumentBlock.Text(
                     text = chunk,

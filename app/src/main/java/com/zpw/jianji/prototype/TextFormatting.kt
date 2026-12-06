@@ -4,7 +4,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import com.zpw.jianji.core.checklist.ChecklistFormatException
 import com.zpw.jianji.core.checklist.StrictJson
 import com.zpw.jianji.core.checklist.requireArray
@@ -63,8 +62,7 @@ fun DocumentBlock.Text.annotated(): AnnotatedString = buildAnnotatedString {
         addStyle(
             SpanStyle(
                 fontWeight = if (span.bold) FontWeight.Bold else null,
-                background = if (span.highlight) androidx.compose.ui.graphics.Color(0xFFFFF3B0) else androidx.compose.ui.graphics.Color.Transparent,
-                textDecoration = if (span.highlight) TextDecoration.Underline else null
+                background = if (span.highlight) androidx.compose.ui.graphics.Color(0xFFFFF3B0) else androidx.compose.ui.graphics.Color.Transparent
             ),
             span.start,
             span.end
@@ -82,7 +80,6 @@ fun DocumentBlock.Text.visualTransformation(): androidx.compose.ui.text.input.Vi
                     SpanStyle(
                         fontWeight = if (span.bold) FontWeight.Bold else null,
                         background = if (span.highlight) androidx.compose.ui.graphics.Color(0xFFFFF3B0) else androidx.compose.ui.graphics.Color.Transparent,
-                        textDecoration = if (span.highlight) TextDecoration.Underline else null,
                         fontSize = if (style == TextBlockStyle.HEADING) androidx.compose.ui.unit.TextUnit.Unspecified else androidx.compose.ui.unit.TextUnit.Unspecified,
                         fontStyle = if (style == TextBlockStyle.QUOTE) androidx.compose.ui.text.font.FontStyle.Italic else null
                     ),
@@ -100,6 +97,55 @@ fun List<TextSpan>.sliceSpans(start: Int, end: Int): List<TextSpan> = mapNotNull
     val to = minOf(span.end, end)
     if (from >= to) null else span.copy(start = from - start, end = to - start)
 }
+
+/** Toggle bold only; mixed or partial selections become fully bold, fully bold selections become plain. */
+fun List<TextSpan>.toggleBold(start: Int, end: Int, textLength: Int): List<TextSpan> =
+    toggleSpan(start, end, textLength, boldToggle = true)
+
+/** Toggle highlight only; bold is preserved independently. */
+fun List<TextSpan>.toggleHighlight(start: Int, end: Int, textLength: Int): List<TextSpan> =
+    toggleSpan(start, end, textLength, boldToggle = false)
+
+private fun List<TextSpan>.toggleSpan(
+    start: Int,
+    end: Int,
+    textLength: Int,
+    boldToggle: Boolean
+): List<TextSpan> {
+    if (start >= end || textLength <= 0) return this
+    val from = start.coerceIn(0, textLength)
+    val to = end.coerceIn(from, textLength)
+    if (from >= to) return this
+    val cuts = sortedSetOf(0, textLength, from, to)
+    forEach { cuts.add(it.start.coerceIn(0, textLength)); cuts.add(it.end.coerceIn(0, textLength)) }
+    val points = cuts.toList()
+    val segments = points.zipWithNext().filter { (a, b) -> a < b }.map { (a, b) ->
+        val covering = filter { it.start <= a && it.end >= b }
+        val oldBold = covering.any { it.bold }
+        val oldHighlight = covering.any { it.highlight }
+        val selected = a >= from && b <= to
+        Segment(a, b, oldBold, oldHighlight, selected)
+    }
+    val selectionBold = segments.filter { it.selected }.all { it.bold }
+    val selectionHighlight = segments.filter { it.selected }.all { it.highlight }
+    val targetBold = if (boldToggle) !selectionBold else selectionBold
+    val targetHighlight = if (boldToggle) selectionHighlight else !selectionHighlight
+    val rebuilt = segments.mapNotNull { segment ->
+        val bold = if (segment.selected && boldToggle) targetBold else segment.bold
+        val highlight = if (segment.selected && !boldToggle) targetHighlight else segment.highlight
+        if (!bold && !highlight) null else TextSpan(segment.start, segment.end, bold, highlight)
+    }
+    val merged = mutableListOf<TextSpan>()
+    rebuilt.forEach { span ->
+        val previous = merged.lastOrNull()
+        if (previous != null && previous.end == span.start && previous.bold == span.bold && previous.highlight == span.highlight) {
+            merged[merged.lastIndex] = previous.copy(end = span.end)
+        } else merged.add(span)
+    }
+    return merged
+}
+
+private data class Segment(val start: Int, val end: Int, val bold: Boolean, val highlight: Boolean, val selected: Boolean)
 
 /** Structured payload for formatted Text. Plain legacy Text keeps payload=NULL. */
 object TextBlockCodec {

@@ -46,6 +46,33 @@ class RichTextTest {
         } finally { db.close(); context.deleteDatabase(name) }
     }
 
+    @Test fun boldAndHighlightToggleIndependently() {
+        var spans = emptyList<TextSpan>()
+        spans = spans.toggleBold(0, 4, 10)
+        assertEquals(listOf(TextSpan(0, 4, bold = true)), spans)
+        spans = spans.toggleHighlight(2, 7, 10)
+        assertEquals(listOf(TextSpan(0, 2, bold = true), TextSpan(2, 4, bold = true, highlight = true), TextSpan(4, 7, highlight = true)), spans)
+        spans = spans.toggleBold(2, 7, 10)
+        assertEquals(listOf(TextSpan(0, 2, bold = true), TextSpan(2, 7, bold = true, highlight = true)), spans)
+        spans = spans.toggleHighlight(2, 7, 10)
+        assertEquals(listOf(TextSpan(0, 7, bold = true)), spans)
+    }
+
+    @Test fun boldPartialSelectionBecomesFullyBoldThenRemoves() {
+        val base = listOf(TextSpan(2, 5, bold = true))
+        val applied = base.toggleBold(0, 8, 10)
+        assertEquals(listOf(TextSpan(0, 8, bold = true)), applied)
+        val removed = applied.toggleBold(0, 8, 10)
+        assertTrue(removed.isEmpty())
+    }
+
+    @Test fun highlightUsesBackgroundWithoutUnderline() {
+        val annotated = DocumentBlock.Text("重点", spans = listOf(TextSpan(0, 2, highlight = true))).annotated()
+        assertEquals(1, annotated.spanStyles.size)
+        assertNull(annotated.spanStyles.single().item.textDecoration)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFF3B0), annotated.spanStyles.single().item.background)
+    }
+
     @Test fun formattingAdjustsWhenTextIsInsertedOrDeleted() {
         val spans = listOf(TextSpan(2, 5, bold = true))
         val inserted = adjustTextSpans("abcdef", "abXcdef", spans)

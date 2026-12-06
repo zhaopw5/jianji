@@ -154,6 +154,26 @@ class ChecklistEditingTest {
         } finally { db.close(); context.deleteDatabase(name) }
     }
 
+    @Test fun pressingOrderedAgainRemovesNumberingFromFocusedParagraph() = runBlocking {
+        val name = "paragraph-toggle-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("toggle", null, blocks = listOf(DocumentBlock.Text("一\n二"))), 0)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.open(saved); state.edit()
+            val id = state.active!!.document().filterIsInstance<DocumentBlock.Text>().single().id
+            state.draftValues[id] = TextFieldValue("一\n二", TextRange(0, 3))
+            state.applyParagraphStyle(TextBlockStyle.ORDERED)
+            assertEquals(listOf(TextBlockStyle.ORDERED, TextBlockStyle.ORDERED), state.draftBlocks.filterIsInstance<DocumentBlock.Text>().map { it.style })
+            state.applyParagraphStyle(TextBlockStyle.ORDERED)
+            val blocks = state.draftBlocks.filterIsInstance<DocumentBlock.Text>()
+            assertEquals(TextBlockStyle.NORMAL, blocks.first().style)
+            assertEquals(TextBlockStyle.ORDERED, blocks.last().style)
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
     @Test fun selectionEndingAtNextParagraphDoesNotFormatNextParagraph() = runBlocking {
         val name = "paragraph-boundary-${UUID.randomUUID()}.db"
         val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
