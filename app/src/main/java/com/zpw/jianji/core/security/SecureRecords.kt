@@ -2,6 +2,7 @@ package com.zpw.jianji.core.security
 
 import android.content.Context
 import com.zpw.jianji.core.database.PasswordEntity
+import com.zpw.jianji.core.repository.CleanupJournalException
 import com.zpw.jianji.core.repository.RecordRepository
 import com.zpw.jianji.core.images.LocalImages
 import com.zpw.jianji.core.export.BackupLimits
@@ -17,6 +18,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
@@ -41,6 +43,9 @@ class SecureRecords(private val context: Context, private val repository: Record
     private val unsealJournal = File(context.noBackupFilesDir, "unseal-cleanup.json")
     private val rekeyJournal = File(context.noBackupFilesDir, "rekey-cleanup.pending")
     private val cipherCleanupJournal = File(context.noBackupFilesDir, "record-images/.pending-ciphertext-cleanup.json")
+    internal var cipherCleanupJournalOverride: File? = null
+    private val activeCipherCleanupJournal: File
+        get() = cipherCleanupJournalOverride ?: cipherCleanupJournal
     suspend fun hasPassword(): Boolean = repository.db.records().password() != null
 
     suspend fun passwordHint(): String? = repository.db.records().password()?.hint
@@ -267,15 +272,21 @@ class SecureRecords(private val context: Context, private val repository: Record
         repository.db.records().password()?.let { used.add(CipherEnvelope.fromJson(JSONObject(it.verifier)).fileName) }
         File(context.noBackupFilesDir, "record-images").listFiles()?.filter { it.name.endsWith(".bin") && it.name !in used }?.forEach { check(it.delete()) { "旧密文清理失败" } }
     }
-    /** Remove only ciphertext files not referenced by any record or password verifier. */
-    suspend fun cleanupUnreferencedCiphertext(candidates: Set<String> = emptySet()): Boolean = SensitiveOperations.mutex.withLock {
+    /** Must be called before the database delete transaction for encrypted records. */
+    fun addPendingCiphertextCleanup(candidates: Set<String>) {
+        if (candidates.isEmpty()) return
         val pending = loadCipherCleanup().apply { addAll(candidates) }
         saveCipherCleanup(pending)
-        val referenced = runCatching { repository.referencedAttachments() }.getOrElse { return@withLock false }
+    }
+
+    /** Remove only ciphertext files not referenced by any record or password verifier. */
+    suspend fun cleanupUnreferencedCiphertext(): Boolean = SensitiveOperations.mutex.withLock {
+        val pending = loadCipherCleanup()
+        if (pending.isEmpty()) return@withLock true
+        val referenced = repository.referencedAttachments()
         pending.removeAll(referenced)
         saveCipherCleanup(pending)
         pending.toList().forEach { name ->
-            if (!name.endsWith(".bin")) { pending.remove(name); return@forEach }
             val file = File(context.noBackupFilesDir, "record-images/$name")
             if (!file.exists() || file.delete()) pending.remove(name)
         }
@@ -287,18 +298,48 @@ class SecureRecords(private val context: Context, private val repository: Record
 
     fun pendingCiphertextCleanup(): Set<String> = loadCipherCleanup()
 
+    private fun cipherNameOk(name: String): Boolean =
+        name.matches(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.bin"))
+
     private fun loadCipherCleanup(): LinkedHashSet<String> {
-        if (!cipherCleanupJournal.isFile) return linkedSetOf()
-        return runCatching {
-            val array = JSONArray(cipherCleanupJournal.readText())
-            linkedSetOf<String>().apply { for (i in 0 until array.length()) add(array.getString(i)) }
-        }.getOrDefault(linkedSetOf())
+        if (!activeCipherCleanupJournal.isFile) return linkedSetOf()
+        try {
+            val array = JSONArray(activeCipherCleanupJournal.readText())
+            return linkedSetOf<String>().apply {
+                for (i in 0 until array.length()) {
+                    val name = array.get(i) as? String
+                        ?: throw CleanupJournalException("密文清理日志格式异常，已停止自动清理。")
+                    if (!cipherNameOk(name)) throw CleanupJournalException("密文清理日志包含非法文件名，已停止自动清理。")
+                    add(name)
+                }
+            }
+        } catch (e: CleanupJournalException) {
+            throw e
+        } catch (e: Exception) {
+            throw CleanupJournalException("密文清理日志损坏，已停止自动清理。", e)
+        }
     }
 
     private fun saveCipherCleanup(names: Set<String>) {
-        runCatching {
-            cipherCleanupJournal.parentFile?.mkdirs()
-            cipherCleanupJournal.writeText(JSONArray(names.toList()).toString())
+        names.forEach { if (!cipherNameOk(it)) throw CleanupJournalException("拒绝写入非法密文清理候选") }
+        activeCipherCleanupJournal.parentFile?.mkdirs()
+        val temp = File(activeCipherCleanupJournal.parentFile, activeCipherCleanupJournal.name + ".tmp-${System.nanoTime()}")
+        try {
+            FileOutputStream(temp).use { output ->
+                output.write(JSONArray(names.toList()).toString().toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+            }
+            try {
+                Files.move(temp.toPath(), activeCipherCleanupJournal.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (e: AtomicMoveNotSupportedException) {
+                throw CleanupJournalException("设备不支持密文清理日志的原子写入，已保留原日志。", e)
+            }
+        } catch (e: CleanupJournalException) {
+            temp.delete()
+            throw e
+        } catch (e: Exception) {
+            temp.delete()
+            throw CleanupJournalException("密文清理日志写入失败，已保留原日志。", e)
         }
     }
 

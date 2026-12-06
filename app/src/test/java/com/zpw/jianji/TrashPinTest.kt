@@ -144,18 +144,80 @@ class TrashPinTest {
             val sealed = secure.encrypt(record, password.copyOf())
             val candidates = EncryptedPayload.parse(sealed.encryptedPayload!!).envelopes().map { it.fileName }.toSet()
             val trashed = repo.trash(sealed.id, sealed.revision)
-            assertTrue(repo.permanentlyDelete(trashed.id, trashed.revision))
+            assertTrue(repo.permanentlyDelete(trashed.id, trashed.revision) { bins -> secure.addPendingCiphertextCleanup(bins) })
             val target = File(context.noBackupFilesDir, "record-images/${candidates.first()}")
             target.delete()
             assertTrue(target.mkdir())
             File(target, "block").writeText("x")
-            assertFalse(secure.cleanupUnreferencedCiphertext(candidates))
+            assertFalse(secure.cleanupUnreferencedCiphertext())
             assertTrue("清理失败必须保留待清理状态", secure.pendingCiphertextCleanup().isNotEmpty())
             val rebuilt = SecureRecords(context, repo)
             target.deleteRecursively()
             assertTrue(rebuilt.retryPendingCiphertextCleanup())
             val verifier = CipherEnvelope.fromJson(JSONObject(db.records().password()!!.verifier)).fileName
             assertTrue("密码验证文件必须保留", File(context.noBackupFilesDir, "record-images/$verifier").isFile)
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun journalWriteFailurePreventsDatabaseDelete() = runBlocking {
+        val name = "trash-journal-fail-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val images = LocalImages(context)
+        val repo = RecordRepository(db) { images.file(it) }
+        try {
+            val token = image()
+            val saved = repo.save(PreviewEntry("note", null, blocks = listOf(DocumentBlock.Picture(token))), 0)
+            val parentFile = File(context.cacheDir, "journal-parent-${UUID.randomUUID()}")
+            parentFile.writeText("not a directory")
+            repo.cleanupJournalOverride = File(parentFile, "cleanup.json")
+            try { repo.permanentlyDelete("note", saved.revision); fail("日志写入失败时不能删库") } catch (_: Exception) { }
+            assertNotNull("日志写入失败后记录必须保留", repo.get("note"))
+            assertTrue("日志写入失败后图片必须保留", images.file(token).isFile)
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun corruptCleanupJournalIsNotTreatedAsEmpty() {
+        val name = "trash-journal-corrupt-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val images = LocalImages(context)
+        val repo = RecordRepository(db) { images.file(it) }
+        val journal = File(images.file("00000000-0000-0000-0000-000000000000.png").parentFile, ".pending-attachment-cleanup.json")
+        try {
+            journal.writeText("{broken")
+            try { repo.pendingCleanupFiles(); fail("损坏日志不能返回空集合") } catch (_: Exception) { }
+        } finally { journal.delete(); db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun corruptCipherCleanupJournalIsNotTreatedAsEmpty() {
+        val name = "trash-cipher-corrupt-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val images = LocalImages(context)
+        val repo = RecordRepository(db) { images.file(it) }
+        val secure = SecureRecords(context, repo)
+        val journal = File(context.noBackupFilesDir, "record-images/.pending-ciphertext-cleanup.json")
+        try {
+            journal.parentFile?.mkdirs()
+            journal.writeText("{broken")
+            try { secure.pendingCiphertextCleanup(); fail("损坏密文日志不能返回空集合") } catch (_: Exception) { }
+        } finally { journal.delete(); db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun encryptedDeleteWritesCipherJournalBeforeDatabaseDelete() = runBlocking {
+        val name = "trash-cipher-pre-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val images = LocalImages(context)
+        val repo = RecordRepository(db) { images.file(it) }
+        val secure = SecureRecords(context, repo)
+        val password = "test-password-123".toCharArray()
+        try {
+            secure.setup(password.copyOf())
+            val record = repo.save(PreviewEntry("note", null, blocks = listOf(DocumentBlock.Text("秘密"))), 0)
+            val sealed = secure.encrypt(record, password.copyOf())
+            val trashed = repo.trash(sealed.id, sealed.revision)
+            assertTrue(repo.permanentlyDelete(trashed.id, trashed.revision) { bins -> secure.addPendingCiphertextCleanup(bins) })
+            assertTrue("DB 删除时密文日志必须已经存在", secure.pendingCiphertextCleanup().isNotEmpty())
+            assertTrue(secure.cleanupUnreferencedCiphertext())
+            assertTrue(secure.pendingCiphertextCleanup().isEmpty())
         } finally { db.close(); context.deleteDatabase(name) }
     }
 
@@ -176,7 +238,7 @@ class TrashPinTest {
             val verifierFile = CipherEnvelope.fromJson(JSONObject(db.records().password()!!.verifier)).fileName
 
             val trashed = repo.trash(sealedOne.id, sealedOne.revision)
-            assertTrue(repo.permanentlyDelete(trashed.id, trashed.revision))
+            assertTrue(repo.permanentlyDelete(trashed.id, trashed.revision) { bins -> secure.addPendingCiphertextCleanup(bins) })
             secure.cleanupUnreferencedCiphertext()
 
             secure.unlock(repo.get(sealedTwo.id)!!, password.copyOf()).use { unlocked ->

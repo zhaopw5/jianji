@@ -485,24 +485,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         return true
     }
 
-    private fun normalizeOrderedBlocks(blocks: List<DocumentBlock>): List<DocumentBlock> = blocks.flatMap { block ->
-        if (block is DocumentBlock.Text && block.style == TextBlockStyle.ORDERED && block.text.contains('\n')) {
-            val parts = block.text.split('\n')
-            var offset = 0
-            parts.mapIndexed { index, part ->
-                val chunk = part + if (index < parts.lastIndex) "\n" else ""
-                val style = if (part.isBlank()) TextBlockStyle.NORMAL else TextBlockStyle.ORDERED
-                val result = DocumentBlock.Text(
-                    chunk,
-                    if (index == 0) block.id else UUID.randomUUID().toString(),
-                    block.spans.sliceSpans(offset, offset + chunk.length),
-                    style
-                )
-                offset += chunk.length
-                result
-            }
-        } else listOf(block)
-    }
+    private fun normalizeOrderedBlocks(blocks: List<DocumentBlock>): List<DocumentBlock> = blocks.normalizedOrderedParagraphs()
 
     private fun beginDraft(entry: PreviewEntry, reading: Boolean) {
         editorToken++; checklistController.clearUi(); if (deferredLock == null) sensitiveHidden = false; active = entry; titleState = entry.title; draftBlocks = normalizeOrderedBlocks(entry.document().withTextSlots()); draftValues.clear()
@@ -532,13 +515,13 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             finally { busy = false; runDeferredLockIfReady(); runPendingOpenIfReady() }
         }
     }
-    private fun cleanupCandidates(entry: PreviewEntry): Set<String> =
-        if (entry.locked) runCatching {
-            com.zpw.jianji.core.security.EncryptedPayload.parse(requireNotNull(entry.encryptedPayload)).envelopes().map { it.fileName }.toSet()
-        }.getOrDefault(emptySet()) else emptySet()
-
     fun refreshCleanupStatus() {
-        cleanupPending = repository.pendingCleanupFiles().isNotEmpty() || secure.pendingCiphertextCleanup().isNotEmpty()
+        try {
+            cleanupPending = repository.pendingCleanupFiles().isNotEmpty() || secure.pendingCiphertextCleanup().isNotEmpty()
+        } catch (e: Exception) {
+            cleanupPending = true
+            cleanupStatus = "清理日志异常：${e.message ?: "读取失败"}。已停止自动删除，请重试或联系维护者。"
+        }
     }
 
     fun retryPendingCleanup() {
@@ -546,12 +529,17 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         cleanupBusy = true
         cleanupStatus = null
         viewModelScope.launch {
-            val imageOk = withContext(Dispatchers.IO) { repository.retryPendingCleanup() }
-            val cipherOk = withContext(Dispatchers.IO) { secure.retryPendingCiphertextCleanup() }
-            refreshCleanupStatus()
-            cleanupBusy = false
-            cleanupStatus = if (imageOk && cipherOk) "附件清理已完成"
-            else "仍有附件/密文无法清理，任务已保留，可稍后重试"
+            try {
+                val imageOk = withContext(Dispatchers.IO) { repository.retryPendingCleanup() }
+                val cipherOk = withContext(Dispatchers.IO) { secure.retryPendingCiphertextCleanup() }
+                cleanupStatus = if (imageOk && cipherOk) "附件清理已完成"
+                else "仍有附件/密文无法清理，任务已保留，可稍后重试"
+            } catch (e: Exception) {
+                cleanupStatus = "清理未完成：${e.message ?: "日志或引用读取失败"}；已保留安全状态，可稍后重试。"
+            } finally {
+                cleanupBusy = false
+                refreshCleanupStatus()
+            }
         }
     }
 
@@ -561,9 +549,10 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         busy = true; lastError = null
         viewModelScope.launch {
             try { writes.withLock {
-                val cipherCandidates = cleanupCandidates(entry)
-                val filesClean = withContext(Dispatchers.IO) { repository.permanentlyDelete(entry.id, entry.revision) }
-                val cipherClean = runCatching { withContext(Dispatchers.IO) { secure.cleanupUnreferencedCiphertext(cipherCandidates) } }.getOrDefault(false)
+                val filesClean = withContext(Dispatchers.IO) {
+                    repository.permanentlyDelete(entry.id, entry.revision) { bins -> secure.addPendingCiphertextCleanup(bins) }
+                }
+                val cipherClean = runCatching { withContext(Dispatchers.IO) { secure.cleanupUnreferencedCiphertext() } }.getOrDefault(false)
                 entries.removeAll { it.id == entry.id }; active = null; page = Page.HOME; persistPreferences(null)
                 refreshCleanupStatus()
                 if (!filesClean || !cipherClean) lastError = "记录已删除，附件清理待完成；可稍后在数据管理中重试。"
@@ -592,9 +581,10 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     fun permanentlyDeleteFromTrash(entry: PreviewEntry) {
         viewModelScope.launch {
             try {
-                val cipherCandidates = cleanupCandidates(entry)
-                val filesClean = withContext(Dispatchers.IO) { repository.permanentlyDelete(entry.id, entry.revision) }
-                val cipherClean = runCatching { withContext(Dispatchers.IO) { secure.cleanupUnreferencedCiphertext(cipherCandidates) } }.getOrDefault(false)
+                val filesClean = withContext(Dispatchers.IO) {
+                    repository.permanentlyDelete(entry.id, entry.revision) { bins -> secure.addPendingCiphertextCleanup(bins) }
+                }
+                val cipherClean = runCatching { withContext(Dispatchers.IO) { secure.cleanupUnreferencedCiphertext() } }.getOrDefault(false)
                 load()
                 refreshCleanupStatus()
                 if (!filesClean || !cipherClean) lastError = "记录已删除，附件清理待完成；可稍后重试。"

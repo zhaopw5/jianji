@@ -5,6 +5,10 @@ import androidx.room.withTransaction
 import com.zpw.jianji.core.database.*
 import com.zpw.jianji.prototype.*
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.time.LocalDate
 import java.util.UUID
@@ -19,6 +23,7 @@ import com.zpw.jianji.core.checklist.ChecklistDocumentRules
 
 class RecordConflictException : Exception("记录已变化，请重新打开后重试")
 class RecordStorageException(cause: Throwable? = null) : Exception("保存失败，请保留当前内容并重试", cause)
+class CleanupJournalException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 internal fun requireRestoreTextCapacity(
     records: List<PreviewEntry>,
@@ -31,9 +36,9 @@ class RecordRepository(
     val db: JianjiDatabase,
     private val attachmentResolver: (String) -> File
 ) {    private val dao get() = db.records()
-    private val cleanupJournal: File by lazy {
-        File(attachmentResolver("00000000-0000-0000-0000-000000000000.png").parentFile, ".pending-attachment-cleanup.json")
-    }
+    internal var cleanupJournalOverride: File? = null
+    private val cleanupJournal: File
+        get() = cleanupJournalOverride ?: File(attachmentResolver("00000000-0000-0000-0000-000000000000.png").parentFile, ".pending-attachment-cleanup.json")
     /** Decode one persisted block. Unknown or conflicting field combinations fail closed instead of becoming empty Text. */
     private fun BlockEntity.toBlock(): DocumentBlock = when {
         payload != null -> {
@@ -224,23 +229,47 @@ class RecordRepository(
     } }
     private fun loadPendingCleanup(): LinkedHashSet<String> {
         if (!cleanupJournal.isFile) return linkedSetOf()
-        return runCatching {
+        try {
             val array = org.json.JSONArray(cleanupJournal.readText())
-            linkedSetOf<String>().apply {
-                for (i in 0 until array.length()) add(array.getString(i))
+            return linkedSetOf<String>().apply {
+                for (i in 0 until array.length()) {
+                    val name = array.get(i) as? String
+                        ?: throw CleanupJournalException("附件清理日志格式异常，已停止自动清理。")
+                    if (!BackupLimits.safeImage(name)) {
+                        throw CleanupJournalException("附件清理日志包含非法文件名，已停止自动清理。")
+                    }
+                    add(name)
+                }
             }
-        }.getOrDefault(linkedSetOf())
+        } catch (e: CleanupJournalException) {
+            throw e
+        } catch (e: Exception) {
+            throw CleanupJournalException("附件清理日志损坏，已停止自动清理，请重试或联系维护者。", e)
+        }
     }
 
     private fun savePendingCleanup(names: Set<String>) {
-        runCatching {
-            cleanupJournal.parentFile?.mkdirs()
-            val temp = File(cleanupJournal.parentFile, cleanupJournal.name + ".tmp")
-            temp.writeText(org.json.JSONArray(names.toList()).toString())
-            if (!temp.renameTo(cleanupJournal)) {
-                cleanupJournal.writeText(temp.readText())
-                temp.delete()
+        cleanupJournal.parentFile?.mkdirs()
+        names.forEach { name ->
+            if (!BackupLimits.safeImage(name)) throw CleanupJournalException("拒绝写入非法附件清理候选")
+        }
+        val temp = File(cleanupJournal.parentFile, cleanupJournal.name + ".tmp-${System.nanoTime()}")
+        try {
+            FileOutputStream(temp).use { output ->
+                output.write(org.json.JSONArray(names.toList()).toString().toByteArray(Charsets.UTF_8))
+                output.fd.sync()
             }
+            try {
+                Files.move(temp.toPath(), cleanupJournal.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } catch (e: AtomicMoveNotSupportedException) {
+                throw CleanupJournalException("设备不支持附件清理日志的原子写入，已保留原日志。", e)
+            }
+        } catch (e: CleanupJournalException) {
+            temp.delete()
+            throw e
+        } catch (e: Exception) {
+            temp.delete()
+            throw CleanupJournalException("附件清理日志写入失败，已保留原日志。", e)
         }
     }
 
@@ -253,13 +282,10 @@ class RecordRepository(
     private fun deleteUnreferencedFiles(candidates: Set<String>): Boolean {
         val pending = loadPendingCleanup()
         candidates.forEach { name ->
-            if (name.endsWith(".bin")) {
-                // Ciphertext cleanup is owned by SecureRecords and must never be deleted here.
-                pending.remove(name)
-                return@forEach
+            if (!name.endsWith(".bin")) {
+                val file = attachmentResolver(name)
+                if (!file.exists() || file.delete()) pending.remove(name) else pending.add(name)
             }
-            val file = attachmentResolver(name)
-            if (file.exists() && !file.delete()) pending.add(name) else pending.remove(name)
         }
         savePendingCleanup(pending)
         return pending.isEmpty()
@@ -269,7 +295,7 @@ class RecordRepository(
     suspend fun retryPendingCleanup(): Boolean {
         val pending = loadPendingCleanup()
         if (pending.isEmpty()) return true
-        val referenced = runCatching { referencedAttachments() }.getOrElse { return false }
+        val referenced = referencedAttachments()
         pending.removeAll(referenced)
         savePendingCleanup(pending)
         return deleteUnreferencedFiles(pending)
@@ -278,22 +304,32 @@ class RecordRepository(
     fun pendingCleanupFiles(): Set<String> = loadPendingCleanup()
 
     /**
-     * Delete the row first and commit. Physical files are only candidates after the transaction,
-     * so a rollback cannot leave a live record with missing attachments. Cleanup failure is
-     * retained in [pendingAttachmentCleanup] for an explicit retry.
+     * Persist both ordinary and ciphertext candidates before deleting the database row. A journal
+     * write failure leaves the record untouched. Cleanup is retried after commit and never relies
+     * on an in-memory list.
      */
-    suspend fun permanentlyDelete(id: String, expectedRevision: Long): Boolean = guarded {
-        var candidates: Set<String> = emptySet()
+    suspend fun permanentlyDelete(
+        id: String,
+        expectedRevision: Long,
+        prepareCiphertext: ((Set<String>) -> Unit)? = null
+    ): Boolean = guarded {
+        val old = load().find { it.id == id } ?: throw RecordConflictException()
+        if (old.revision != expectedRevision) throw RecordConflictException()
+        val refs = refsOf(old)
+        val ordinary = refs.filterNot { it.endsWith(".bin") }
+        val ciphertext = refs.filter { it.endsWith(".bin") }.toSet()
+        if (ciphertext.isNotEmpty() && prepareCiphertext == null) {
+            throw CleanupJournalException("删除加密记录前缺少密文清理日志调度")
+        }
+        val pending = loadPendingCleanup().apply { addAll(ordinary) }
+        savePendingCleanup(pending)
+        prepareCiphertext?.invoke(ciphertext)
         db.withTransaction {
-            val old = load().find { it.id == id } ?: throw RecordConflictException()
-            if (old.revision != expectedRevision) throw RecordConflictException()
-            candidates = refsOf(old)
+            val current = load().find { it.id == id } ?: throw RecordConflictException()
+            if (current.revision != expectedRevision) throw RecordConflictException()
             dao.delete(id)
             dao.clearUnusedAttachmentMetadata()
         }
-        // Persist candidates before physical cleanup so a process death cannot lose the work.
-        val pending = loadPendingCleanup().apply { addAll(candidates) }
-        savePendingCleanup(pending)
         val after = runCatching { referencedAttachments() }.getOrElse { return@guarded false }
         pending.removeAll(after)
         savePendingCleanup(pending)
