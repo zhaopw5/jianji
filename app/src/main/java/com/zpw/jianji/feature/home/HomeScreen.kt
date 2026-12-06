@@ -291,7 +291,8 @@ private fun cardTimestamp(entry: PreviewEntry, today: LocalDate): String {
         day == today -> "今天 · "
         else -> ""
     }
-    return prefix + day.format(DateTimeFormatter.ofPattern("MM月dd日 HH:mm", Locale.CHINA))
+    return prefix + day.format(DateTimeFormatter.ofPattern("MM月dd日", Locale.CHINA)) +
+        " " + instant.format(DateTimeFormatter.ofPattern("HH:mm", Locale.CHINA))
 }
 
 @Composable
