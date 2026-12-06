@@ -578,6 +578,19 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             finally { busy = false; runDeferredLockIfReady(); runPendingOpenIfReady() }
         }
     }
+    fun trashEntry(entry: PreviewEntry) {
+        if (busy) return
+        busy = true; lastError = null
+        viewModelScope.launch {
+            try { writes.withLock {
+                withContext(Dispatchers.IO) { repository.trash(entry.id, entry.revision) }
+                entries.removeAll { it.id == entry.id }
+                if (active?.id == entry.id) { active = null; page = Page.HOME; persistPreferences(null) }
+            } } catch (_: Exception) { lastError = "放入回收站未完成，请重试。" }
+            finally { busy = false; runDeferredLockIfReady(); runPendingOpenIfReady() }
+        }
+    }
+
     fun restoreFromTrash(entry: PreviewEntry) {
         viewModelScope.launch {
             try { withContext(Dispatchers.IO) { repository.restoreFromTrash(entry.id, entry.revision) }; load() }
