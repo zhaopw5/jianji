@@ -435,6 +435,10 @@ Room 3→4 把置顶、回收站、密码提示一次迁移完，旧行默认不
 - UI 禁用按钮只是体验层，数据安全必须由 Repository/SecureRecords 的锁保证。
 - 有序编号的“空行”要区分 NORMAL（跳过不中断）与其他样式（中断），否则标题/引用会被错误跨越。
 
+### 0.7.1 迁移热修复经验
+
+Room 版本升到 4 后，生产 factory 只注册到 2→3 仍能编译、单测也可能通过，但真实 schema 3 数据库无法打开。必须把生产数据库创建收敛到一个入口 `JianjiDatabase.open`，并让迁移测试使用同一入口；测试不能自己注册迁移，否则会掩盖 factory 漏项。启动失败日志只记录异常类型/堆栈，不能包含正文、密码、Key、密钥或提示。
+
 ## 任务 12-R、13-R、15-R：快照、刷新与 Unicode
 
 AI 预览最容易出现“旧结果覆盖新草稿”：不能只比对当前页面是否还是同一条记录。请求前先 `persistNow()` 保存草稿，并冻结 entryId、revision、localVersion、正文快照和连接快照；保存时这五项任一变化都拒绝。API Key 只留在 ViewModel 的私有 pending 配置中，Compose 只拿 endpoint/协议/模型。正文提取必须由服务和 UI 共用 `organizeSourceText()`，否则空 Text 块或图片位置会让发送内容与保存的 sourceText 不一致。

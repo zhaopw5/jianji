@@ -11,15 +11,16 @@
 | 强制全量单元测试 | **47 个测试类 / 212 用例，212/212 通过，0 失败** |
 | Lint | **0 errors / 6 warnings / 3 hints** |
 | Debug APK | **BUILD SUCCESSFUL** |
-| 版本 | versionCode **13**，versionName **0.7.0-preview** |
-| APK | `dist/jianji-0.7.0-preview-debug.apk` |
-| 大小 | **27,607,732 字节** |
-| SHA-256 | **`043CCFABFB17CB8E59CB9E653F0DC4A60D2CB6CCB7488A42CCF530B065B8EFB1`** |
+| 版本 | versionCode **14**，versionName **0.7.1-preview** |
+| APK | `dist/jianji-0.7.1-preview-debug.apk` |
+| 大小 | **27,342,445 字节** |
+| SHA-256 | **`EA2E241EFECE84D582AAC92EE360502622963331A2087EDE073755D736E8AC6D`** |
 | 签名证书 SHA-256 | **`673ed9c2a6ec675610f57a719a344e4cf98b4b203484530dbfed98fcfb557df5`**（与 0.6.1 旧 APK 相同） |
 | applicationId | `com.zpw.jianji` |
 
 ## 覆盖范围
 
+- 0.7.1 迁移热修复：生产 `JianjiDatabase.open` 注册 3→4；真实 schema 3 旧数据迁移；factory 与测试共用入口。
 - 27-R4：清理日志进程级互斥、密文/普通分离、UI 串行；并发删除/重试候选保护；空白样式编号边界。
 - 27-R3：清理日志先写后删/原子持久化/损坏检测/重试引用检查；旧版多行 ORDERED 阅读与编辑统一编号。
 - 27-R2：持久化附件/密文清理与重试、跨重启恢复；多段有序编号边界；BackupEngine 14 张图片完整恢复到新 Room。
