@@ -105,6 +105,18 @@ class ChecklistEditingTest {
         assertEquals(listOf(1, 2, 3, 4), legacy.indices.map { orderedNumberAt(legacy, it) })
         val withBlank = listOf(DocumentBlock.Text("一\n\n二", style = TextBlockStyle.ORDERED)).normalizedOrderedParagraphs()
         assertEquals(listOf(1, null, 2), withBlank.indices.map { orderedNumberAt(withBlank, it) })
+        val blankHeading = listOf(
+            DocumentBlock.Text("一", style = TextBlockStyle.ORDERED),
+            DocumentBlock.Text(" ", style = TextBlockStyle.HEADING),
+            DocumentBlock.Text("二", style = TextBlockStyle.ORDERED)
+        )
+        assertEquals(listOf(1, null, 1), blankHeading.indices.map { orderedNumberAt(blankHeading, it) })
+        val blankQuote = listOf(
+            DocumentBlock.Text("一", style = TextBlockStyle.ORDERED),
+            DocumentBlock.Text(" ", style = TextBlockStyle.QUOTE),
+            DocumentBlock.Text("二", style = TextBlockStyle.ORDERED)
+        )
+        assertEquals(listOf(1, null, 1), blankQuote.indices.map { orderedNumberAt(blankQuote, it) })
         val interrupted = listOf(
             DocumentBlock.Text("一", style = TextBlockStyle.ORDERED),
             DocumentBlock.Text("普通", style = TextBlockStyle.NORMAL),

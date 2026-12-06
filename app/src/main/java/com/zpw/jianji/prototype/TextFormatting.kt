@@ -218,8 +218,9 @@ fun orderedNumberAt(blocks: List<DocumentBlock>, index: Int): Int? {
     var number = 1
     for (i in index - 1 downTo 0) {
         val previous = blocks[i] as? DocumentBlock.Text ?: break
-        if (previous.text.isBlank()) continue
+        if (previous.text.isBlank() && previous.style == TextBlockStyle.NORMAL) continue
         if (previous.style != TextBlockStyle.ORDERED) break
+        if (previous.text.isBlank()) continue
         number++
     }
     return number
