@@ -113,6 +113,14 @@ class RichTextTest {
         assertFalse(html.contains("<script>alert"))
     }
 
+    @Test fun textColorRoundTripsAndIsAppliedToSpanStyle() {
+        val block = DocumentBlock.Text("彩色", spans = listOf(TextSpan(0, 2, color = "#C0392B")))
+        val decoded = TextBlockCodec.decode(TextBlockCodec.encode(block), block.id, block.text)
+        assertEquals("#C0392B", decoded.spans.single().color)
+        val styled = decoded.annotated().spanStyles.single()
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFC0392B), styled.item.color)
+    }
+
     @Test fun codecAcceptsTwoThousandSpansAndRejectsMore() {
         val text = "a".repeat(2000)
         val spans = (0 until 2000).map { TextSpan(it, it + 1, bold = true) }
@@ -128,9 +136,10 @@ class RichTextTest {
         val valid = TextBlockCodec.encode(DocumentBlock.Text(text, spans = listOf(TextSpan(0, 1, bold = true))))
         fun rejected(raw: String) { try { TextBlockCodec.decode(raw, "id", text); fail("非法格式必须拒绝：$raw") } catch (_: Exception) { } }
         rejected(valid.replace("\"kind\":\"text\"", "\"kind\":\"text\",\"kind\":\"text\""))
-        rejected(valid.replace("\"version\":1", "\"version\":1,\"version\":1"))
+        rejected(valid.replace("\"version\":2", "\"version\":2,\"version\":2"))
         rejected(valid.replace("\"start\":0", "\"start\":\"0\""))
         rejected(valid.replace("\"bold\":true", "\"bold\":1"))
+        rejected(valid.replace("\"color\":null", "\"color\":123"))
         rejected(valid.replace("\"end\":1", "\"end\":99"))
         try { TextBlockCodec.encode(DocumentBlock.Text("abc", spans = listOf(TextSpan(2, 9)))); fail("越界 span 不能 encode") } catch (_: Exception) { }
     }

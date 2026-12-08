@@ -138,6 +138,30 @@ class ChecklistEditingTest {
         } finally { db.close(); context.deleteDatabase(name) }
     }
 
+    @Test fun textColorAppliesToTypingAndSelection() = runBlocking {
+        val name = "typing-color-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("typing-color", null, blocks = listOf(DocumentBlock.Text(""))), 0)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.open(saved); state.edit()
+            val id = state.active!!.document().filterIsInstance<DocumentBlock.Text>().single().id
+            state.draftValues[id] = TextFieldValue("", TextRange(0))
+            state.toggleTextColor("#C0392B")
+            state.updateText(id, TextFieldValue("红", TextRange(1)))
+            assertEquals("#C0392B", state.draftBlocks.filterIsInstance<DocumentBlock.Text>().single().spans.single { it.start == 0 }.color)
+            state.toggleTextColor(null)
+            state.toggleTextColor("#2F6F9F")
+            state.draftValues[id] = TextFieldValue("红色", TextRange(0, 2))
+            state.toggleTextColor("#2F6F9F")
+            assertEquals("#2F6F9F", state.draftBlocks.filterIsInstance<DocumentBlock.Text>().single().spans.single().color)
+            state.toggleTextColor(null)
+            assertTrue(state.draftBlocks.filterIsInstance<DocumentBlock.Text>().single().spans.none { it.color != null })
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
     @Test fun legacyMultilineOrderedBlocksReadAsConsecutiveNumbers() {
         val legacy = listOf(
             DocumentBlock.Text("甲\n乙\n丙", style = TextBlockStyle.ORDERED),

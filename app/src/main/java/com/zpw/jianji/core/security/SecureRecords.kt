@@ -67,7 +67,11 @@ class SecureRecords(private val context: Context, private val repository: Record
         val bytes = crypto.decryptBytes(CipherEnvelope.fromJson(JSONObject(verifier.verifier)), password, "password-verifier", 128)
         try { check(String(bytes, Charsets.UTF_8) == markerText) } finally { bytes.fill(0) }
     }
-    private fun document(record: PreviewEntry): ByteArray = JSONObject().put("title", record.title).put("blocks", JSONArray().apply {
+    private fun documentVersion(record: PreviewEntry): Int =
+        if (record.document().filterIsInstance<DocumentBlock.Text>().any { block -> block.spans.any { it.color != null } }) 4
+        else if (record.document().filterIsInstance<DocumentBlock.Text>().any { it.hasFormatting() }) 3
+        else if (record.document().any { it is DocumentBlock.Checklist }) 2 else 1
+    private fun document(record: PreviewEntry, version: Int = documentVersion(record)): ByteArray = JSONObject().put("title", record.title).put("blocks", JSONArray().apply {
         record.document().forEach { b -> put(JSONObject().put("id", b.id).apply {
             when (b) {
                 is DocumentBlock.Text -> {
@@ -76,8 +80,10 @@ class SecureRecords(private val context: Context, private val repository: Record
                         put("style", b.style.name)
                         put("spans", JSONArray().apply {
                             b.spans.forEach { span ->
-                                put(JSONObject().put("start", span.start).put("end", span.end)
-                                    .put("bold", span.bold).put("highlight", span.highlight))
+                                val item = JSONObject().put("start", span.start).put("end", span.end)
+                                    .put("bold", span.bold).put("highlight", span.highlight)
+                                if (version >= 4) item.put("color", span.color ?: JSONObject.NULL)
+                                put(item)
                             }
                         })
                     }
@@ -116,8 +122,7 @@ class SecureRecords(private val context: Context, private val repository: Record
         BackupLimits.validateRecord(plain)
         ChecklistDocumentRules.validate(plain)
         document(plain).fill(0)
-        val documentVersion = if (plain.document().filterIsInstance<DocumentBlock.Text>().any { it.hasFormatting() }) 3
-        else if (plain.document().any { it is DocumentBlock.Checklist }) 2 else 1
+        val documentVersion = documentVersion(plain)
         val generated = mutableListOf<CipherEnvelope>()
         try {
             val pictures = plain.document().filterIsInstance<DocumentBlock.Picture>().map { it.fileName }.distinct().map { token ->
@@ -174,8 +179,13 @@ class SecureRecords(private val context: Context, private val repository: Record
                             val spans = rich.getJSONArray("spans")
                             val ranges = (0 until spans.length()).map { index ->
                                 val span = spans.getJSONObject(index)
-                                require(span.keys().asSequence().toSet() == setOf("start", "end", "bold", "highlight"))
-                                val range = TextSpan(span.getInt("start"), span.getInt("end"), span.getBoolean("bold"), span.getBoolean("highlight"))
+                                val expected = if (payload.version >= 4) setOf("start", "end", "bold", "highlight", "color")
+                                else setOf("start", "end", "bold", "highlight")
+                                require(span.keys().asSequence().toSet() == expected)
+                                val range = TextSpan(
+                                    span.getInt("start"), span.getInt("end"), span.getBoolean("bold"), span.getBoolean("highlight"),
+                                    color = if (payload.version >= 4) span.optString("color").takeIf { it.isNotBlank() && it != "null" } else null
+                                )
                                 require(range.end <= text.length) { "文本格式越界" }
                                 range
                             }

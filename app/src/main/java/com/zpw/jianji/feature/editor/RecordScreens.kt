@@ -46,6 +46,8 @@ import com.zpw.jianji.core.text.CharacterCount
 import android.content.Intent
 import kotlinx.coroutines.launch
 
+private val EditorTextColors = listOf("#C0392B", "#D68910", "#2E7D5B", "#2F6F9F", "#7B5EA7", "#5D4037")
+
 /** Gate every sensitive record page before any title/body/picture is composed. */
 @Composable
 fun SensitiveContentGate(hidden: Boolean, content: @Composable () -> Unit) {
@@ -78,6 +80,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
     var aiConfirmedDestination by remember { mutableStateOf<String?>(null) }
     var aiConsentSnapshot by remember { mutableStateOf<com.zpw.jianji.core.ai.AiOrganizeConsent?>(null) }
     var aiNotice by remember { mutableStateOf<String?>(null) }
+    var colorMenu by remember { mutableStateOf(false) }
     val canOrganize = state.active?.date == null && state.active?.locked != true &&
         state.draftBlocks.none { it is DocumentBlock.Checklist } && !state.busy && !state.imageBusy &&
         !ai.organizeBusy
@@ -206,6 +209,33 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                     contentPadding = PaddingValues(horizontal = 6.dp),
                     modifier = Modifier.background(if (state.typingHighlight) Mist else Color.Transparent, RoundedCornerShape(8.dp))
                 ) { Text("高亮") }
+                Box {
+                    TextButton(
+                        onClick = { colorMenu = true },
+                        enabled = !state.busy,
+                        contentPadding = PaddingValues(horizontal = 6.dp),
+                        modifier = Modifier.background(if (state.typingColor != null) Mist else Color.Transparent, RoundedCornerShape(8.dp))
+                    ) {
+                        Text("A", fontWeight = FontWeight.Bold,
+                            color = state.typingColor?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: Ink)
+                    }
+                    DropdownMenu(expanded = colorMenu, onDismissRequest = { colorMenu = false }) {
+                        DropdownMenuItem(text = { Text("字体颜色", style = MaterialTheme.typography.labelSmall, color = Muted) }, onClick = { colorMenu = false })
+                        EditorTextColors.forEach { hex ->
+                            DropdownMenuItem(
+                                text = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(16.dp).background(Color(android.graphics.Color.parseColor(hex)), RoundedCornerShape(8.dp)))
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(hex)
+                                    }
+                                },
+                                onClick = { colorMenu = false; state.toggleTextColor(hex) }
+                            )
+                        }
+                        DropdownMenuItem(text = { Text("默认颜色") }, onClick = { colorMenu = false; state.toggleTextColor(null) })
+                    }
+                }
                 TextButton(onClick = { state.applyParagraphStyle(TextBlockStyle.ORDERED) }, enabled = !state.busy, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("1. 编号") }
                 TextButton(onClick = { state.applyParagraphStyle(TextBlockStyle.QUOTE) }, enabled = !state.busy, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("引用") }
                 TextButton(onClick = { state.applyParagraphStyle(TextBlockStyle.HEADING) }, enabled = !state.busy, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("节标题") }
