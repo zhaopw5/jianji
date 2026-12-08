@@ -1,5 +1,6 @@
 package com.zpw.jianji.feature.checklist
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -10,9 +11,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -116,14 +121,23 @@ private fun ChecklistGroupEditor(
                 decorationBox = { inner -> Box { if (group.title.isEmpty()) Text("分组名称", color = Muted, style = MaterialTheme.typography.titleMedium); inner() } }
             )
             Box {
-                TextButton(onClick = { colorMenu = true }, enabled = enabled, modifier = Modifier.testTag("checklist-group-color-${group.id}")) {
-                    Box(
-                        Modifier.size(16.dp)
-                            .background(checklistGroupColor(group), CircleShape)
-                            .border(1.dp, Muted, CircleShape)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text("颜色", style = MaterialTheme.typography.labelMedium)
+                IconButton(
+                    onClick = { colorMenu = true },
+                    enabled = enabled,
+                    modifier = Modifier.size(40.dp).testTag("checklist-group-color-${group.id}")
+                        .semantics { contentDescription = "选择分组颜色" }
+                ) {
+                    Canvas(Modifier.size(26.dp)) {
+                        val radius = size.minDimension / 2f
+                        drawCircle(
+                            brush = Brush.sweepGradient(
+                                listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
+                            ),
+                            radius = radius
+                        )
+                        drawCircle(Color.White, radius = radius * 0.28f)
+                        drawCircle(Muted, radius = radius, style = Stroke(1.dp.toPx()))
+                    }
                 }
                 DropdownMenu(expanded = colorMenu, onDismissRequest = { colorMenu = false }) {
                     DropdownMenuItem(

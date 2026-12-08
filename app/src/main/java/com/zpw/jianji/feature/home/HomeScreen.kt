@@ -300,7 +300,12 @@ private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit,
                 Text("确认永久删除", color = MaterialTheme.colorScheme.error)
             }
         },
-        dismissButton = { TextButton(onClick = { confirmPermanentDelete = false }) { Text("取消") } }
+        dismissButton = {
+            Row {
+                TextButton(onClick = { confirmPermanentDelete = false }) { Text("取消") }
+                TextButton(onClick = { confirmPermanentDelete = false; onTrash() }) { Text("放入回收站") }
+            }
+        }
     )
 }
 
