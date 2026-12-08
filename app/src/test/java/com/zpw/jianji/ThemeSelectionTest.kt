@@ -2,6 +2,8 @@ package com.zpw.jianji
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.zpw.jianji.ui.ColorButtonStyle
+import com.zpw.jianji.ui.ColorButtonStyleState
 import com.zpw.jianji.ui.JianjiThemeChoice
 import com.zpw.jianji.ui.JianjiThemeState
 import org.junit.Assert.assertEquals
@@ -25,6 +27,17 @@ class ThemeSelectionTest {
             assertTrue(JianjiThemeChoice.entries.map { it.paper }.distinct().size == JianjiThemeChoice.entries.size)
         } finally {
             JianjiThemeState.select(context, JianjiThemeChoice.PINE)
+        }
+    }
+
+    @Test fun colorButtonStylePersistsAndCanBeReloaded() {
+        try {
+            ColorButtonStyleState.select(context, ColorButtonStyle.BAR)
+            assertEquals(ColorButtonStyle.BAR, ColorButtonStyleState.style)
+            ColorButtonStyleState.load(context)
+            assertEquals(ColorButtonStyle.BAR, ColorButtonStyleState.style)
+        } finally {
+            ColorButtonStyleState.select(context, ColorButtonStyle.WHEEL)
         }
     }
 }

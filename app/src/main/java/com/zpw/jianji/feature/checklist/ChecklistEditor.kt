@@ -1,6 +1,5 @@
 package com.zpw.jianji.feature.checklist
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -11,10 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -128,21 +125,10 @@ private fun ChecklistGroupEditor(
                     modifier = Modifier.size(34.dp).testTag("checklist-group-color-${group.id}")
                         .semantics { contentDescription = "选择分组颜色" }
                 ) {
-                    Canvas(Modifier.size(22.dp)) {
-                        val radius = size.minDimension / 2f
-                        drawCircle(
-                            brush = Brush.sweepGradient(
-                                listOf(
-                                    Color(0xFFE8C7C4), Color(0xFFEADDBE), Color(0xFFC9DCCB),
-                                    Color(0xFFC7D7E4), Color(0xFFD8CCE3), Color(0xFFE8C7C4)
-                                )
-                            ),
-                            radius = radius,
-                            alpha = 0.82f
-                        )
-                        drawCircle(Paper.copy(alpha = 0.9f), radius = radius * 0.22f)
-                        drawCircle(Line.copy(alpha = 0.9f), radius = radius, style = Stroke(0.8.dp.toPx()))
-                    }
+                    com.zpw.jianji.ui.ColorButtonIcon(
+                        com.zpw.jianji.ui.ColorButtonStyleState.style,
+                        Modifier.size(22.dp)
+                    )
                 }
                 DropdownMenu(expanded = colorMenu, onDismissRequest = { colorMenu = false }) {
                     DropdownMenuItem(

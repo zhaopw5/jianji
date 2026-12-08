@@ -60,6 +60,26 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
             }
         }
         HorizontalDivider()
+        Text("分组颜色按钮", style = MaterialTheme.typography.titleLarge)
+        Text("选择编辑待办时右上角的颜色按钮样式", color = Muted)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ColorButtonStyle.entries.forEach { style ->
+                val selected = ColorButtonStyleState.style == style
+                val shape = RoundedCornerShape(12.dp)
+                Column(
+                    Modifier.weight(1f).clip(shape).background(Mist)
+                        .border(if (selected) 2.dp else 1.dp, if (selected) Pine else Line, shape)
+                        .clickable { ColorButtonStyleState.select(context, style) }
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    ColorButtonIcon(style, Modifier.size(28.dp))
+                    Text(if (selected) "✓ ${style.label}" else style.label, style = MaterialTheme.typography.bodySmall, color = Ink, maxLines = 1)
+                }
+            }
+        }
+        HorizontalDivider()
         Text("关于简记", style = MaterialTheme.typography.titleLarge)
         Text("记录日常，也留住偶然的念头。", color = Muted)
         InfoNote("日记与随手记的文字、图片自动保存到本机。已支持完整 JSON 备份恢复与可读导出；已支持逐条加密；AI 对话历史仍仅本次运行保留。")
