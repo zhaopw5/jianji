@@ -184,10 +184,10 @@ ALTER TABLE BlockEntity ADD COLUMN payload TEXT
 
 | 项目 | 结果 |
 |---|---|
-| 全量单元测试 | 47 类 / 212 用例，212 通过，0 失败 |
-| Lint | 0 errors / 6 warnings / 3 hints（既有提示） |
+| 全量单元测试 | 47 类 / 217 用例，217 通过，0 失败 |
+| Lint | 0 errors / 8 warnings / 3 hints（含既有提示） |
 | `assembleDebug` | BUILD SUCCESSFUL |
-| APK | `dist/jianji-0.7.1-preview-debug.apk`，27,358,248 字节，SHA-256 `C12BB475B0685AB4C05E6DDC38ED6027A199221E068BD604BAE7DD2C14C7B03E`；versionCode 14 |
+| APK | `dist/jianji-0.7.6-preview-debug.apk`，28,053,114 字节，SHA-256 `607F81F3F7DFD95E268A8DF52D6CFD720AA7AF296E7CFD2E4D3F1B35263E5B91`；versionCode 19 |
 | 签名 | 沿用既有 `.tools/android-user/debug.keystore`，未改动 |
 | 设备测试 | **未执行**；无真机 |
 | KDF/低内存/锁屏/异常断电 | 仍待设备验收 |
@@ -704,6 +704,15 @@ APK：27,378,132 字节，SHA-256 `0425DA11673BE802AC9F808BE57F4E4B9D2717783EC70
 - versionCode 14 / 0.7.1-preview；APK 27,358,248 字节，SHA-256 `C12BB475B0685AB4C05E6DDC38ED6027A199221E068BD604BAE7DD2C14C7B03E`；签名与旧版一致。
 - 未改 schema 4 SQL、备份/加密格式；未做真机/真实 AI 测试。
 
-## 39. 未开始
+## 39. 0.7.6 卡片/待办/导出/桌面组件（2026-12-08）
+
+- 记录卡片长按菜单、三点右对齐、紧凑四行布局、顶部留白缩小。
+- 待办复选框首行对齐、左侧缩进、删除备注、分组整行自选颜色、删除确认。
+- 移除数据库路径；批量导出支持多选/合并/JSON/TXT/逐条。
+- 新增桌面待办小组件（最多5条未完成）。
+- 217/217；Lint 0/8/3；APK 28,053,114 字节，SHA-256 `607F81F3F7DFD95E268A8DF52D6CFD720AA7AF296E7CFD2E4D3F1B35263E5B91`。
+- 未做真机/组件实际添加验收。
+
+## 40. 未开始
 
 任务 18 真机验收未开始。不能用 Robolectric 替代真实 Android 设备验证；不得宣称真机验收完成。

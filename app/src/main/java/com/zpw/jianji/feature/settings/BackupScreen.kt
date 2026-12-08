@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.zpw.jianji.core.export.*
@@ -28,6 +29,19 @@ fun BackupScreen(state: RecordState, backup: BackupViewModel, onBack: () -> Unit
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), backup::prepare)
     var confirm by remember { mutableStateOf(false) }
     var undo by remember { mutableStateOf(false) }
+    var batchOpen by remember { mutableStateOf(false) }
+    var batchMerge by remember { mutableStateOf(true) }
+    var batchKind by remember { mutableStateOf("json") }
+    val batchSelected = remember { mutableStateListOf<String>() }
+    val batchJsonFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        backup.exportBatch(uri, "json", merge = true, ids = batchSelected.toSet()); batchOpen = false
+    }
+    val batchTxtFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        backup.exportBatch(uri, "txt", merge = true, ids = batchSelected.toSet()); batchOpen = false
+    }
+    val batchTree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        backup.exportBatch(uri, batchKind, merge = false, ids = batchSelected.toSet()); batchOpen = false
+    }
     val name = { "简记_${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))}" }
     BackHandler(backup.busy || backup.plan != null) { if (!backup.busy) backup.discardPlan() }
     Column(Modifier.fillMaxSize()) {
@@ -38,6 +52,7 @@ fun BackupScreen(state: RecordState, backup: BackupViewModel, onBack: () -> Unit
                 Text("完整备份与恢复", style = MaterialTheme.typography.titleLarge)
                 Text("JSON 包含全部普通日记、随手记、图片和排列顺序，用于换机或重装后的恢复。", color = Muted)
                 Button(onClick = { json.launch(name() + ".json") }, enabled = !backup.busy && state.ready, modifier = Modifier.fillMaxWidth()) { Text("导出完整 JSON 备份") }
+                OutlinedButton(onClick = { batchSelected.clear(); batchOpen = true }, enabled = !backup.busy && state.ready, modifier = Modifier.fillMaxWidth()) { Text("批量导出所选记录") }
                 OutlinedButton(onClick = { open.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, enabled = !backup.busy && state.ready, modifier = Modifier.fillMaxWidth()) { Text("选择备份并预览恢复") }
                 InfoNote("导入前先校验，再预览冲突。默认保留本机内容；替换前自动创建恢复点。备份不包含 API Key、聊天历史或诊断日志。")
                 backup.status?.let { InfoNote(it) }
@@ -97,5 +112,59 @@ fun BackupScreen(state: RecordState, backup: BackupViewModel, onBack: () -> Unit
         confirmButton = { TextButton(onClick = { confirm = false; backup.apply() }) { Text("开始恢复") } }, dismissButton = { TextButton(onClick = { confirm = false }) { Text("取消") } })
     if (undo) AlertDialog(onDismissRequest = { undo = false }, title = { Text("撤销上次恢复？") }, text = { Text("将恢复到上次导入之前的记录。若导入后已有其他修改，会拒绝自动撤销，请先导出恢复点。") },
         confirmButton = { TextButton(onClick = { undo = false; backup.undo() }) { Text("确认撤销") } }, dismissButton = { TextButton(onClick = { undo = false }) { Text("取消") } })
+    if (batchOpen) {
+        val candidates = state.entries.filter { it.trashedAt == null }
+        val allSelected = candidates.isNotEmpty() && candidates.all { batchSelected.contains(it.id) }
+        AlertDialog(
+            onDismissRequest = { batchOpen = false },
+            title = { Text("批量导出") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("全选", Modifier.weight(1f))
+                        Checkbox(checked = allSelected, onCheckedChange = { checked ->
+                            batchSelected.clear()
+                            if (checked) batchSelected.addAll(candidates.map { it.id })
+                        })
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("合并到一份文件", Modifier.weight(1f))
+                        Switch(checked = batchMerge, onCheckedChange = { batchMerge = it })
+                    }
+                    Box(Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
+                        LazyColumn {
+                            items(candidates, key = { it.id }) { entry ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = batchSelected.contains(entry.id),
+                                        onCheckedChange = { checked ->
+                                            if (checked) batchSelected.add(entry.id) else batchSelected.remove(entry.id)
+                                        }
+                                    )
+                                    Text(
+                                        (entry.date?.toString() ?: "随手记") + " · " + entry.title.ifBlank { entry.body.take(24).ifBlank { "无标题" } },
+                                        maxLines = 1,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Text("已选 ${batchSelected.size} 条", style = MaterialTheme.typography.bodySmall, color = Muted)
+                }
+            },
+            confirmButton = {
+                Row {
+                    TextButton(enabled = batchSelected.isNotEmpty() && !backup.busy, onClick = {
+                        if (batchMerge) batchJsonFile.launch("简记_批量备份.json") else { batchKind = "json"; batchTree.launch(null) }
+                    }) { Text("导出 JSON") }
+                    TextButton(enabled = batchSelected.isNotEmpty() && !backup.busy, onClick = {
+                        if (batchMerge) batchTxtFile.launch("简记_批量导出.txt") else { batchKind = "txt"; batchTree.launch(null) }
+                    }) { Text("导出 TXT") }
+                }
+            },
+            dismissButton = { TextButton(onClick = { batchOpen = false }) { Text("取消") } }
+        )
+    }
 }
 private fun displayTime(time: Long): String = runCatching { Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) }.getOrDefault("时间未知")

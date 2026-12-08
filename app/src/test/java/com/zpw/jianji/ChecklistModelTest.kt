@@ -44,6 +44,14 @@ class ChecklistModelTest {
         assertEquals(1 to 3, decoded.progress())
     }
 
+    @Test fun groupColorRoundTripsAndRejectsInvalidValues() {
+        val colored = sample().copy(groups = listOf(sample().groups.first().copy(color = "#FFF3B0")))
+        val decoded = ChecklistCodec.decode(ChecklistCodec.encode(colored), colored.id)
+        assertEquals("#FFF3B0", decoded.groups.single().color)
+        val invalid = colored.copy(groups = listOf(colored.groups.single().copy(color = "red")))
+        assertThrows(ChecklistFormatException::class.java) { ChecklistCodec.encode(invalid) }
+    }
+
     @Test fun emptyChecklistIsValidAndEmptyProgress() {
         val empty = DocumentBlock.Checklist(id = "block-empty")
         val decoded = ChecklistCodec.decode(ChecklistCodec.encode(empty), empty.id)
@@ -54,7 +62,7 @@ class ChecklistModelTest {
     @Test fun unknownFieldsAndBadVersionAreRejected() {
         val raw = JSONObject(ChecklistCodec.encode(sample())).put("surprise", 1).toString()
         assertThrows(ChecklistFormatException::class.java) { ChecklistCodec.decode(raw, "block-1") }
-        val wrongVersion = JSONObject(ChecklistCodec.encode(sample())).put("version", 2).toString()
+        val wrongVersion = JSONObject(ChecklistCodec.encode(sample())).put("version", 3).toString()
         assertThrows(ChecklistFormatException::class.java) { ChecklistCodec.decode(wrongVersion, "block-1") }
     }
 
@@ -126,6 +134,6 @@ class ChecklistModelTest {
                 ChecklistItem("note-only", "", note = "只有备注")
             ))
         ))
-        assertEquals(1 to 3, checklist.progress())
+        assertEquals(1 to 2, checklist.progress())
     }
 }

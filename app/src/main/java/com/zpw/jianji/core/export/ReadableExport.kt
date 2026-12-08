@@ -16,7 +16,6 @@ object ReadableExport {
                 if (group.title.isNotBlank()) append(group.title).append('\n')
                 items.forEach { item ->
                     append(if (item.completed) "[x] " else "[ ] ").append(item.text)
-                    item.note?.takeIf { it.isNotBlank() }?.let { append("\n    备注：").append(it) }
                     append('\n')
                 }
             }.trimEnd('\n')
@@ -110,9 +109,6 @@ object ReadableExport {
                     append("<li><label><input type=\"checkbox\" disabled")
                     if (item.completed) append(" checked")
                     append("> <span>").append(escape(item.text)).append("</span></label>")
-                    item.note?.takeIf { it.isNotBlank() }?.let {
-                        append("<small class=\"note\">备注：").append(escape(it)).append("</small>")
-                    }
                     append("</li>")
                 }
                 append("</ul>")

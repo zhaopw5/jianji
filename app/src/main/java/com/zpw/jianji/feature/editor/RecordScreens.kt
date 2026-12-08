@@ -66,25 +66,6 @@ fun SensitiveHiddenScreen() {
 }
 
 @Composable
-private fun SaveLocation(path: String) {
-    val context = LocalContext.current
-    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text("保存位置（应用私有数据库）", style = MaterialTheme.typography.labelSmall, color = Muted)
-        Text(
-            path,
-            style = MaterialTheme.typography.bodySmall,
-            color = Muted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().clickable {
-                context.getSystemService(ClipboardManager::class.java)
-                    .setPrimaryClip(ClipData.newPlainText("简记数据库路径", path))
-            }.testTag("save-location")
-        )
-    }
-}
-
-@Composable
 fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit) {
     val editingChecklist = state.draftBlocks.any { it is DocumentBlock.Checklist }
     val scope = rememberCoroutineScope()
@@ -155,10 +136,10 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                             onAddGroup = { state.addChecklistGroup(block.id) },
                             onDeleteGroup = { state.removeChecklistGroup(block.id, it) },
                             onRenameGroup = { groupId, title -> state.renameChecklistGroup(block.id, groupId, title) },
+                            onSetGroupColor = { groupId, color -> state.setChecklistGroupColor(block.id, groupId, color) },
                             onAddItem = { state.addChecklistItem(block.id, it) },
                             onDeleteItem = { state.removeChecklistItem(block.id, it) },
                             onUpdateItemText = { itemId, text -> state.updateChecklistItemText(block.id, itemId, text) },
-                            onUpdateItemNote = { itemId, note -> state.updateChecklistItemNote(block.id, itemId, note) },
                             onToggleItem = { itemId, checked -> state.toggleChecklistItem(block.id, itemId, checked) }
                         )
                     }
@@ -172,7 +153,6 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
             } else {
                 Text("${CharacterCount.ofBlocks(state.draftBlocks)} 字", style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.testTag("editor-character-count"))
             }
-            SaveLocation(state.databasePath)
             state.imageStatus?.let { InfoNote(it) }
             state.saveError?.let { InfoNote(it); TextButton(onClick = state::retrySave, enabled = !state.saveBusy) { Text("重试保存") } }
             if (state.saveConflict) TextButton(onClick = state::saveConflictAsNote, enabled = !state.saveBusy && !state.busy) { Text("另存为随手记") }
@@ -364,7 +344,6 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                 } else {
                     Text("${CharacterCount.ofBlocks(entry.document())} 字", style = MaterialTheme.typography.bodySmall, color = Muted)
                 }
-                SaveLocation(state.databasePath)
                 HorizontalDivider(color = Line)
                 if (!entry.locked) backup.status?.let { InfoNote(it) }
             }

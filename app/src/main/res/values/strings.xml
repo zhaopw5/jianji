@@ -1,0 +1,7 @@
+<resources>
+    <string name="widget_checklist_name">简记待办</string>
+    <string name="widget_checklist_description">在桌面查看未完成的待办事项</string>
+    <string name="widget_checklist_title">待办</string>
+    <string name="widget_checklist_empty">暂无待办</string>
+    <string name="widget_checklist_open">打开简记查看全部 →</string>
+</resources>

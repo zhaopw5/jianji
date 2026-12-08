@@ -88,6 +88,9 @@ fun AiOrganizePreviewContent(
                     onRenameGroup = { id, value ->
                         checklist = checklist.copy(groups = checklist.groups.map { if (it.id == id) it.copy(title = value) else it })
                     },
+                    onSetGroupColor = { id, color ->
+                        checklist = checklist.copy(groups = checklist.groups.map { if (it.id == id) it.copy(color = color) else it })
+                    },
                     onAddItem = { groupId ->
                         checklist = checklist.copy(groups = checklist.groups.map {
                             if (it.id == groupId) it.copy(items = it.items + ChecklistItem(id = UUID.randomUUID().toString())) else it
@@ -99,11 +102,6 @@ fun AiOrganizePreviewContent(
                     onUpdateItemText = { itemId, value ->
                         checklist = checklist.copy(groups = checklist.groups.map { group ->
                             group.copy(items = group.items.map { if (it.id == itemId) it.copy(text = value) else it })
-                        })
-                    },
-                    onUpdateItemNote = { itemId, value ->
-                        checklist = checklist.copy(groups = checklist.groups.map { group ->
-                            group.copy(items = group.items.map { if (it.id == itemId) it.copy(note = value.ifBlank { null }) else it })
                         })
                     },
                     onToggleItem = { itemId, completed ->

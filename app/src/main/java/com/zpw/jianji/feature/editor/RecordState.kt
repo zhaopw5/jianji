@@ -36,7 +36,6 @@ data class ChecklistSaveResult(val stored: PreviewEntry, val view: PreviewEntry?
 
 class RecordState(context: Context, val repository: RecordRepository, private val clock: Clock = Clock.systemDefaultZone(), private val closeDatabaseOnClear: Boolean = false) : ViewModel() {
     private val app = context.applicationContext
-    val databasePath: String = app.getDatabasePath(DATABASE_NAME).absolutePath
     private val preferences = UserPreferences(app)
     private val secure by lazy { SecureRecords(app, repository) }
     /** Checklist queue is owned by the ViewModel, not by ReadScreen composition. */
@@ -191,6 +190,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             }
             committedVersion = version; savedVersionState = version; saveError = null; saveConflict = false
             persistPreferences(saved.takeIf { it.revision > 0 }?.id)
+            com.zpw.jianji.widget.ChecklistWidgetProvider.refresh(app)
             true
         } catch (_: RecordConflictException) {
             saveConflict = true
@@ -233,6 +233,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         if (index >= 0) entries[index] = stored else entries.add(stored)
         if (active?.id != stored.id) return
         active = if (stored.locked && ((unlocked && page == Page.READ) || checklistQueueDraining) && result.view != null) result.view else stored
+        com.zpw.jianji.widget.ChecklistWidgetProvider.refresh(app)
     }
     private suspend fun persistPreferences(editorId: String? = if (page == Page.EDIT) active?.takeIf { it.revision > 0 }?.id else null) {
         val blockId = focusedTextId
@@ -368,6 +369,11 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     }
     fun removeChecklistGroup(blockId: String, groupId: String) {
         updateChecklist(blockId) { checklist -> checklist.copy(groups = checklist.groups.filterNot { it.id == groupId }) }
+    }
+    fun setChecklistGroupColor(blockId: String, groupId: String, color: String?) {
+        updateChecklist(blockId) { checklist ->
+            checklist.copy(groups = checklist.groups.map { if (it.id == groupId) it.copy(color = color) else it })
+        }
     }
     fun addChecklistItem(blockId: String, groupId: String) {
         updateChecklist(blockId) { checklist ->
@@ -559,7 +565,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                     repository.permanentlyDelete(entry.id, entry.revision) { bins -> secure.addPendingCiphertextCleanup(bins) }
                 }
                 val cipherClean = runCatching { withContext(Dispatchers.IO) { secure.cleanupUnreferencedCiphertext() } }.getOrDefault(false)
-                entries.removeAll { it.id == entry.id }; active = null; page = Page.HOME; persistPreferences(null)
+                entries.removeAll { it.id == entry.id }; active = null; page = Page.HOME; persistPreferences(null); com.zpw.jianji.widget.ChecklistWidgetProvider.refresh(app)
                 refreshCleanupStatus()
                 if (!filesClean || !cipherClean) lastError = "记录已删除，附件清理待完成；可稍后在数据管理中重试。"
             } } catch (_: Exception) { lastError = "删除未完成，请重新打开记录后重试。" }
@@ -573,7 +579,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         viewModelScope.launch {
             try { writes.withLock {
                 withContext(Dispatchers.IO) { repository.trash(entry.id, entry.revision) }
-                entries.removeAll { it.id == entry.id }; active = null; page = Page.HOME; persistPreferences(null)
+                entries.removeAll { it.id == entry.id }; active = null; page = Page.HOME; persistPreferences(null); com.zpw.jianji.widget.ChecklistWidgetProvider.refresh(app)
             } } catch (_: Exception) { lastError = "放入回收站未完成，请重新打开记录后重试。" }
             finally { busy = false; runDeferredLockIfReady(); runPendingOpenIfReady() }
         }
@@ -593,7 +599,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
 
     fun restoreFromTrash(entry: PreviewEntry) {
         viewModelScope.launch {
-            try { withContext(Dispatchers.IO) { repository.restoreFromTrash(entry.id, entry.revision) }; load() }
+            try { withContext(Dispatchers.IO) { repository.restoreFromTrash(entry.id, entry.revision) }; load(); com.zpw.jianji.widget.ChecklistWidgetProvider.refresh(app) }
             catch (_: Exception) { lastError = "恢复记录失败，请重试。" }
         }
     }

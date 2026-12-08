@@ -55,13 +55,13 @@ class ReadableChecklistExportTest {
         return entry to imageName
     }
 
-    @Test fun txtAndCopyKeepChecklistTextOrderNotesAndSource() {
+    @Test fun txtAndCopyKeepChecklistTextOrderAndSource() {
         val (entry, _) = record()
         val txt = ReadableExport.text(entry)
         assertTrue(txt.contains("科研 <b>计划</b>"))
         assertTrue(txt.contains("[ ] 研究 \"正电子\" & Forbush"))
         assertTrue(txt.contains("[x] 阅读 <img src=x onerror=alert(1)>"))
-        assertTrue(txt.contains("    备注：备注 <script>note</script>"))
+        assertFalse(txt.contains("备注 <script>note</script>"))
         assertTrue(txt.contains("生活 & 事务"))
         assertTrue(txt.contains("[ ] 缴纳电费"))
         assertTrue(txt.contains("原始语音记录：\n原始 & <script>源</script>"))
@@ -102,7 +102,7 @@ class ReadableChecklistExportTest {
         assertTrue(html.contains("&amp;"))
         assertTrue(html.contains("&quot;"))
         assertTrue(html.contains("科研 &lt;b&gt;计划&lt;/b&gt;"))
-        assertTrue(html.contains("备注：备注 &lt;script&gt;note&lt;/script&gt;"))
+        assertFalse(html.contains("备注：备注 &lt;script&gt;note&lt;/script&gt;"))
         assertTrue(html.contains("原始语音记录："))
         assertTrue(html.contains("原始 &amp; &lt;script&gt;源&lt;/script&gt;"))
         assertTrue(html.contains("type=\"checkbox\" disabled"))
@@ -163,7 +163,7 @@ class ReadableChecklistExportTest {
         assertFalse(html.contains("<ul>"))
     }
 
-    @Test fun noteOnlyItemsCountAndSourceTrailingWhitespaceIsPreserved() {
+    @Test fun noteOnlyItemsAreIgnoredAndSourceTrailingWhitespaceIsPreserved() {
         val checklist = DocumentBlock.Checklist(
             id = "note-source",
             sourceText = "原始语音  \n",
@@ -171,10 +171,10 @@ class ReadableChecklistExportTest {
                 ChecklistItem("note", "", completed = false, note = "只有备注")
             )))
         )
-        assertEquals(0 to 1, checklist.progress())
+        assertEquals(0 to 0, checklist.progress())
         val entry = PreviewEntry("note-source", null, blocks = listOf(checklist))
         val txt = ReadableExport.text(entry)
-        assertTrue(txt.contains("[ ] \n    备注：只有备注"))
+        assertFalse(txt.contains("只有备注"))
         assertTrue(txt.contains("原始语音记录：\n原始语音  \n"))
         assertTrue(ReadableExport.copyText(entry).contains("原始语音  \n"))
         assertTrue(ReadableExport.checklistText(checklist).endsWith("原始语音  \n"))
@@ -182,8 +182,8 @@ class ReadableChecklistExportTest {
         val output = ByteArrayOutputStream()
         ReadableExport.zip(listOf(entry), { File(imageRoot, it) }, output)
         val html = zipText(output.toByteArray(), "records/${entry.id}.html")
-        assertTrue(html.contains("type=\"checkbox\" disabled"))
-        assertTrue(html.contains("备注：只有备注"))
+        assertFalse(html.contains("type=\"checkbox\" disabled"))
+        assertFalse(html.contains("只有备注"))
         assertTrue(html.contains("原始语音  \n"))
     }
 

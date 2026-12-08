@@ -8,18 +8,19 @@
 
 | 项目 | 结果 |
 |---|---|
-| 强制全量单元测试 | **47 个测试类 / 212 用例，212/212 通过，0 失败** |
-| Lint | **0 errors / 6 warnings / 3 hints** |
+| 强制全量单元测试 | **47 个测试类 / 217 用例，217/217 通过，0 失败** |
+| Lint | **0 errors / 8 warnings / 3 hints** |
 | Debug APK | **BUILD SUCCESSFUL** |
-| 版本 | versionCode **14**，versionName **0.7.1-preview** |
-| APK | `dist/jianji-0.7.1-preview-debug.apk` |
-| 大小 | **27,358,248 字节** |
-| SHA-256 | **`C12BB475B0685AB4C05E6DDC38ED6027A199221E068BD604BAE7DD2C14C7B03E`** |
+| 版本 | versionCode **19**，versionName **0.7.6-preview** |
+| APK | `dist/jianji-0.7.6-preview-debug.apk` |
+| 大小 | **28,053,114 字节** |
+| SHA-256 | **`607F81F3F7DFD95E268A8DF52D6CFD720AA7AF296E7CFD2E4D3F1B35263E5B91`** |
 | 签名证书 SHA-256 | **`673ed9c2a6ec675610f57a719a344e4cf98b4b203484530dbfed98fcfb557df5`**（与 0.6.1 旧 APK 相同） |
 | applicationId | `com.zpw.jianji` |
 
 ## 覆盖范围
 
+- 0.7.6：记录卡片长按菜单/三点对齐/紧凑布局；待办复选框对齐、移除备注、分组颜色、删除确认；批量导出；桌面小组件；ChecklistCodec v2 兼容旧 v1。
 - 0.7.1 迁移热修复：生产 `JianjiDatabase.open` 注册 3→4；真实 schema 3 旧数据迁移；factory 与测试共用入口。
 - 27-R4：清理日志进程级互斥、密文/普通分离、UI 串行；并发删除/重试候选保护；空白样式编号边界。
 - 27-R3：清理日志先写后删/原子持久化/损坏检测/重试引用检查；旧版多行 ORDERED 阅读与编辑统一编号。

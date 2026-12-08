@@ -30,6 +30,22 @@ class BackupEngine(context: Context, private val repository: RecordRepository) {
     companion object { private val operationLock = kotlinx.coroutines.sync.Mutex() }
     private fun signature(records: List<PreviewEntry>) = records.sortedBy { it.id }.joinToString("\n") { "${it.id}:${it.revision}" }
     suspend fun export(output: OutputStream, version: String, readable: Boolean = false, checkCancelled: () -> Unit = {}) = SensitiveOperations.mutex.withLock { exportInternal(output, version, readable, checkCancelled) }
+    /** Export an explicit selection; still serialized with encryption/backup operations. */
+    suspend fun exportRecords(records: List<PreviewEntry>, output: OutputStream, version: String) = SensitiveOperations.mutex.withLock {
+        LocalImages.protectDraft(records.flatMap(BackupCodec::references))
+        BackupCodec.write(records, images::file, output, version)
+    }
+    /** Render selected records as one readable TXT. Encrypted records are never decrypted here. */
+    fun writeReadableText(records: List<PreviewEntry>, output: OutputStream) {
+        records.forEachIndexed { index, entry ->
+            if (index > 0) output.write("\n\n────────\n\n".toByteArray(Charsets.UTF_8))
+            if (entry.locked) {
+                output.write("加密记录（不解密，请用完整 JSON 备份恢复）\n".toByteArray(Charsets.UTF_8))
+            } else {
+                output.write(ReadableExport.text(entry).toByteArray(Charsets.UTF_8))
+            }
+        }
+    }
     suspend fun prepare(input: InputStream, checkCancelled: () -> Unit = {}): ImportPlan = SensitiveOperations.mutex.withLock { prepareInternal(input, checkCancelled) }
     suspend fun apply(plan: ImportPlan, replaceIds: Set<String>, version: String, checkCancelled: () -> Unit = {}): Int = SensitiveOperations.mutex.withLock { applyInternal(plan, replaceIds, version, checkCancelled) }
     suspend fun undo(checkCancelled: () -> Unit = {}) = SensitiveOperations.mutex.withLock { undoInternal(checkCancelled) }

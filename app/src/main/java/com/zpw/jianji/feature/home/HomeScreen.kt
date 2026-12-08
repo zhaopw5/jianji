@@ -1,6 +1,8 @@
 package com.zpw.jianji.feature.home
 
 import android.app.DatePickerDialog
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Canvas
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -195,7 +197,7 @@ private fun EntryList(state: RecordState, diary: Boolean, activePage: Boolean) {
             .sortedWith(compareByDescending<PreviewEntry> { it.isPinned }.thenByDescending { it.date })
         else state.entries.filter { it.date == null && it.trashedAt == null }
             .sortedWith(compareByDescending<PreviewEntry> { it.isPinned }.thenByDescending { it.createdAt })
-    LazyColumn(modifier = Modifier.fillMaxSize().testTag(if (activePage) "entry-list" else "inactive-entry-list"), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(modifier = Modifier.fillMaxSize().testTag(if (activePage) "entry-list" else "inactive-entry-list"), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { if (!state.ready) InfoNote("正在读取本地记录…")
                     state.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (!state.ready && !state.busy) TextButton(onClick = state::load) { Text("重新读取") } }
@@ -207,7 +209,7 @@ private fun EntryList(state: RecordState, diary: Boolean, activePage: Boolean) {
                             TextButton(onClick = { state.month = state.month.plusMonths(1) }, enabled = state.month < YearMonth.from(state.today), modifier = Modifier.semantics { contentDescription = "下个月" }) { Text("›", fontSize = 24.sp) }
                         }
                     } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("留住一闪而过的念头", style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.weight(1f).padding(vertical = 12.dp))
+                        Text("留住一闪而过的念头", style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
                         TextButton(onClick = state::newChecklist) { Text("＋ 待办清单") }
                     }
                 }
@@ -231,11 +233,13 @@ private fun EntryList(state: RecordState, diary: Boolean, activePage: Boolean) {
             }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit, onTogglePin: () -> Unit, onDelete: () -> Unit) {
     var pinMenu by remember { mutableStateOf(false) }
-    Card(onClick = onOpen, colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-        Box {
+    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = { pinMenu = true })) {
+        Box(Modifier.fillMaxWidth()) {
             Column(
                 Modifier.padding(start = 14.dp, top = 10.dp, end = 44.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)

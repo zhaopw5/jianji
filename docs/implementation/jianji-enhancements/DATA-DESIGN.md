@@ -515,3 +515,5 @@ fun PreviewEntry.searchableText(): String = title + "\n" + document().plainText(
 - 27-R3 已修正：普通/密文候选在 DB 删除前写入日志；日志使用临时文件 + fsync + 原子替换，损坏/非法日志不当作空集；重试前重查引用，删除成功后才移出日志；阅读页也归一化旧版多行 ORDERED 并按连续编号显示。
 - 27-R4 已修正：普通图片日志使用进程级 Mutex 覆盖读改写、DB 删除、引用检查和清理；密文日志 add/cleanup 受 SensitiveOperations.mutex；固定锁顺序；回收站删除/重试串行。有序编号规则明确：空白 NORMAL 跳过不中断，空白 HEADING/QUOTE 及其他样式中断。
 - 0.7.1 热修复：生产数据库创建统一为 `JianjiDatabase.open`，注册 1→2、2→3、3→4；真实 schema 3 通过生产入口迁移到 4，旧记录/图片引用/加密载荷/verifier 保留。未修改 schema 4 SQL、备份或加密格式。
+
+- 0.7.6：记录卡片支持长按菜单；待办移除备注展示（note 字段仅为旧数据兼容保留），分组颜色写入 ChecklistCodec v2 可选字段；新增批量导出与桌面只读小组件；未改 Room schema 4、备份 schema 4、加密格式。

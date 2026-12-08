@@ -4,6 +4,7 @@ import android.app.Application
 import android.net.Uri
 import android.content.Intent
 import android.content.ClipData
+import android.provider.DocumentsContract
 import androidx.core.content.FileProvider
 import java.io.File
 import java.util.UUID
@@ -53,6 +54,41 @@ class BackupViewModel(app: Application, private val repository: RecordRepository
         "已打开系统分享面板。TXT 不包含图片文件。"
     }
     fun discardPlan() { if (!busy) { val old = plan; plan = null; replacements.clear(); viewModelScope.launch(Dispatchers.IO) { old?.close() } } }
+    /** Export selected records either merged into one document or as one document per record. */
+    fun exportBatch(uri: Uri?, kind: String, merge: Boolean, ids: Set<String>) {
+        if (uri == null) { status = "已取消批量导出，记录未改变。"; return }
+        if (busy || ids.isEmpty()) return
+        launchOperation("正在批量导出，请勿关闭应用…", true) {
+            withContext(Dispatchers.IO) {
+                val entries = ids.mapNotNull { repository.get(it) }
+                check(entries.isNotEmpty()) { "所选记录已不存在" }
+                val resolver = getApplication<Application>().contentResolver
+                val mime = if (kind == "json") "application/json" else "text/plain"
+                val extension = if (kind == "json") "json" else "txt"
+                suspend fun writeOne(target: Uri, selected: List<PreviewEntry>) {
+                    val output = resolver.openOutputStream(target, "wt") ?: error("无法打开保存位置")
+                    output.use {
+                        if (kind == "json") engine.exportRecords(selected, it, BuildConfig.VERSION_NAME)
+                        else engine.writeReadableText(selected, it)
+                    }
+                }
+                if (merge) {
+                    writeOne(uri, entries)
+                } else {
+                    for ((index, entry) in entries.withIndex()) {
+                        val raw = entry.date?.toString() ?: entry.title.ifBlank { "随手记" }
+                        val safe = raw.replace(Regex("[\\\\/:*?\"<>|\\s]+"), "_").take(60)
+                        val name = "简记_${safe}_${index + 1}.$extension"
+                        val target = DocumentsContract.createDocument(resolver, uri, mime, name)
+                            ?: error("无法在所选目录创建文件：$name")
+                        writeOne(target, listOf(entry))
+                    }
+                }
+            }
+            if (kind == "json") "批量导出成功：${ids.size} 条记录，JSON 可用于完整恢复。"
+            else "批量导出成功：${ids.size} 条记录，TXT 为阅读文件。"
+        }
+    }
     fun export(uri: Uri?, kind: String) {
         val authorized = if (kind == "plaintext") pendingPlainExport else null
         if (kind == "plaintext") pendingPlainExport = null

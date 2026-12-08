@@ -59,7 +59,7 @@ class ChecklistViewTest {
         }
         compose.onNodeWithText("已完成 1/2 项").assertExists()
         compose.onNodeWithText("第一项").assertExists()
-        compose.onNodeWithText("备注：备注").assertExists()
+        compose.onNodeWithText("备注：备注").assertDoesNotExist()
         compose.onNodeWithText("原始记录：原始语音内容").assertDoesNotExist()
         compose.onNodeWithTag("checklist-source-toggle").performClick()
         compose.onNodeWithText("原始记录：原始语音内容").assertExists()
@@ -87,10 +87,10 @@ class ChecklistViewTest {
                     onAddGroup = {},
                     onDeleteGroup = {},
                     onRenameGroup = { id, title -> checklist = checklist.copy(groups = checklist.groups.map { if (it.id == id) it.copy(title = title) else it }) },
+                    onSetGroupColor = { id, color -> checklist = checklist.copy(groups = checklist.groups.map { if (it.id == id) it.copy(color = color) else it }) },
                     onAddItem = {},
                     onDeleteItem = {},
                     onUpdateItemText = { id, text -> checklist = checklist.copy(groups = checklist.groups.map { group -> group.copy(items = group.items.map { if (it.id == id) it.copy(text = text) else it }) }) },
-                    onUpdateItemNote = { id, note -> checklist = checklist.copy(groups = checklist.groups.map { group -> group.copy(items = group.items.map { if (it.id == id) it.copy(note = note.ifBlank { null }) else it }) }) },
                     onToggleItem = { _, _ -> }
                 )
             }
@@ -101,9 +101,6 @@ class ChecklistViewTest {
         compose.onNodeWithTag("checklist-edit-text-item").performTextReplacement("x".repeat(501))
         compose.onNodeWithText("事项文字最多 500 个字符，本次输入未保存。").assertExists()
         compose.runOnIdle { assertEquals("", checklist.groups.single().items.single().text) }
-        compose.onNodeWithTag("checklist-edit-note-item").performTextReplacement("x".repeat(501))
-        compose.onNodeWithText("备注最多 500 个字符，本次输入未保存。").assertExists()
-        compose.runOnIdle { assertEquals(null, checklist.groups.single().items.single().note) }
     }
 
     @Test fun sensitiveGateHidesAllContentBeforeLockCompletes() {
@@ -168,6 +165,7 @@ class ChecklistViewTest {
                     onAddGroup = { checklist = checklist.copy(groups = checklist.groups + ChecklistGroup("group-extra")) },
                     onDeleteGroup = { id -> checklist = checklist.copy(groups = checklist.groups.filterNot { it.id == id }) },
                     onRenameGroup = { id, title -> checklist = checklist.copy(groups = checklist.groups.map { if (it.id == id) it.copy(title = title) else it }) },
+                    onSetGroupColor = { id, color -> checklist = checklist.copy(groups = checklist.groups.map { if (it.id == id) it.copy(color = color) else it }) },
                     onAddItem = { groupId ->
                         checklist = checklist.copy(groups = checklist.groups.map {
                             if (it.id == groupId) it.copy(items = it.items + ChecklistItem("item-${++sequence}")) else it
@@ -179,9 +177,6 @@ class ChecklistViewTest {
                     onUpdateItemText = { id, text ->
                         checklist = checklist.copy(groups = checklist.groups.map { group -> group.copy(items = group.items.map { if (it.id == id) it.copy(text = text) else it }) })
                     },
-                    onUpdateItemNote = { id, note ->
-                        checklist = checklist.copy(groups = checklist.groups.map { group -> group.copy(items = group.items.map { if (it.id == id) it.copy(note = note.ifBlank { null }) else it }) })
-                    },
                     onToggleItem = { id, completed ->
                         checklist = checklist.copy(groups = checklist.groups.map { group -> group.copy(items = group.items.map { if (it.id == id) it.copy(completed = completed) else it }) })
                     }
@@ -190,11 +185,9 @@ class ChecklistViewTest {
         }
         compose.onNodeWithTag("checklist-group-title-group").performTextReplacement("工作")
         compose.onNodeWithTag("checklist-edit-text-item").performTextReplacement("牛奶")
-        compose.onNodeWithTag("checklist-edit-note-item").performTextReplacement("低脂")
         compose.runOnIdle {
             assertEquals("工作", checklist.groups.single().title)
             assertEquals("牛奶", checklist.groups.single().items.single().text)
-            assertEquals("低脂", checklist.groups.single().items.single().note)
         }
         compose.onNodeWithTag("checklist-add-item-group").performClick()
         compose.onNodeWithTag("checklist-add-group").performClick()
@@ -203,7 +196,9 @@ class ChecklistViewTest {
             assertEquals(2, checklist.groups.first().items.size)
         }
         compose.onNodeWithTag("checklist-delete-item-item").performClick()
+        compose.onNodeWithText("确认删除").performClick()
         compose.onNodeWithTag("checklist-delete-group-group-extra").performClick()
+        compose.onNodeWithText("确认删除").performClick()
         compose.runOnIdle {
             assertEquals(1, checklist.groups.size)
             assertEquals(1, checklist.groups.single().items.size)

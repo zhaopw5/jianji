@@ -21,7 +21,8 @@ sealed interface DocumentBlock {
 data class ChecklistGroup(
     val id: String = UUID.randomUUID().toString(),
     val title: String = "",
-    val items: List<ChecklistItem> = emptyList()
+    val items: List<ChecklistItem> = emptyList(),
+    val color: String? = null
 )
 
 data class ChecklistItem(
@@ -31,8 +32,8 @@ data class ChecklistItem(
     val note: String? = null
 )
 
-/** Matches progress(): an item is meaningful when it has item text or a note. */
-fun ChecklistItem.hasContent(): Boolean = text.isNotBlank() || !note.isNullOrBlank()
+/** Matches progress(): an item is meaningful when it has item text. */
+fun ChecklistItem.hasContent(): Boolean = text.isNotBlank()
 
 /** Completed / total meaningful items. Blank placeholders (no text and no note) are excluded. */
 fun DocumentBlock.Checklist.progress(): Pair<Int, Int> {
@@ -55,14 +56,13 @@ fun List<DocumentBlock>.organizeSourceText(): String =
         .mapNotNull { it.text.takeIf { text -> text.isNotBlank() } }
         .joinToString("\n\n")
 
-/** Text shown for one checklist block; group titles, item lines, notes and the original text. */
+/** Text shown for one checklist block; group titles, item lines and the original text. */
 fun DocumentBlock.Checklist.displayText(): String = buildString {
     groups.forEach { group ->
         if (group.title.isNotBlank()) append(group.title.trimEnd()).append('\n')
         group.items.forEach { item ->
             if (item.hasContent()) {
                 append(if (item.completed) "[x] " else "[ ] ").append(item.text)
-                item.note?.takeIf { it.isNotBlank() }?.let { append("（").append(it).append("）") }
                 append('\n')
             }
         }

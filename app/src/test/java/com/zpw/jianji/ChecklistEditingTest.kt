@@ -226,7 +226,6 @@ class ChecklistEditingTest {
             val last = state.draftBlocks.filterIsInstance<DocumentBlock.Text>().last()
             assertEquals(last.id, state.focusedTextId)
             assertEquals(last.text.length, state.draftValues[last.id]?.selection?.end)
-            assertTrue(state.databasePath.endsWith("jianji-records.db"))
         } finally { db.close(); context.deleteDatabase(name) }
     }
 

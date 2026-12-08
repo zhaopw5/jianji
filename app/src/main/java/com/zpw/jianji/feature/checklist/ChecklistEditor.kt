@@ -1,15 +1,19 @@
 package com.zpw.jianji.feature.checklist
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.zpw.jianji.prototype.ChecklistGroup
 import com.zpw.jianji.prototype.ChecklistItem
@@ -28,10 +32,10 @@ fun ChecklistEditor(
     onAddGroup: () -> Unit,
     onDeleteGroup: (String) -> Unit,
     onRenameGroup: (String, String) -> Unit,
+    onSetGroupColor: (String, String?) -> Unit,
     onAddItem: (String) -> Unit,
     onDeleteItem: (String) -> Unit,
     onUpdateItemText: (String, String) -> Unit,
-    onUpdateItemNote: (String, String) -> Unit,
     onToggleItem: (String, Boolean) -> Unit
 ) {
     var sourceExpanded by remember(checklist.id) { mutableStateOf(false) }
@@ -53,6 +57,7 @@ fun ChecklistEditor(
                             onRenameGroup(group.id, value)
                         }
                     },
+                    onSetColor = { color -> onSetGroupColor(group.id, color) },
                     onAddItem = { onAddItem(group.id) },
                     onDeleteItem = { onDeleteItem(it) },
                     onUpdateItemText = { itemId, text ->
@@ -61,14 +66,6 @@ fun ChecklistEditor(
                         } else {
                             limitMessage = null
                             onUpdateItemText(itemId, text)
-                        }
-                    },
-                    onUpdateItemNote = { itemId, note ->
-                        if (note.length > ChecklistLimits.MAX_ITEM_NOTE_CHARS) {
-                            reportLimit("备注最多 ${ChecklistLimits.MAX_ITEM_NOTE_CHARS} 个字符，本次输入未保存。")
-                        } else {
-                            limitMessage = null
-                            onUpdateItemNote(itemId, note)
                         }
                     },
                     onToggleItem = { itemId, checked -> onToggleItem(itemId, checked) }
@@ -94,14 +91,19 @@ private fun ChecklistGroupEditor(
     enabled: Boolean,
     onDelete: () -> Unit,
     onRename: (String) -> Unit,
+    onSetColor: (String?) -> Unit,
     onAddItem: () -> Unit,
     onDeleteItem: (String) -> Unit,
     onUpdateItemText: (String, String) -> Unit,
-    onUpdateItemNote: (String, String) -> Unit,
     onToggleItem: (String, Boolean) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().testTag("checklist-group-${group.id}"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    var colorMenu by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().testTag("checklist-group-${group.id}"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().background(checklistGroupColor(group)).padding(horizontal = 8.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             BasicTextField(
                 value = group.title,
                 onValueChange = onRename,
@@ -112,7 +114,21 @@ private fun ChecklistGroupEditor(
                 cursorBrush = SolidColor(Pine),
                 decorationBox = { inner -> Box { if (group.title.isEmpty()) Text("分组名称", color = Muted, style = MaterialTheme.typography.titleMedium); inner() } }
             )
-            TextButton(onClick = onDelete, enabled = enabled, modifier = Modifier.testTag("checklist-delete-group-${group.id}")) { Text("删除分组") }
+            Box {
+                TextButton(onClick = { colorMenu = true }, enabled = enabled, modifier = Modifier.testTag("checklist-group-color-${group.id}")) {
+                    Box(Modifier.size(18.dp).background(checklistGroupColor(group), CircleShape))
+                }
+                DropdownMenu(expanded = colorMenu, onDismissRequest = { colorMenu = false }) {
+                    ChecklistGroupPalette.forEach { hex ->
+                        DropdownMenuItem(
+                            text = { Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(20.dp).background(Color(android.graphics.Color.parseColor(hex)), RoundedCornerShape(4.dp))); Spacer(Modifier.width(8.dp)); Text(hex) } },
+                            onClick = { colorMenu = false; onSetColor(hex) }
+                        )
+                    }
+                    DropdownMenuItem(text = { Text("恢复默认") }, onClick = { colorMenu = false; onSetColor(null) })
+                }
+            }
+            TextButton(onClick = { confirmDelete = true }, enabled = enabled, modifier = Modifier.testTag("checklist-delete-group-${group.id}")) { Text("删除分组") }
         }
         group.items.forEach { item ->
             key(item.id) {
@@ -121,7 +137,6 @@ private fun ChecklistGroupEditor(
                     enabled = enabled,
                     onDelete = { onDeleteItem(item.id) },
                     onText = { onUpdateItemText(item.id, it) },
-                    onNote = { onUpdateItemNote(item.id, it) },
                     onToggle = { onToggleItem(item.id, it) }
                 )
             }
@@ -131,40 +146,50 @@ private fun ChecklistGroupEditor(
         }
         HorizontalDivider(color = Line)
     }
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("删除这个分组？") },
+        text = { Text("分组及其中的事项会一起删除。") },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("确认删除") } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } }
+    )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChecklistItemEditor(
     item: ChecklistItem,
     enabled: Boolean,
     onDelete: () -> Unit,
     onText: (String) -> Unit,
-    onNote: (String) -> Unit,
     onToggle: (Boolean) -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().testTag("checklist-item-${item.id}"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(checked = item.completed, onCheckedChange = onToggle, enabled = enabled, modifier = Modifier.testTag("checklist-edit-check-${item.id}"))
-            BasicTextField(
-                value = item.text,
-                onValueChange = onText,
+    var confirmDelete by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp).testTag("checklist-item-${item.id}"), verticalAlignment = Alignment.Top) {
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            Checkbox(
+                checked = item.completed,
+                onCheckedChange = onToggle,
                 enabled = enabled,
-                modifier = Modifier.weight(1f).testTag("checklist-edit-text-${item.id}"),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink, textDecoration = if (item.completed) androidx.compose.ui.text.style.TextDecoration.LineThrough else null),
-                cursorBrush = SolidColor(Pine),
-                decorationBox = { inner -> Box { if (item.text.isEmpty()) Text("输入待办内容", color = Muted); inner() } }
+                modifier = Modifier.size(24.dp).padding(top = 2.dp).testTag("checklist-edit-check-${item.id}")
             )
-            TextButton(onClick = onDelete, enabled = enabled, modifier = Modifier.testTag("checklist-delete-item-${item.id}")) { Text("删除") }
         }
         BasicTextField(
-            value = item.note.orEmpty(),
-            onValueChange = onNote,
+            value = item.text,
+            onValueChange = onText,
             enabled = enabled,
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(start = 48.dp).testTag("checklist-edit-note-${item.id}"),
-            textStyle = MaterialTheme.typography.bodySmall.copy(color = Muted),
+            modifier = Modifier.weight(1f).padding(top = 2.dp, start = 4.dp).testTag("checklist-edit-text-${item.id}"),
+            textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink, textDecoration = if (item.completed) androidx.compose.ui.text.style.TextDecoration.LineThrough else null),
             cursorBrush = SolidColor(Pine),
-            decorationBox = { inner -> Box { if (item.note.isNullOrBlank()) Text("备注（可选）", color = Muted, style = MaterialTheme.typography.bodySmall); inner() } }
+            decorationBox = { inner -> Box { if (item.text.isEmpty()) Text("输入待办内容", color = Muted); inner() } }
         )
+        TextButton(onClick = { confirmDelete = true }, enabled = enabled, modifier = Modifier.testTag("checklist-delete-item-${item.id}")) { Text("删除") }
     }
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("删除这条待办？") },
+        text = { Text("删除后需要重新输入。") },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("确认删除") } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } }
+    )
 }

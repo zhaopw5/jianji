@@ -1,0 +1,39 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/widget_checklist_title"
+        android:textColor="#3F4A3A"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/widget_empty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="@string/widget_checklist_empty"
+        android:textColor="#7A8275"
+        android:textSize="14sp" />
+
+    <TextView android:id="@+id/widget_item_1" style="@style/WidgetChecklistItem" />
+    <TextView android:id="@+id/widget_item_2" style="@style/WidgetChecklistItem" />
+    <TextView android:id="@+id/widget_item_3" style="@style/WidgetChecklistItem" />
+    <TextView android:id="@+id/widget_item_4" style="@style/WidgetChecklistItem" />
+    <TextView android:id="@+id/widget_item_5" style="@style/WidgetChecklistItem" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="@string/widget_checklist_open"
+        android:textColor="#5F7A58"
+        android:textSize="11sp" />
+</LinearLayout>

@@ -50,7 +50,7 @@ class RecordRepositoryChecklistTest {
             assertEquals(listOf("说明"), read.document().filterIsInstance<DocumentBlock.Text>().map { it.text })
             assertEquals(sample(), read.document().filterIsInstance<DocumentBlock.Checklist>().single())
             assertTrue(read.body.contains("购物"))
-            assertTrue(read.body.contains("[ ] 牛奶（低脂）"))
+            assertTrue(read.body.contains("[ ] 牛奶"))
             assertTrue(read.body.contains("[x] 面包"))
             assertTrue(read.body.contains("原始内容：原始语音"))
 

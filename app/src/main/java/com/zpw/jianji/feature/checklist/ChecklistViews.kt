@@ -1,5 +1,6 @@
 package com.zpw.jianji.feature.checklist
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -33,6 +35,12 @@ import com.zpw.jianji.ui.InfoNote
 private fun validGroups(checklist: DocumentBlock.Checklist): List<Pair<ChecklistGroup, List<ChecklistItem>>> =
     checklist.groups.map { group -> group to group.items.filter { it.hasContent() } }
         .filter { (group, items) -> group.title.isNotBlank() || items.isNotEmpty() }
+
+val ChecklistGroupPalette = listOf("#FFF3B0", "#DFF3E4", "#E3EEFF", "#FFE4E1", "#F0E6FF", "#F5F0E6")
+
+fun checklistGroupColor(group: ChecklistGroup): Color = runCatching {
+    Color(android.graphics.Color.parseColor(group.color ?: "#F5F0E6"))
+}.getOrDefault(Color(0xFFF5F0E6))
 
 @Composable
 fun ChecklistReadView(
@@ -56,11 +64,15 @@ fun ChecklistReadView(
         groups.forEach { (group, groupItems) ->
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (group.title.isNotBlank()) {
-                    Text(group.title, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        group.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.fillMaxWidth().background(checklistGroupColor(group)).padding(horizontal = 8.dp, vertical = 6.dp)
+                    )
                 }
                 groupItems.forEach { item ->
                     val checked = overrides[checklistItemKey(checklist.id, item.id)] ?: item.completed
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                    Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.Top) {
                         Checkbox(
                             checked = checked,
                             onCheckedChange = { if (enabled) onToggle(checklist.id, item.id, it) },
@@ -74,14 +86,6 @@ fun ChecklistReadView(
                                     item.text,
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = if (checked) Muted else Ink,
-                                    textDecoration = if (checked) TextDecoration.LineThrough else null
-                                )
-                            }
-                            item.note?.takeIf { it.isNotBlank() }?.let { note ->
-                                Text(
-                                    "备注：$note",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Muted,
                                     textDecoration = if (checked) TextDecoration.LineThrough else null
                                 )
                             }
