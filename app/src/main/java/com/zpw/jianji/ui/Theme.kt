@@ -23,12 +23,13 @@ enum class JianjiThemeChoice(
     val line: Color,
     val mist: Color
 ) {
-    PINE("松绿", Color(0xFFF7F6F2), Color(0xFF252923), Color(0xFF557A60), Color(0xFF73786F), Color(0xFFE7E5DE), Color(0xFFEDF2EC)),
-    WARM("暖纸", Color(0xFFFBF6EC), Color(0xFF3A322A), Color(0xFF9A6B3F), Color(0xFF7B6F60), Color(0xFFE8DDCB), Color(0xFFF3E8D8)),
-    MIST_BLUE("雾蓝", Color(0xFFF4F7FA), Color(0xFF263340), Color(0xFF4F7090), Color(0xFF6B7B8A), Color(0xFFDDE5EC), Color(0xFFE6EFF5)),
-    LILAC("藕紫", Color(0xFFF8F5FA), Color(0xFF352B3D), Color(0xFF7A5C8E), Color(0xFF756B7D), Color(0xFFE6DDEB), Color(0xFFF0E8F4)),
-    SAKURA("樱粉", Color(0xFFFDF6F5), Color(0xFF3D2B2B), Color(0xFFA45F62), Color(0xFF7D6A6A), Color(0xFFF0DDDB), Color(0xFFF9E9E7)),
-    SEA_SALT("海盐", Color(0xFFF3F9F8), Color(0xFF233633), Color(0xFF3F8078), Color(0xFF647A76), Color(0xFFD8E7E4), Color(0xFFE3F2EF))
+    PINE("松绿", Color(0xFFFCFBF8), Color(0xFF252923), Color(0xFF688B72), Color(0xFF7B8178), Color(0xFFEDEBE5), Color(0xFFF3F7F2)),
+    WARM("暖纸", Color(0xFFFEFAF3), Color(0xFF3A322A), Color(0xFFA9794D), Color(0xFF83786A), Color(0xFFF0E7D9), Color(0xFFF8F0E4)),
+    MIST_BLUE("雾蓝", Color(0xFFFAFCFE), Color(0xFF263340), Color(0xFF5F7F9F), Color(0xFF748392), Color(0xFFE8EEF3), Color(0xFFF0F6FA)),
+    LILAC("藕紫", Color(0xFFFCFAFD), Color(0xFF352B3D), Color(0xFF8A6C9D), Color(0xFF7E7486), Color(0xFFEEE8F2), Color(0xFFF6F1F9)),
+    SAKURA("樱粉", Color(0xFFFEFBFA), Color(0xFF3D2B2B), Color(0xFFB27477), Color(0xFF877474), Color(0xFFF5E9E8), Color(0xFFFCF3F2)),
+    SEA_SALT("海盐", Color(0xFFF9FCFB), Color(0xFF233633), Color(0xFF54958D), Color(0xFF6C817D), Color(0xFFE3EFEC), Color(0xFFEDF7F4)),
+    NEUTRAL("灰白原色", Color(0xFFFCFCFC), Color(0xFF2B2B2B), Color(0xFF6E6E6E), Color(0xFF737373), Color(0xFFE7E7E7), Color(0xFFF2F2F2))
 }
 
 object JianjiThemeState {
