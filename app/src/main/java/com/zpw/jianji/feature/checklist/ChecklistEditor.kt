@@ -1,6 +1,7 @@
 package com.zpw.jianji.feature.checklist
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -116,12 +117,22 @@ private fun ChecklistGroupEditor(
             )
             Box {
                 TextButton(onClick = { colorMenu = true }, enabled = enabled, modifier = Modifier.testTag("checklist-group-color-${group.id}")) {
-                    Box(Modifier.size(18.dp).background(checklistGroupColor(group), CircleShape))
+                    Box(
+                        Modifier.size(16.dp)
+                            .background(checklistGroupColor(group), CircleShape)
+                            .border(1.dp, Muted, CircleShape)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("颜色", style = MaterialTheme.typography.labelMedium)
                 }
                 DropdownMenu(expanded = colorMenu, onDismissRequest = { colorMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("分组背景颜色", style = MaterialTheme.typography.labelSmall, color = Muted) },
+                        onClick = { colorMenu = false }
+                    )
                     ChecklistGroupPalette.forEach { hex ->
                         DropdownMenuItem(
-                            text = { Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(20.dp).background(Color(android.graphics.Color.parseColor(hex)), RoundedCornerShape(4.dp))); Spacer(Modifier.width(8.dp)); Text(hex) } },
+                            text = { Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(20.dp).background(Color(android.graphics.Color.parseColor(hex)), RoundedCornerShape(4.dp)).border(1.dp, Muted, RoundedCornerShape(4.dp))); Spacer(Modifier.width(8.dp)); Text(hex) } },
                             onClick = { colorMenu = false; onSetColor(hex) }
                         )
                     }
