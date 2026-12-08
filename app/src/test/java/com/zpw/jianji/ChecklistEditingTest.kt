@@ -96,6 +96,48 @@ class ChecklistEditingTest {
         } finally { db.close(); context.deleteDatabase(name) }
     }
 
+    @Test fun typingHighlightAppliesUntilToggledOff() = runBlocking {
+        val name = "typing-format-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("typing", null, blocks = listOf(DocumentBlock.Text(""))), 0)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.open(saved); state.edit()
+            val id = state.active!!.document().filterIsInstance<DocumentBlock.Text>().single().id
+            state.draftValues[id] = TextFieldValue("", TextRange(0))
+            state.toggleTextSpan(false)
+            state.updateText(id, TextFieldValue("高", TextRange(1)))
+            val highlighted = state.draftBlocks.filterIsInstance<DocumentBlock.Text>().single()
+            assertTrue(highlighted.spans.any { it.start == 0 && it.end == 1 && it.highlight })
+            state.toggleTextSpan(false)
+            state.updateText(id, TextFieldValue("高亮", TextRange(2)))
+            val plain = state.draftBlocks.filterIsInstance<DocumentBlock.Text>().single()
+            assertFalse(plain.spans.any { it.start == 1 && it.end == 2 && (it.bold || it.highlight) })
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun typingBoldAppliesToInsertedText() = runBlocking {
+        val name = "typing-bold-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("typing-bold", null, blocks = listOf(DocumentBlock.Text(""))), 0)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.open(saved); state.edit()
+            val id = state.active!!.document().filterIsInstance<DocumentBlock.Text>().single().id
+            state.draftValues[id] = TextFieldValue("", TextRange(0))
+            state.toggleTextSpan(true)
+            state.updateText(id, TextFieldValue("粗", TextRange(1)))
+            assertTrue(state.draftBlocks.filterIsInstance<DocumentBlock.Text>().single().spans.any { it.bold && it.start == 0 && it.end == 1 })
+            state.toggleTextSpan(true)
+            state.updateText(id, TextFieldValue("粗体", TextRange(2)))
+            assertFalse(state.draftBlocks.filterIsInstance<DocumentBlock.Text>().single().spans.any { it.start == 1 && it.end == 2 && it.bold })
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
     @Test fun legacyMultilineOrderedBlocksReadAsConsecutiveNumbers() {
         val legacy = listOf(
             DocumentBlock.Text("甲\n乙\n丙", style = TextBlockStyle.ORDERED),

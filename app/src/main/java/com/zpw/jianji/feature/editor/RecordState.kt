@@ -98,6 +98,8 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         }
     val draftValues = mutableStateMapOf<String, TextFieldValue>()
     var focusedTextId by mutableStateOf<String?>(null)
+    var typingBold by mutableStateOf(false); private set
+    var typingHighlight by mutableStateOf(false); private set
     var focusRequestId by mutableStateOf<String?>(null)
     var imageBusy by mutableStateOf(false); private set
     var imageStatus by mutableStateOf<String?>(null)
@@ -305,6 +307,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     /** Hide the plaintext UI immediately; active is cleared after accepted saves have drained. */
     private fun hideSensitiveView() {
         titleState = ""; draftBlocks = listOf(DocumentBlock.Text()); draftValues.clear()
+        typingBold = false; typingHighlight = false
         focusedTextId = null; focusRequestId = null
         unlocked = false
         if (page == Page.EDIT) page = Page.READ
@@ -501,6 +504,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
 
     private fun beginDraft(entry: PreviewEntry, reading: Boolean) {
         editorToken++; checklistController.clearUi(); if (deferredLock == null) sensitiveHidden = false; active = entry; titleState = entry.title; draftBlocks = normalizeOrderedBlocks(entry.document().withTextSlots()); draftValues.clear()
+        typingBold = false; typingHighlight = false
         LocalImages.protectDraft(draftBlocks.filterIsInstance<DocumentBlock.Picture>().map { it.fileName })
         localVersion = 0; committedVersion = 0; savedVersionState = 0; localVersionState = 0
         saveError = null; saveConflict = false; imageStatus = null; returnToRead = reading
@@ -653,10 +657,22 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         val previous = draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.id == id } ?: return
         draftValues[id] = value
         if (previous.text != value.text) {
+            var prefix = 0
+            while (prefix < previous.text.length && prefix < value.text.length && previous.text[prefix] == value.text[prefix]) prefix++
+            var suffix = 0
+            while (suffix < previous.text.length - prefix && suffix < value.text.length - prefix &&
+                previous.text[previous.text.length - 1 - suffix] == value.text[value.text.length - 1 - suffix]) suffix++
+            val insertedStart = prefix
+            val insertedEnd = value.text.length - suffix
+            val adjusted = adjustTextSpans(previous.text, value.text, previous.spans)
             draftBlocks = draftBlocks.map {
                 if (it.id == id) previous.copy(
                     text = value.text,
-                    spans = adjustTextSpans(previous.text, value.text, previous.spans)
+                    spans = if (insertedEnd > insertedStart) adjusted.applySpanAttributes(
+                        insertedStart, insertedEnd, value.text.length,
+                        bold = true.takeIf { typingBold },
+                        highlight = true.takeIf { typingHighlight }
+                    ) else adjusted
                 ) else it
             }
             changed()
@@ -670,11 +686,16 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         val value = draftValues[id] ?: return
         val start = value.selection.min.coerceIn(0, value.text.length)
         val end = value.selection.max.coerceIn(0, value.text.length)
-        if (start >= end) return
+        if (start >= end) {
+            if (bold) typingBold = !typingBold else typingHighlight = !typingHighlight
+            return
+        }
         val current = draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.id == id } ?: return
         val spans = if (bold) current.spans.toggleBold(start, end, current.text.length)
         else current.spans.toggleHighlight(start, end, current.text.length)
         draftBlocks = draftBlocks.map { if (it.id == id) current.copy(spans = spans) else it }
+        if (bold) typingBold = spans.rangeFullyFormatted(start, end, bold = true)
+        else typingHighlight = spans.rangeFullyFormatted(start, end, highlight = true)
         changed()
     }
 

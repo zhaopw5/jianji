@@ -1,8 +1,10 @@
 package com.zpw.jianji.feature.editor
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -14,11 +16,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import android.content.ClipData
 import android.content.ClipboardManager
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.zpw.jianji.prototype.*
 import com.zpw.jianji.ui.*
@@ -165,7 +170,8 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
             if(state.active?.locked == true) InfoNote("当前内容以密文保存。插入图片会经过系统选择器，返回后需再次输入密码完成加密插入；离开应用后自动锁定。")
         }
         HorizontalDivider(color = Line)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (canOrganize) TextButton(onClick = {
                 val destination = ai.organizeDestination()
                 val entry = state.active
@@ -180,18 +186,30 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                         aiConsent = true
                     }
                 }
-            }, enabled = canOrganize) { Text("AI 整理") }
+            }, enabled = canOrganize, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("AI 整理") }
             TextButton(onClick = {
                 if (state.active?.locked == true) state.prepareEncryptedPicturePicker()
                 onPickPicture()
-            }, enabled = !state.imageBusy && (state.active?.locked != true || state.unlocked)) { Text("＋ 图片") }
-            if (state.imageBusy) TextButton(onClick = state::cancelImageImport) { Text("取消导入") }
+            }, enabled = !state.imageBusy && (state.active?.locked != true || state.unlocked),
+                contentPadding = PaddingValues(horizontal = 6.dp)) { Text("＋ 图片") }
+            if (state.imageBusy) TextButton(onClick = state::cancelImageImport, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("取消导入") }
             if (!editingChecklist) {
-                TextButton(onClick = { state.toggleTextSpan(true) }, enabled = !state.busy) { Text("B", style = MaterialTheme.typography.titleMedium) }
-                TextButton(onClick = { state.toggleTextSpan(false) }, enabled = !state.busy) { Text("高亮") }
-                TextButton(onClick = { state.applyParagraphStyle(TextBlockStyle.ORDERED) }, enabled = !state.busy) { Text("1. 编号") }
-                TextButton(onClick = { state.applyParagraphStyle(TextBlockStyle.QUOTE) }, enabled = !state.busy) { Text("引用") }
-                TextButton(onClick = { state.applyParagraphStyle(TextBlockStyle.HEADING) }, enabled = !state.busy) { Text("节标题") }
+                TextButton(
+                    onClick = { state.toggleTextSpan(true) },
+                    enabled = !state.busy,
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    modifier = Modifier.background(if (state.typingBold) Mist else Color.Transparent, RoundedCornerShape(8.dp))
+                ) { Text("B", style = MaterialTheme.typography.titleMedium, fontWeight = if (state.typingBold) FontWeight.Bold else FontWeight.Normal) }
+                TextButton(
+                    onClick = { state.toggleTextSpan(false) },
+                    enabled = !state.busy,
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    modifier = Modifier.background(if (state.typingHighlight) Mist else Color.Transparent, RoundedCornerShape(8.dp))
+                ) { Text("高亮") }
+                TextButton(onClick = { state.applyParagraphStyle(TextBlockStyle.ORDERED) }, enabled = !state.busy, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("1. 编号") }
+                TextButton(onClick = { state.applyParagraphStyle(TextBlockStyle.QUOTE) }, enabled = !state.busy, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("引用") }
+                TextButton(onClick = { state.applyParagraphStyle(TextBlockStyle.HEADING) }, enabled = !state.busy, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("节标题") }
+            }
             }
         }
     }

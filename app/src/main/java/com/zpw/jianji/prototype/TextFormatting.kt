@@ -106,6 +106,57 @@ fun List<TextSpan>.toggleBold(start: Int, end: Int, textLength: Int): List<TextS
 fun List<TextSpan>.toggleHighlight(start: Int, end: Int, textLength: Int): List<TextSpan> =
     toggleSpan(start, end, textLength, boldToggle = false)
 
+fun List<TextSpan>.rangeFullyFormatted(start: Int, end: Int, bold: Boolean = false, highlight: Boolean = false): Boolean {
+    if (start >= end) return false
+    var position = start
+    while (position < end) {
+        val span = firstOrNull {
+            it.start <= position && it.end > position && (if (bold) it.bold else it.highlight)
+        } ?: return false
+        position = minOf(span.end, end)
+    }
+    return true
+}
+
+/** Set bold/highlight to true for a range without toggling it off; used for typing styles. */
+fun List<TextSpan>.applySpanAttributes(
+    start: Int,
+    end: Int,
+    textLength: Int,
+    bold: Boolean? = null,
+    highlight: Boolean? = null
+): List<TextSpan> {
+    if (start >= end || textLength <= 0) return this
+    val from = start.coerceIn(0, textLength)
+    val to = end.coerceIn(from, textLength)
+    if (from >= to) return this
+    val cuts = sortedSetOf(0, textLength, from, to)
+    forEach { cuts.add(it.start.coerceIn(0, textLength)); cuts.add(it.end.coerceIn(0, textLength)) }
+    val points = cuts.toList()
+    val segments = points.zipWithNext().filter { (a, b) -> a < b }.map { (a, b) ->
+        val covering = filter { it.start <= a && it.end >= b }
+        val selected = a >= from && b <= to
+        Segment(
+            start = a,
+            end = b,
+            bold = if (selected && bold == true) true else covering.any { it.bold },
+            highlight = if (selected && highlight == true) true else covering.any { it.highlight },
+            selected = selected
+        )
+    }
+    val rebuilt = segments.mapNotNull { segment ->
+        if (!segment.bold && !segment.highlight) null else TextSpan(segment.start, segment.end, segment.bold, segment.highlight)
+    }
+    val merged = mutableListOf<TextSpan>()
+    rebuilt.forEach { span ->
+        val previous = merged.lastOrNull()
+        if (previous != null && previous.end == span.start && previous.bold == span.bold && previous.highlight == span.highlight) {
+            merged[merged.lastIndex] = previous.copy(end = span.end)
+        } else merged.add(span)
+    }
+    return merged
+}
+
 private fun List<TextSpan>.toggleSpan(
     start: Int,
     end: Int,
