@@ -1,25 +1,64 @@
 package com.zpw.jianji.feature.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import com.zpw.jianji.feature.editor.PasswordDialog
 import com.zpw.jianji.feature.editor.PasswordHintDialog
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.zpw.jianji.ui.*
 import com.zpw.jianji.feature.editor.RecordState
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit) {
+    val context = LocalContext.current
     Column(Modifier.fillMaxSize()) {
         PageHeader("设置", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Text("照顾好你的文字", style = MaterialTheme.typography.headlineMedium)
         OutlinedButton(onClick = onData, modifier = Modifier.fillMaxWidth()) { Text("数据管理") }
         OutlinedButton(onClick = onPrivacy, modifier = Modifier.fillMaxWidth()) { Text("隐私与安全") }
+        HorizontalDivider()
+        Text("主题", style = MaterialTheme.typography.titleLarge)
+        Text("选择一套经典浅色主题", color = Muted)
+        JianjiThemeChoice.entries.chunked(3).forEach { choices ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                choices.forEach { choice ->
+                    val selected = JianjiThemeState.choice == choice
+                    val shape = RoundedCornerShape(12.dp)
+                    Column(
+                        Modifier.weight(1f).clip(shape).background(choice.paper)
+                            .border(if (selected) 2.dp else 1.dp, if (selected) choice.pine else choice.line, shape)
+                            .clickable { JianjiThemeState.select(context, choice) }
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf(choice.pine, choice.mist, choice.line).forEach { color ->
+                                Box(Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)).background(color))
+                            }
+                        }
+                        Text(
+                            if (selected) "✓ ${choice.label}" else choice.label,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = choice.ink
+                        )
+                    }
+                }
+                repeat(3 - choices.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
         HorizontalDivider()
         Text("关于简记", style = MaterialTheme.typography.titleLarge)
         Text("记录日常，也留住偶然的念头。", color = Muted)
