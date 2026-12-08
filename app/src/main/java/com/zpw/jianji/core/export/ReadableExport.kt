@@ -58,39 +58,24 @@ object ReadableExport {
     private fun escape(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;")
 
     private fun textHtml(block: DocumentBlock.Text): String {
-        val open = when (block.style) {
-            TextBlockStyle.HEADING -> "<h2>"
-            TextBlockStyle.QUOTE -> "<blockquote>"
-            TextBlockStyle.ORDERED -> "<div class=\"ordered\">"
-            TextBlockStyle.NORMAL -> "<p>"
-        }
-        val close = when (block.style) {
-            TextBlockStyle.HEADING -> "</h2>"
-            TextBlockStyle.QUOTE -> "</blockquote>"
-            TextBlockStyle.ORDERED -> "</div>"
-            TextBlockStyle.NORMAL -> "</p>"
-        }
-        val body = if (block.style == TextBlockStyle.ORDERED) {
-            escape(block.displayTextForRead()).replace("\n", "<br>")
-        } else {
-            buildString {
-                var cursor = 0
-                block.spans.sortedBy { it.start }.forEach { span ->
-                    if (span.start > cursor) append(escape(block.text.substring(cursor, span.start)))
-                    val start = span.start.coerceAtLeast(cursor)
-                    val end = span.end.coerceAtMost(block.text.length)
-                    if (start < end) {
-                        var part = escape(block.text.substring(start, end))
-                        if (span.highlight) part = "<mark>$part</mark>"
-                        if (span.bold) part = "<strong>$part</strong>"
-                        append(part)
-                    }
-                    cursor = maxOf(cursor, span.end)
+        val body = buildString {
+            var cursor = 0
+            block.spans.sortedBy { it.start }.forEach { span ->
+                if (span.start > cursor) append(escape(block.text.substring(cursor, span.start)))
+                val start = span.start.coerceAtLeast(cursor)
+                val end = span.end.coerceAtMost(block.text.length)
+                if (start < end) {
+                    var part = escape(block.text.substring(start, end))
+                    if (span.highlight) part = "<mark>$part</mark>"
+                    if (span.bold) part = "<strong>$part</strong>"
+                    if (span.color != null) part = "<span style=\"color:${span.color}\">$part</span>"
+                    append(part)
                 }
-                if (cursor < block.text.length) append(escape(block.text.substring(cursor)))
+                cursor = maxOf(cursor, span.end)
             }
-        }
-        return open + body + close
+            if (cursor < block.text.length) append(escape(block.text.substring(cursor)))
+        }.replace("\n", "<br>")
+        return "<p>" + body + "</p>"
     }
 
     private fun checklistHtml(checklist: DocumentBlock.Checklist): String = buildString {

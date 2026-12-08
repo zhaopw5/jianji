@@ -104,23 +104,14 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                             val focus = remember { FocusRequester() }
                             val bring = remember { BringIntoViewRequester() }
                             val value = state.draftValues[block.id] ?: TextFieldValue(block.text)
-                            var orderedNumber = orderedNumberAt(state.draftBlocks, blockIndex)
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                                if (orderedNumber != null) {
-                                    Text("$orderedNumber.", modifier = Modifier.padding(top = 2.dp, end = 8.dp), color = Pine, style = MaterialTheme.typography.bodyLarge)
-                                }
                                 BasicTextField(value = value, onValueChange = { state.updateText(block.id, it) }, enabled = !state.imageBusy && !state.busy,
                                     modifier = Modifier.weight(1f).heightIn(min = if (state.draftBlocks.size == 1) 220.dp else 64.dp)
                                         .focusRequester(focus).bringIntoViewRequester(bring)
                                         .onFocusChanged { if (it.isFocused) state.focusedTextId = block.id }
                                         .testTag(if (block.id == state.draftBlocks.first().id) "editor-body" else "editor-text-${block.id}"),
-                                    textStyle = when (block.style) {
-                                        TextBlockStyle.HEADING -> MaterialTheme.typography.headlineSmall.copy(color = Ink)
-                                        TextBlockStyle.QUOTE -> MaterialTheme.typography.bodyLarge.copy(color = Muted)
-                                        TextBlockStyle.ORDERED -> MaterialTheme.typography.bodyLarge.copy(color = Ink)
-                                        TextBlockStyle.NORMAL -> MaterialTheme.typography.bodyLarge.copy(color = Ink)
-                                    },
-                                    visualTransformation = remember(block.spans, block.style) { block.visualTransformation() },
+                                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink),
+                                    visualTransformation = remember(block.spans) { block.visualTransformation() },
                                     cursorBrush = SolidColor(Pine),
                                     onTextLayout = {
                                         if (state.focusedTextId == block.id) scope.launch { runCatching { bring.bringIntoView() } }
@@ -210,12 +201,12 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                     modifier = Modifier.background(if (state.typingHighlight) Mist else Color.Transparent, RoundedCornerShape(8.dp))
                 ) { Text("高亮") }
                 Box {
-                    TextButton(
-                        onClick = { colorMenu = true },
-                        enabled = !state.busy,
-                        contentPadding = PaddingValues(horizontal = 6.dp),
-                        modifier = Modifier.background(if (state.typingColor != null) Mist else Color.Transparent, RoundedCornerShape(8.dp))
-                    ) {
+                TextButton(
+                    onClick = { colorMenu = true },
+                    enabled = !state.busy,
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    modifier = Modifier.background(if (state.typingColor != null) Mist else Color.Transparent, RoundedCornerShape(8.dp))
+                ) {
                         Text("A", fontWeight = FontWeight.Bold,
                             color = state.typingColor?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: Ink)
                     }
@@ -236,9 +227,6 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                         DropdownMenuItem(text = { Text("默认颜色") }, onClick = { colorMenu = false; state.toggleTextColor(null) })
                     }
                 }
-                TextButton(onClick = { state.applyParagraphStyle(TextBlockStyle.ORDERED) }, enabled = !state.busy, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("1. 编号") }
-                TextButton(onClick = { state.applyParagraphStyle(TextBlockStyle.QUOTE) }, enabled = !state.busy, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("引用") }
-                TextButton(onClick = { state.applyParagraphStyle(TextBlockStyle.HEADING) }, enabled = !state.busy, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("节标题") }
             }
             }
         }
@@ -356,18 +344,10 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                 backup.status?.let { InfoNote(it) }
             } else {
                 if (entry.title.isNotBlank()) Text(entry.title, style = MaterialTheme.typography.headlineMedium)
-                val displayBlocks = entry.document().normalizedOrderedParagraphs()
-                displayBlocks.forEachIndexed { blockIndex, block ->
+                entry.document().forEach { block ->
                     when (block) {
                         is DocumentBlock.Text -> if (block.text.isNotEmpty()) {
-                            val style = when (block.style) {
-                                TextBlockStyle.HEADING -> MaterialTheme.typography.headlineSmall
-                                TextBlockStyle.QUOTE -> MaterialTheme.typography.bodyLarge.copy(color = Muted)
-                                else -> MaterialTheme.typography.bodyLarge
-                            }
-                            val orderedNumber = orderedNumberAt(displayBlocks, blockIndex)
-                            if (orderedNumber != null) Text(block.displayTextForRead(orderedNumber), style = style)
-                            else Text(block.annotated(), style = style)
+                            Text(block.annotated(), style = MaterialTheme.typography.bodyLarge)
                         }
                         is DocumentBlock.Picture -> RecordPicture(block, encryptedBytes = state.unlockedImages[block.fileName])
                         is DocumentBlock.Checklist -> ChecklistReadView(
