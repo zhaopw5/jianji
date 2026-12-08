@@ -29,6 +29,7 @@ import com.zpw.jianji.ui.Ink
 import com.zpw.jianji.ui.InfoNote
 import com.zpw.jianji.ui.Line
 import com.zpw.jianji.ui.Muted
+import com.zpw.jianji.ui.Paper
 import com.zpw.jianji.ui.Pine
 
 @Composable
@@ -124,19 +125,23 @@ private fun ChecklistGroupEditor(
                 IconButton(
                     onClick = { colorMenu = true },
                     enabled = enabled,
-                    modifier = Modifier.size(40.dp).testTag("checklist-group-color-${group.id}")
+                    modifier = Modifier.size(34.dp).testTag("checklist-group-color-${group.id}")
                         .semantics { contentDescription = "选择分组颜色" }
                 ) {
-                    Canvas(Modifier.size(26.dp)) {
+                    Canvas(Modifier.size(22.dp)) {
                         val radius = size.minDimension / 2f
                         drawCircle(
                             brush = Brush.sweepGradient(
-                                listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
+                                listOf(
+                                    Color(0xFFE8C7C4), Color(0xFFEADDBE), Color(0xFFC9DCCB),
+                                    Color(0xFFC7D7E4), Color(0xFFD8CCE3), Color(0xFFE8C7C4)
+                                )
                             ),
-                            radius = radius
+                            radius = radius,
+                            alpha = 0.82f
                         )
-                        drawCircle(Color.White, radius = radius * 0.28f)
-                        drawCircle(Muted, radius = radius, style = Stroke(1.dp.toPx()))
+                        drawCircle(Paper.copy(alpha = 0.9f), radius = radius * 0.22f)
+                        drawCircle(Line.copy(alpha = 0.9f), radius = radius, style = Stroke(0.8.dp.toPx()))
                     }
                 }
                 DropdownMenu(expanded = colorMenu, onDismissRequest = { colorMenu = false }) {
