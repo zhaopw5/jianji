@@ -220,7 +220,7 @@ private fun EntryList(state: RecordState, diary: Boolean, activePage: Boolean) {
                         Text(if (diary) "这个月还没有记录" else "想到什么，就写下来吧", color = Muted)
                     }
                 }
-                items(visible, key = { it.id }) { entry -> EntryCard(entry, state.today, onOpen = { state.open(entry) }, onTogglePin = { state.togglePin(entry) }, onDelete = { state.trashEntry(entry) }) }
+                items(visible, key = { it.id }) { entry -> EntryCard(entry, state.today, onOpen = { state.open(entry) }, onTogglePin = { state.togglePin(entry) }, onTrash = { state.trashEntry(entry) }, onPermanentDelete = { state.permanentlyDeleteFromTrash(entry) }) }
                 if (diary) item {
                     TextButton(onClick = {
                         val initial = if (state.month == YearMonth.from(state.today)) state.today else state.month.atDay(1)
@@ -235,8 +235,9 @@ private fun EntryList(state: RecordState, diary: Boolean, activePage: Boolean) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit, onTogglePin: () -> Unit, onDelete: () -> Unit) {
+private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit, onTogglePin: () -> Unit, onTrash: () -> Unit, onPermanentDelete: () -> Unit) {
     var pinMenu by remember { mutableStateOf(false) }
+    var confirmPermanentDelete by remember { mutableStateOf(false) }
     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = { pinMenu = true })) {
         Box(Modifier.fillMaxWidth()) {
@@ -281,14 +282,26 @@ private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit,
                 }
                 DropdownMenu(expanded = pinMenu, onDismissRequest = { pinMenu = false }) {
                     DropdownMenuItem(text = { Text(if (entry.isPinned) "取消置顶" else "置顶") }, onClick = { pinMenu = false; onTogglePin() })
+                    DropdownMenuItem(text = { Text("放入回收站") }, onClick = { pinMenu = false; onTrash() })
                     DropdownMenuItem(
                         text = { Text("删除", color = MaterialTheme.colorScheme.error) },
-                        onClick = { pinMenu = false; onDelete() }
+                        onClick = { pinMenu = false; confirmPermanentDelete = true }
                     )
                 }
             }
         }
     }
+    if (confirmPermanentDelete) AlertDialog(
+        onDismissRequest = { confirmPermanentDelete = false },
+        title = { Text("永久删除这条记录？") },
+        text = { Text("永久删除后无法恢复，图片和密文也会按规则清理。只想暂时移除请选“放入回收站”。") },
+        confirmButton = {
+            TextButton(onClick = { confirmPermanentDelete = false; onPermanentDelete() }) {
+                Text("确认永久删除", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = { confirmPermanentDelete = false }) { Text("取消") } }
+    )
 }
 
 private fun cardTimestamp(entry: PreviewEntry, today: LocalDate): String {

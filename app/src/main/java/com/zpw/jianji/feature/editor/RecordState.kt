@@ -614,6 +614,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 val cipherClean = runCatching { withContext(Dispatchers.IO) { secure.cleanupUnreferencedCiphertext() } }.getOrDefault(false)
                 load()
                 refreshCleanupStatus()
+                com.zpw.jianji.widget.ChecklistWidgetProvider.refresh(app)
                 if (!filesClean || !cipherClean) lastError = "记录已删除，附件清理待完成；可稍后重试。"
             } catch (_: Exception) { lastError = "永久删除失败，请重试。" }
             finally { permanentDeleteBusy = false }
