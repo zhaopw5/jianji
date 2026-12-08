@@ -22,6 +22,7 @@ import com.zpw.jianji.prototype.PreviewEntry
 import com.zpw.jianji.prototype.TextBlockStyle
 import com.zpw.jianji.prototype.TextSpan
 import com.zpw.jianji.prototype.displayTextForRead
+import com.zpw.jianji.prototype.isDivider
 import com.zpw.jianji.prototype.normalizedOrderedParagraphs
 import com.zpw.jianji.prototype.orderedNumberAt
 import com.zpw.jianji.prototype.progress
@@ -159,6 +160,23 @@ class ChecklistEditingTest {
             assertEquals("#2F6F9F", state.draftBlocks.filterIsInstance<DocumentBlock.Text>().single().spans.single().color)
             state.toggleTextColor(null)
             assertTrue(state.draftBlocks.filterIsInstance<DocumentBlock.Text>().single().spans.none { it.color != null })
+        } finally { db.close(); context.deleteDatabase(name) }
+    }
+
+    @Test fun dividerCanBeInsertedAndRemoved() = runBlocking {
+        val name = "divider-${UUID.randomUUID()}.db"
+        val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
+        val repository = repo(db)
+        val saved = repository.save(PreviewEntry("divider", null, blocks = listOf(DocumentBlock.Text("正文"))), 0)
+        val state = RecordState(context, repository)
+        try {
+            await { state.ready }
+            state.open(saved); state.edit()
+            state.addDivider()
+            val divider = state.draftBlocks.filterIsInstance<DocumentBlock.Text>().firstOrNull { it.isDivider() }
+            assertNotNull(divider)
+            state.removeDraftBlock(divider!!.id)
+            assertTrue(state.draftBlocks.filterIsInstance<DocumentBlock.Text>().none { it.isDivider() })
         } finally { db.close(); context.deleteDatabase(name) }
     }
 

@@ -18,6 +18,11 @@ sealed interface DocumentBlock {
     ) : DocumentBlock
 }
 
+/** Lightweight divider marker stored as text, so backups and encrypted documents stay compatible. */
+const val DividerMark = "────────"
+
+fun DocumentBlock.Text.isDivider(): Boolean = text == DividerMark && spans.isEmpty()
+
 data class ChecklistGroup(
     val id: String = UUID.randomUUID().toString(),
     val title: String = "",

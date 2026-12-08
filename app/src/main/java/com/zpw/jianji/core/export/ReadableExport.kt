@@ -122,7 +122,7 @@ object ReadableExport {
                 append("<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><style>body{max-width:760px;margin:32px auto;padding:16px;background:#f7f6f2;color:#252923;font:16px/1.8 sans-serif}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}img{max-width:100%;height:auto}small{color:#73786f}.checklist{margin:18px 0;padding:14px 18px;border:1px solid #d8d5ca;border-radius:8px;background:#fff}.checklist h2{font-size:18px;margin:14px 0 8px}.checklist ul{list-style:none;padding:0}.checklist li{margin:8px 0}.checklist span{white-space:pre-wrap}.checklist .note{display:block;margin-left:26px;color:#73786f}.checklist .source{margin-top:14px;color:#73786f}</style><body><h1>").append(escape(entry.title)).append("</h1>")
                 append("<small>").append(escape(entry.date?.toString() ?: "随手记")).append(" · ").append(java.time.Instant.ofEpochMilli(entry.updatedAt)).append("</small>")
                 entry.document().forEach { when(it) {
-                    is DocumentBlock.Text -> append(textHtml(it))
+                    is DocumentBlock.Text -> if (it.isDivider()) append("<hr>") else append(textHtml(it))
                     is DocumentBlock.Picture -> { names.add(it.fileName); append("<img alt=\"图片\" src=\"../images/").append(escape(it.fileName)).append("\">") }
                     is DocumentBlock.Checklist -> append(checklistHtml(it))
                 } }

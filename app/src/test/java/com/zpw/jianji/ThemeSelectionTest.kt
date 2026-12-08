@@ -24,9 +24,23 @@ class ThemeSelectionTest {
             assertEquals(JianjiThemeChoice.WARM, JianjiThemeState.choice)
             JianjiThemeState.load(context)
             assertEquals(JianjiThemeChoice.WARM, JianjiThemeState.choice)
-            assertTrue(JianjiThemeChoice.entries.map { it.paper }.distinct().size == JianjiThemeChoice.entries.size)
+            assertTrue(JianjiThemeChoice.entries.filter { it.preset != null }.map { it.preset!!.paper }.distinct().size == 5)
+            assertEquals(6, JianjiThemeChoice.entries.size)
         } finally {
             JianjiThemeState.select(context, JianjiThemeChoice.PINE)
+        }
+    }
+
+    @Test fun customThemePersistsAndBuildsPalette() {
+        try {
+            JianjiThemeState.selectCustom(context, androidx.compose.ui.graphics.Color(0xFFB06A8A))
+            assertEquals(JianjiThemeChoice.CUSTOM, JianjiThemeState.choice)
+            JianjiThemeState.load(context)
+            assertEquals(JianjiThemeChoice.CUSTOM, JianjiThemeState.choice)
+            assertEquals(androidx.compose.ui.graphics.Color(0xFFB06A8A), JianjiThemeState.customAccent)
+            assertTrue(JianjiThemeState.palette.paper != JianjiThemeState.customAccent)
+        } finally {
+            JianjiThemeState.select(context, JianjiThemeChoice.NEUTRAL)
         }
     }
 

@@ -101,6 +101,12 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                 key(block.id) {
                     when (block) {
                         is DocumentBlock.Text -> {
+                            if (block.isDivider()) {
+                                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    HorizontalDivider(Modifier.weight(1f), color = Line)
+                                    TextButton(onClick = { state.removeDraftBlock(block.id) }, enabled = !state.busy) { Text("删除分割线") }
+                                }
+                            } else {
                             val focus = remember { FocusRequester() }
                             val bring = remember { BringIntoViewRequester() }
                             val value = state.draftValues[block.id] ?: TextFieldValue(block.text)
@@ -126,6 +132,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                             }
                             LaunchedEffect(value.selection, state.focusedTextId) {
                                 if (state.focusedTextId == block.id) runCatching { bring.bringIntoView() }
+                            }
                             }
                         }
                         is DocumentBlock.Picture -> RecordPicture(block, if (state.imageBusy || state.busy) null else { { state.removeDraftPicture(block.id) } }, state.unlockedImages[block.fileName])
@@ -227,6 +234,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                         DropdownMenuItem(text = { Text("默认颜色") }, onClick = { colorMenu = false; state.toggleTextColor(null) })
                     }
                 }
+                TextButton(onClick = state::addDivider, enabled = !state.busy, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("分割线") }
             }
             }
         }
@@ -346,7 +354,9 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                 if (entry.title.isNotBlank()) Text(entry.title, style = MaterialTheme.typography.headlineMedium)
                 entry.document().forEach { block ->
                     when (block) {
-                        is DocumentBlock.Text -> if (block.text.isNotEmpty()) {
+                        is DocumentBlock.Text -> if (block.isDivider()) {
+                            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Line)
+                        } else if (block.text.isNotEmpty()) {
                             Text(block.annotated(), style = MaterialTheme.typography.bodyLarge)
                         }
                         is DocumentBlock.Picture -> RecordPicture(block, encryptedBytes = state.unlockedImages[block.fileName])

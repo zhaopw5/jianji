@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.zpw.jianji.feature.editor.PasswordDialog
@@ -23,6 +24,7 @@ import com.zpw.jianji.feature.editor.RecordState
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit) {
     val context = LocalContext.current
+    var customThemeOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         PageHeader("设置", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -36,23 +38,28 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 choices.forEach { choice ->
                     val selected = JianjiThemeState.choice == choice
+                    val palette = JianjiThemeState.paletteFor(choice)
                     val shape = RoundedCornerShape(12.dp)
                     Column(
-                        Modifier.weight(1f).clip(shape).background(choice.paper)
-                            .border(if (selected) 2.dp else 1.dp, if (selected) choice.pine else choice.line, shape)
-                            .clickable { JianjiThemeState.select(context, choice) }
+                        Modifier.weight(1f).clip(shape).background(palette.paper)
+                            .border(if (selected) 2.dp else 1.dp, if (selected) palette.pine else palette.line, shape)
+                            .clickable {
+                                if (choice == JianjiThemeChoice.CUSTOM) customThemeOpen = true
+                                else JianjiThemeState.select(context, choice)
+                            }
                             .padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf(choice.pine, choice.mist, choice.line).forEach { color ->
+                            listOf(palette.pine, palette.mist, palette.line).forEach { color ->
                                 Box(Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)).background(color))
                             }
                         }
                         Text(
                             if (selected) "✓ ${choice.label}" else choice.label,
                             style = MaterialTheme.typography.bodySmall,
-                            color = choice.ink
+                            color = palette.ink,
+                            maxLines = 1
                         )
                     }
                 }
@@ -85,6 +92,38 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
         InfoNote("日记与随手记的文字、图片自动保存到本机。已支持完整 JSON 备份恢复与可读导出；已支持逐条加密；AI 对话历史仍仅本次运行保留。")
     }
     }
+    if (customThemeOpen) CustomThemeDialog(
+        initial = JianjiThemeState.customAccent,
+        onDismiss = { customThemeOpen = false },
+        onApply = { color -> JianjiThemeState.selectCustom(context, color); customThemeOpen = false }
+    )
+}
+
+@Composable
+private fun CustomThemeDialog(initial: Color, onDismiss: () -> Unit, onApply: (Color) -> Unit) {
+    val hsv = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(initial.toArgb(), it) } }
+    var hue by remember { mutableStateOf(hsv[0]) }
+    var saturation by remember { mutableStateOf(hsv[1]) }
+    var brightness by remember { mutableStateOf(hsv[2].coerceAtLeast(0.35f)) }
+    val preview = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, brightness)))
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("自定义主题颜色") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(12.dp)).background(preview))
+                Text("色相", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Slider(value = hue, onValueChange = { hue = it }, valueRange = 0f..360f)
+                Text("饱和度", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Slider(value = saturation, onValueChange = { saturation = it }, valueRange = 0f..1f)
+                Text("明度", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Slider(value = brightness, onValueChange = { brightness = it }, valueRange = 0.2f..1f)
+                Text("背景会按所选颜色自动调浅，正文保持深色可读。", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = { onApply(preview) }) { Text("使用此颜色") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
 }
 
 @Composable

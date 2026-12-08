@@ -795,8 +795,31 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         focusRequestId = focusBlock.id
         changed()
     }
-    fun addPicture(fileName: String, textId: String, offset: Int) {
+    fun addDivider() {
         if (busy) return
+        val index = draftBlocks.indexOfFirst { it.id == focusedTextId }.let { if (it < 0) draftBlocks.size else it + 1 }
+        val blocks = draftBlocks.toMutableList()
+        val divider = DocumentBlock.Text(DividerMark)
+        val insertAt = index.coerceIn(0, blocks.size)
+        blocks.add(insertAt, divider)
+        val next = DocumentBlock.Text()
+        blocks.add(insertAt + 1, next)
+        draftBlocks = blocks
+        focusedTextId = next.id
+        focusRequestId = next.id
+        draftValues[next.id] = TextFieldValue("", TextRange(0))
+        changed()
+    }
+
+    fun removeDraftBlock(blockId: String) {
+        if (busy) return
+        draftBlocks = draftBlocks.filterNot { it.id == blockId }
+        draftValues.remove(blockId)
+        if (draftBlocks.none { it is DocumentBlock.Text }) draftBlocks = draftBlocks + DocumentBlock.Text()
+        changed()
+    }
+
+    fun addPicture(fileName: String, textId: String, offset: Int) {        if (busy) return
         
         draftBlocks = insertPicture(draftBlocks, textId, offset, fileName)
         LocalImages.protectDraft(listOf(fileName))
