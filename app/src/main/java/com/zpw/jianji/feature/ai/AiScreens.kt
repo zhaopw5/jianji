@@ -102,13 +102,16 @@ fun AiConfigScreen(ai: AiViewModel, onBack: () -> Unit) {
             OutlinedTextField(ai.baseUrl, { ai.baseUrl = it; ai.draftConsent = false; ai.clearModelOptions() }, Modifier.fillMaxWidth(), enabled = enabled,
                 label = { Text("服务地址") }, placeholder = { Text("https://你的中转站域名/v1") }, singleLine = true)
             Text("填写 API 基础地址，不是后台管理页。可包含 /v1 或完整接口路径。", color = Muted, style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(ai.key, { ai.key = it }, Modifier.fillMaxWidth(), enabled = enabled, label = { Text("API Key") },
+                visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            Text("中转站请使用 sub2API 生成的 API Key，不是登录密码或上游账号凭据。密钥加密保存在本机。", color = Muted, style = MaterialTheme.typography.bodySmall)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(ai.model, { ai.model = it }, Modifier.weight(1f), enabled = enabled, label = { Text("模型 ID") }, singleLine = true)
                 OutlinedButton(onClick = ai::searchModels, enabled = enabled && !ai.modelsBusy) {
                     Text(if (ai.modelsBusy) "搜索中…" else "搜索模型")
                 }
             }
-            Text("可先不填 API Key 搜索模型；多数服务会要求密钥，失败后再补填即可。也可手动填写模型 ID。", color = Muted, style = MaterialTheme.typography.bodySmall)
+            Text("填写 API Key 后可搜索模型；多数服务需要密钥，失败时也可手动填写模型 ID。", color = Muted, style = MaterialTheme.typography.bodySmall)
             if (ai.modelOptions.isNotEmpty()) {
                 Box(Modifier.fillMaxWidth()) {
                     OutlinedTextField(
@@ -140,9 +143,6 @@ fun AiConfigScreen(ai: AiViewModel, onBack: () -> Unit) {
                     }
                 }
             }
-            OutlinedTextField(ai.key, { ai.key = it }, Modifier.fillMaxWidth(), enabled = enabled, label = { Text("API Key") },
-                visualTransformation = PasswordVisualTransformation(), singleLine = true)
-            Text("中转站请使用 sub2API 生成的 API Key，不是登录密码或上游账号凭据。密钥加密保存在本机。", color = Muted, style = MaterialTheme.typography.bodySmall)
             InfoNote("请求地址：${destination ?: "请填写有效 HTTPS 地址"}\n聊天内容将发往此服务；中转站及上游模型可能处理这些内容。")
             Row {
                 Checkbox(checked = ai.draftConsent, onCheckedChange = { ai.draftConsent = it }, enabled = enabled)
