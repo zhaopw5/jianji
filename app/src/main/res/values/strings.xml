@@ -1,4 +1,5 @@
 <resources>
+    <string name="app_name">简记</string>
     <string name="widget_checklist_name">简记待办</string>
     <string name="widget_checklist_description">在桌面查看未完成的待办事项</string>
     <string name="widget_checklist_title">待办</string>
