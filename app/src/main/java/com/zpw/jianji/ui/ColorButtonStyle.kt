@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
 enum class ColorButtonStyle(val label: String) {
-    WHEEL("彩色环"),
+    WHEEL("色相环"),
     BAR("彩虹条"),
     DOTS("四色点"),
     HUE_BAR("色相条")
@@ -51,12 +51,14 @@ fun ColorButtonIcon(style: ColorButtonStyle, modifier: Modifier = Modifier) {
         val radius = side / 2f
         when (style) {
             ColorButtonStyle.WHEEL -> {
-                drawCircle(
-                    brush = Brush.sweepGradient(ColorWheelColors),
-                    radius = radius
+                // Square hue picker: a full sweep around the center, turning clockwise.
+                drawRect(
+                    brush = Brush.sweepGradient(
+                        colors = ColorWheelColors,
+                        center = Offset(size.width / 2f, size.height / 2f)
+                    )
                 )
-                drawCircle(Paper, radius = radius * 0.22f)
-                drawCircle(Line.copy(alpha = 0.85f), radius = radius, style = Stroke(0.8.dp.toPx()))
+                drawRect(Line.copy(alpha = 0.85f), style = Stroke(0.8.dp.toPx()))
             }
             ColorButtonStyle.BAR -> {
                 val gap = size.width * 0.04f
