@@ -22,9 +22,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.zpw.jianji.R
+import com.zpw.jianji.core.settings.AppLanguage
+import com.zpw.jianji.core.settings.AppLanguageManager
 import com.zpw.jianji.feature.editor.PasswordDialog
 import com.zpw.jianji.feature.editor.PasswordHintDialog
 import com.zpw.jianji.ui.*
@@ -34,12 +38,35 @@ import com.zpw.jianji.feature.editor.RecordState
 fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit) {
     val context = LocalContext.current
     var customThemeOpen by remember { mutableStateOf(false) }
+    var language by remember { mutableStateOf(AppLanguageManager.current(context)) }
     Column(Modifier.fillMaxSize()) {
         PageHeader("设置", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Text("照顾好你的文字", style = MaterialTheme.typography.headlineMedium)
         OutlinedButton(onClick = onData, modifier = Modifier.fillMaxWidth()) { Text("数据管理") }
         OutlinedButton(onClick = onPrivacy, modifier = Modifier.fillMaxWidth()) { Text("隐私与安全") }
+        HorizontalDivider()
+        Text(stringResource(R.string.language_title), style = MaterialTheme.typography.titleLarge)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AppLanguage.entries.forEach { option ->
+                FilterChip(
+                    selected = language == option,
+                    onClick = {
+                        language = option
+                        AppLanguageManager.select(context, option)
+                        AppLanguageManager.findActivity(context)?.recreate()
+                    },
+                    label = {
+                        Text(when (option) {
+                            AppLanguage.SYSTEM -> stringResource(R.string.language_system)
+                            AppLanguage.CHINESE -> stringResource(R.string.language_chinese)
+                            AppLanguage.ENGLISH -> stringResource(R.string.language_english)
+                        })
+                    }
+                )
+            }
+        }
+        Text("切换语言会重新载入界面；当前仅语言选项和个别资源已翻译，主界面文案将在后续批次完成。", color = Muted, style = MaterialTheme.typography.bodySmall)
         HorizontalDivider()
         Text("主题", style = MaterialTheme.typography.titleLarge)
         Text("选择一套经典浅色主题", color = Muted)
