@@ -40,11 +40,11 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
     var customThemeOpen by remember { mutableStateOf(false) }
     var language by remember { mutableStateOf(AppLanguageManager.current(context)) }
     Column(Modifier.fillMaxSize()) {
-        PageHeader("设置", onBack)
+        PageHeader(stringResource(R.string.settings_title), onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Text("照顾好你的文字", style = MaterialTheme.typography.headlineMedium)
-        OutlinedButton(onClick = onData, modifier = Modifier.fillMaxWidth()) { Text("数据管理") }
-        OutlinedButton(onClick = onPrivacy, modifier = Modifier.fillMaxWidth()) { Text("隐私与安全") }
+        Text(stringResource(R.string.settings_care), style = MaterialTheme.typography.headlineMedium)
+        OutlinedButton(onClick = onData, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.settings_data)) }
+        OutlinedButton(onClick = onPrivacy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.settings_privacy)) }
         HorizontalDivider()
         Text(stringResource(R.string.language_title), style = MaterialTheme.typography.titleLarge)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -68,8 +68,8 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
         }
         Text("切换语言会重新载入界面；当前仅语言选项和个别资源已翻译，主界面文案将在后续批次完成。", color = Muted, style = MaterialTheme.typography.bodySmall)
         HorizontalDivider()
-        Text("主题", style = MaterialTheme.typography.titleLarge)
-        Text("选择一套经典浅色主题", color = Muted)
+        Text(stringResource(R.string.settings_theme), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.settings_theme_hint), color = Muted)
         JianjiThemeChoice.entries.chunked(3).forEach { choices ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 choices.forEach { choice ->
@@ -120,8 +120,8 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
             }
         }
         HorizontalDivider()
-        Text("分组颜色按钮图标", style = MaterialTheme.typography.titleLarge)
-        Text("选择编辑待办时右上角的颜色按钮样式", color = Muted)
+        Text(stringResource(R.string.settings_color_icons), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.settings_color_icons_hint), color = Muted)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ColorButtonStyle.entries.forEach { style ->
                 val selected = ColorButtonStyleState.style == style
@@ -140,8 +140,8 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
             }
         }
         HorizontalDivider()
-        Text("关于简记", style = MaterialTheme.typography.titleLarge)
-        Text("记录日常，也留住偶然的念头。", color = Muted)
+        Text(stringResource(R.string.settings_about), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.settings_about_hint), color = Muted)
         InfoNote("日记与随手记的文字、图片自动保存到本机。已支持完整 JSON 备份恢复与可读导出；已支持逐条加密；AI 对话历史仍仅本次运行保留。")
     }
     }

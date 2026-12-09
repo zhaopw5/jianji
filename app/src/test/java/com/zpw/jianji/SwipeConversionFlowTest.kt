@@ -17,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp-xhdpi")
+@Config(sdk = [35], qualifiers = "zh-rCN-w411dp-h891dp-xhdpi")
 class SwipeConversionFlowTest {
     val compose = createComposeRule()
     @get:Rule val rules: RuleChain = RuleChain.outerRule(FreshRecordStorage()).around(compose)
@@ -40,7 +40,7 @@ class SwipeConversionFlowTest {
         compose.onNodeWithText("随手记").assertIsSelected()
         compose.onNodeWithTag("home-pager").performTouchInput { swipeLeft() }
         compose.onNodeWithText("日记").assertIsSelected()
-        compose.onNodeWithContentDescription("写今天的日记").assertExists()
+        compose.onNodeWithContentDescription("新建日记").assertExists()
         compose.onNodeWithTag("home-pager").performTouchInput { swipeRight() }
         compose.onNodeWithText("随手记").assertIsSelected()
         compose.onNodeWithContentDescription("新建随手记").assertExists()

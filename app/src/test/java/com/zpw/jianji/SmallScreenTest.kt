@@ -19,7 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w320dp-h640dp-mdpi")
+@Config(sdk = [35], qualifiers = "zh-rCN-w320dp-h640dp-mdpi")
 class SmallScreenTest {
     val compose = createComposeRule()
     @get:Rule val rules: RuleChain = RuleChain.outerRule(FreshRecordStorage()).around(compose)

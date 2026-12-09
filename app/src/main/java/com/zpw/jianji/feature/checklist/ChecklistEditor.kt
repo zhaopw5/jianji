@@ -13,11 +13,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.zpw.jianji.R
 import com.zpw.jianji.prototype.ChecklistGroup
 import com.zpw.jianji.prototype.ChecklistItem
 import com.zpw.jianji.prototype.DocumentBlock
@@ -77,7 +79,7 @@ fun ChecklistEditor(
             }
         }
         TextButton(onClick = onAddGroup, enabled = enabled, modifier = Modifier.testTag("checklist-add-group")) {
-            Text("＋ 新增分组")
+            Text(stringResource(R.string.checklist_add_group))
         }
         checklist.sourceText?.takeIf { it.isNotBlank() }?.let { source ->
             TextButton(
@@ -116,7 +118,7 @@ private fun ChecklistGroupEditor(
                 modifier = Modifier.weight(1f).testTag("checklist-group-title-${group.id}"),
                 textStyle = MaterialTheme.typography.titleMedium.copy(color = Ink),
                 cursorBrush = SolidColor(Pine),
-                decorationBox = { inner -> Box { if (group.title.isEmpty()) Text("分组名称", color = Muted, style = MaterialTheme.typography.titleMedium); inner() } }
+                decorationBox = { inner -> Box { if (group.title.isEmpty()) Text(stringResource(R.string.checklist_group_hint), color = Muted, style = MaterialTheme.typography.titleMedium); inner() } }
             )
             Box {
                 IconButton(
@@ -158,7 +160,7 @@ private fun ChecklistGroupEditor(
             }
         }
         TextButton(onClick = onAddItem, enabled = enabled, modifier = Modifier.testTag("checklist-add-item-${group.id}")) {
-            Text("＋ 新增事项")
+            Text(stringResource(R.string.checklist_add_item))
         }
         HorizontalDivider(color = Line)
     }
@@ -197,9 +199,9 @@ private fun ChecklistItemEditor(
             modifier = Modifier.weight(1f).padding(top = 2.dp, start = 4.dp).testTag("checklist-edit-text-${item.id}"),
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink, textDecoration = if (item.completed) androidx.compose.ui.text.style.TextDecoration.LineThrough else null),
             cursorBrush = SolidColor(Pine),
-            decorationBox = { inner -> Box { if (item.text.isEmpty()) Text("输入待办内容", color = Muted); inner() } }
+            decorationBox = { inner -> Box { if (item.text.isEmpty()) Text(stringResource(R.string.checklist_item_hint), color = Muted); inner() } }
         )
-        TextButton(onClick = { confirmDelete = true }, enabled = enabled, modifier = Modifier.testTag("checklist-delete-item-${item.id}")) { Text("删除") }
+        TextButton(onClick = { confirmDelete = true }, enabled = enabled, modifier = Modifier.testTag("checklist-delete-item-${item.id}")) { Text(stringResource(R.string.checklist_delete_item)) }
     }
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },

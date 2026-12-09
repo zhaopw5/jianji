@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import com.zpw.jianji.R
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.ui.text.font.FontWeight
@@ -88,14 +90,14 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
         onDispose { ai.clearOrganize() }
     }
     Column(Modifier.fillMaxSize().imePadding()) {
-        PageHeader(if (editingChecklist) "编辑待办清单" else if (state.active?.date != null) "写日记" else "写随手记", state::back) {
+        PageHeader(if (editingChecklist) stringResource(R.string.editor_edit_checklist) else if (state.active?.date != null) stringResource(R.string.editor_write_diary) else stringResource(R.string.editor_write_note), state::back) {
             Text(state.saveStatus, style = MaterialTheme.typography.bodySmall, color = Pine, modifier = Modifier.padding(end = 16.dp))
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             state.active?.date?.let { Text(it.format(DateTimeFormatter.ofPattern("yyyy年M月d日 · EEEE", Locale.CHINA)), color = Muted, style = MaterialTheme.typography.bodySmall) }
             BasicTextField(value = state.draftTitle, onValueChange = { state.draftTitle = it }, enabled = !state.busy,
                 modifier = Modifier.fillMaxWidth().testTag("editor-title"), textStyle = MaterialTheme.typography.titleLarge.copy(color = Ink), cursorBrush = SolidColor(Pine),
-                decorationBox = { inner -> Box { if (state.draftTitle.isEmpty()) Text(if (editingChecklist) "清单标题（可选）" else "标题（可选）", style = MaterialTheme.typography.titleLarge, color = Muted); inner() } })
+                decorationBox = { inner -> Box { if (state.draftTitle.isEmpty()) Text(stringResource(if (editingChecklist) R.string.editor_checklist_title_hint else R.string.editor_title_hint), style = MaterialTheme.typography.titleLarge, color = Muted); inner() } })
             HorizontalDivider(color = Line)
             state.draftBlocks.forEachIndexed { blockIndex, block ->
                 key(block.id) {
@@ -104,7 +106,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                             if (block.isDivider()) {
                                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     HorizontalDivider(Modifier.weight(1f), color = Line)
-                                    TextButton(onClick = { state.removeDraftBlock(block.id) }, enabled = !state.busy) { Text("删除分割线") }
+                                    TextButton(onClick = { state.removeDraftBlock(block.id) }, enabled = !state.busy) { Text(stringResource(R.string.editor_delete_divider)) }
                                 }
                             } else {
                             val focus = remember { FocusRequester() }
@@ -122,7 +124,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                                     onTextLayout = {
                                         if (state.focusedTextId == block.id) scope.launch { runCatching { bring.bringIntoView() } }
                                     },
-                                    decorationBox = { inner -> Box { if (value.text.isEmpty()) Text("在这里继续写……", style = MaterialTheme.typography.bodyLarge, color = Muted); inner() } })
+                                    decorationBox = { inner -> Box { if (value.text.isEmpty()) Text(stringResource(R.string.editor_body_hint), style = MaterialTheme.typography.bodyLarge, color = Muted); inner() } })
                             }
                             LaunchedEffect(state.focusRequestId, state.imageBusy) {
                                 if (!state.imageBusy && state.focusRequestId == block.id) {
@@ -155,20 +157,20 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
             if (editingChecklist) {
                 val checklist = state.draftBlocks.filterIsInstance<DocumentBlock.Checklist>().firstOrNull()
                 val progress = checklist?.progress() ?: (0 to 0)
-                Text("已完成 ${progress.first}/${progress.second} 项", style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.testTag("editor-checklist-progress"))
+                Text(stringResource(R.string.editor_progress, progress.first, progress.second), style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.testTag("editor-checklist-progress"))
             } else {
-                Text("${CharacterCount.ofBlocks(state.draftBlocks)} 字", style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.testTag("editor-character-count"))
+                Text(stringResource(R.string.editor_chars, CharacterCount.ofBlocks(state.draftBlocks)), style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.testTag("editor-character-count"))
             }
             state.imageStatus?.let { InfoNote(it) }
-            state.saveError?.let { InfoNote(it); TextButton(onClick = state::retrySave, enabled = !state.saveBusy) { Text("重试保存") } }
-            if (state.saveConflict) TextButton(onClick = state::saveConflictAsNote, enabled = !state.saveBusy && !state.busy) { Text("另存为随手记") }
+            state.saveError?.let { InfoNote(it); TextButton(onClick = state::retrySave, enabled = !state.saveBusy) { Text(stringResource(R.string.editor_retry_save)) } }
+            if (state.saveConflict) TextButton(onClick = state::saveConflictAsNote, enabled = !state.saveBusy && !state.busy) { Text(stringResource(R.string.editor_save_as_note)) }
             if (ai.organizeBusy) {
-                InfoNote("AI 正在整理当前随手记文字…")
-                TextButton(onClick = ai::cancelOrganize) { Text("取消 AI 整理") }
+                InfoNote(stringResource(R.string.editor_ai_organizing))
+                TextButton(onClick = ai::cancelOrganize) { Text(stringResource(R.string.editor_cancel_ai)) }
             }
             ai.organizeError?.let { InfoNote(it); TextButton(onClick = ai::clearOrganize) { Text("知道了") } }
             aiNotice?.let { InfoNote(it); TextButton(onClick = { aiNotice = null }) { Text("知道了") } }
-            if(state.active?.locked == true) InfoNote("当前内容以密文保存。插入图片会经过系统选择器，返回后需再次输入密码完成加密插入；离开应用后自动锁定。")
+            if(state.active?.locked == true) InfoNote(stringResource(R.string.editor_locked_note))
         }
         HorizontalDivider(color = Line)
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
@@ -187,13 +189,13 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                         aiConsent = true
                     }
                 }
-            }, enabled = canOrganize, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("AI 整理") }
+            }, enabled = canOrganize, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.editor_ai)) }
             TextButton(onClick = {
                 if (state.active?.locked == true) state.prepareEncryptedPicturePicker()
                 onPickPicture()
             }, enabled = !state.imageBusy && (state.active?.locked != true || state.unlocked),
-                contentPadding = PaddingValues(horizontal = 6.dp)) { Text("＋ 图片") }
-            if (state.imageBusy) TextButton(onClick = state::cancelImageImport, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("取消导入") }
+                contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.editor_add_image)) }
+            if (state.imageBusy) TextButton(onClick = state::cancelImageImport, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.editor_cancel_import)) }
             if (!editingChecklist) {
                 TextButton(
                     onClick = { state.toggleTextSpan(true) },
@@ -206,7 +208,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                     enabled = !state.busy,
                     contentPadding = PaddingValues(horizontal = 6.dp),
                     modifier = Modifier.background(if (state.typingHighlight) Mist else Color.Transparent, RoundedCornerShape(8.dp))
-                ) { Text("高亮") }
+                ) { Text(stringResource(R.string.editor_highlight)) }
                 Box {
                 TextButton(
                     onClick = { colorMenu = true },
@@ -218,7 +220,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                             color = state.typingColor?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: Ink)
                     }
                     DropdownMenu(expanded = colorMenu, onDismissRequest = { colorMenu = false }) {
-                        DropdownMenuItem(text = { Text("字体颜色", style = MaterialTheme.typography.labelSmall, color = Muted) }, onClick = { colorMenu = false })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.editor_color), style = MaterialTheme.typography.labelSmall, color = Muted) }, onClick = { colorMenu = false })
                         EditorTextColors.forEach { hex ->
                             DropdownMenuItem(
                                 text = {
@@ -231,10 +233,10 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                                 onClick = { colorMenu = false; state.toggleTextColor(hex) }
                             )
                         }
-                        DropdownMenuItem(text = { Text("默认颜色") }, onClick = { colorMenu = false; state.toggleTextColor(null) })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.editor_default_color)) }, onClick = { colorMenu = false; state.toggleTextColor(null) })
                     }
                 }
-                TextButton(onClick = state::addDivider, enabled = !state.busy, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("分割线") }
+                TextButton(onClick = state::addDivider, enabled = !state.busy, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.editor_divider)) }
             }
             }
         }
@@ -319,10 +321,10 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
     val context = LocalContext.current
     val exportPlain = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { backup.export(it, "plaintext") }
     Column(Modifier.fillMaxSize()) {
-        PageHeader(if (entry.date != null) "日记" else "随手记", state::back) {
-            if (!entry.locked || state.unlocked) TextButton(onClick = state::edit) { Text("编辑") }
+        PageHeader(if (entry.date != null) stringResource(R.string.reader_diary) else stringResource(R.string.reader_quick), state::back) {
+            if (!entry.locked || state.unlocked) TextButton(onClick = state::edit) { Text(stringResource(R.string.reader_edit)) }
             Box {
-                TextButton(onClick = { menu = true }, enabled = !state.busy && !state.securityBusy) { Text("更多") }
+                TextButton(onClick = { menu = true }, enabled = !state.busy && !state.securityBusy) { Text(stringResource(R.string.reader_more)) }
                 QuietMenu(menu, { menu = false }) {
                     if (!entry.locked) {
                         if (entry.date == null && entry.document().none { it is DocumentBlock.Checklist }) QuietMenuItem(text = { Text("转成日记") }, onClick = { menu = false; state.refreshToday(); converting = true })
@@ -346,9 +348,9 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
             if (entry.locked && (!state.unlocked || state.sensitiveHidden)) {
                 Spacer(Modifier.height(48.dp))
                 LockMark(Modifier.align(Alignment.CenterHorizontally))
-                Text(if (entry.date != null) "这篇日记已加密" else "这条随手记已加密", style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.CenterHorizontally))
-                Text("标题、正文和图片均已锁定。", color = Muted)
-                OutlinedButton(onClick = { passwordAction = "unlock" }, enabled = !state.securityBusy, modifier = Modifier.fillMaxWidth()) { Text("输入密码解锁") }
+                Text(stringResource(if (entry.date != null) R.string.reader_locked_diary else R.string.reader_locked_note), style = MaterialTheme.typography.titleLarge, modifier = Modifier.align(Alignment.CenterHorizontally))
+                Text(stringResource(R.string.reader_lock_hint), color = Muted)
+                OutlinedButton(onClick = { passwordAction = "unlock" }, enabled = !state.securityBusy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.reader_unlock)) }
                 backup.status?.let { InfoNote(it) }
             } else {
                 if (entry.title.isNotBlank()) Text(entry.title, style = MaterialTheme.typography.headlineMedium)
@@ -372,15 +374,15 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                 if (hasChecklist) {
                     ChecklistQueueStatus(checklistController.status, checklistController.error)
                 } else {
-                    Text("已保存到本机", style = MaterialTheme.typography.bodySmall, color = Muted)
+                    Text(stringResource(R.string.reader_saved), style = MaterialTheme.typography.bodySmall, color = Muted)
                 }
-                if (entry.body.isBlank() && entry.document().pictureCount() == 0) Text("暂无正文", color = Muted)
+                if (entry.body.isBlank() && entry.document().pictureCount() == 0) Text(stringResource(R.string.reader_empty), color = Muted)
                 val readChecklist = entry.document().filterIsInstance<DocumentBlock.Checklist>().firstOrNull()
                 if (readChecklist != null) {
                     val progress = readChecklist.progress()
-                    Text("已完成 ${progress.first}/${progress.second} 项", style = MaterialTheme.typography.bodySmall, color = Muted)
+                    Text(stringResource(R.string.checklist_progress, progress.first, progress.second), style = MaterialTheme.typography.bodySmall, color = Muted)
                 } else {
-                    Text("${CharacterCount.ofBlocks(entry.document())} 字", style = MaterialTheme.typography.bodySmall, color = Muted)
+                    Text(stringResource(R.string.editor_chars, CharacterCount.ofBlocks(entry.document())), style = MaterialTheme.typography.bodySmall, color = Muted)
                 }
                 HorizontalDivider(color = Line)
                 if (!entry.locked) backup.status?.let { InfoNote(it) }

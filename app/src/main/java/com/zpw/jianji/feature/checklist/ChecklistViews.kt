@@ -25,9 +25,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.zpw.jianji.R
 import com.zpw.jianji.prototype.ChecklistGroup
 import com.zpw.jianji.prototype.ChecklistItem
 import com.zpw.jianji.prototype.DocumentBlock
@@ -63,7 +65,7 @@ fun ChecklistReadView(
     var sourceExpanded by remember(checklist.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().testTag("checklist-read"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            "已完成 $completed/${items.size} 项",
+            stringResource(R.string.checklist_progress, completed, items.size),
             style = MaterialTheme.typography.bodySmall,
             color = Pine
         )
@@ -106,12 +108,10 @@ fun ChecklistReadView(
             TextButton(
                 onClick = { sourceExpanded = !sourceExpanded },
                 modifier = Modifier.testTag("checklist-source-toggle")
-            ) {
-                Text(if (sourceExpanded) "收起原始记录" else "显示原始记录")
-            }
+            ) { Text(stringResource(if (sourceExpanded) R.string.checklist_source_hide else R.string.checklist_source_show)) }
             if (sourceExpanded) {
                 Text(
-                    "原始记录：$source",
+                    stringResource(R.string.checklist_source_prefix, source),
                     style = MaterialTheme.typography.bodySmall,
                     color = Muted,
                     modifier = Modifier.padding(top = 4.dp)
@@ -124,9 +124,9 @@ fun ChecklistReadView(
 @Composable
 fun ChecklistQueueStatus(status: ChecklistSaveStatus, error: String?) {
     when (status) {
-        ChecklistSaveStatus.SAVING -> Text("待办保存中…", style = MaterialTheme.typography.bodySmall, color = Muted)
-        ChecklistSaveStatus.SAVED -> Text("待办已保存", style = MaterialTheme.typography.bodySmall, color = Pine)
-        ChecklistSaveStatus.FAILED -> InfoNote(error ?: "待办保存失败，请重试。")
+        ChecklistSaveStatus.SAVING -> Text(stringResource(R.string.checklist_saving), style = MaterialTheme.typography.bodySmall, color = Muted)
+        ChecklistSaveStatus.SAVED -> Text(stringResource(R.string.checklist_saved), style = MaterialTheme.typography.bodySmall, color = Pine)
+        ChecklistSaveStatus.FAILED -> InfoNote(error ?: stringResource(R.string.checklist_save_failed))
         ChecklistSaveStatus.IDLE -> Unit
     }
 }
@@ -136,9 +136,9 @@ fun ChecklistCardSummary(checklist: DocumentBlock.Checklist) {
     val groups = validGroups(checklist)
     val items = groups.flatMap { it.second }
     val completed = items.count { it.completed }
-    val title = groups.firstOrNull { it.first.title.isNotBlank() }?.first?.title ?: "待办清单"
+    val title = groups.firstOrNull { it.first.title.isNotBlank() }?.first?.title ?: stringResource(R.string.checklist_default_title)
     Text(
-        "$title · 已完成 $completed/${items.size} 项",
+        stringResource(R.string.checklist_summary, title, completed, items.size),
         style = MaterialTheme.typography.bodyMedium,
         color = Pine,
         maxLines = 1

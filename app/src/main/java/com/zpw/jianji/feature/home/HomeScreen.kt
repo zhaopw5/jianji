@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import com.zpw.jianji.R
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -98,13 +99,13 @@ fun HomeScreen(state: RecordState) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("简记", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.home_title), style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
                 IconButton(onClick = { searchOpen = true }, enabled = !searchOpen, modifier = Modifier.testTag("home-search-toggle")) {
-                    Icon(painterResource(R.drawable.ic_search), contentDescription = "搜索", tint = Pine)
+                    Icon(painterResource(R.drawable.ic_search), contentDescription = stringResource(R.string.home_search), tint = Pine)
                 }
-                TextButton(onClick = { state.page = Page.AI }) { Text("AI 助手") }
+                TextButton(onClick = { state.page = Page.AI }) { Text(stringResource(R.string.home_ai)) }
                 IconButton(onClick = { state.page = Page.SETTINGS }) {
-                    Icon(painterResource(R.drawable.ic_settings), contentDescription = "设置", tint = Pine)
+                    Icon(painterResource(R.drawable.ic_settings), contentDescription = stringResource(R.string.home_settings), tint = Pine)
                 }
             }
             if (searchOpen) SearchBar(query, { query = it }, onClose = ::closeSearch, focusRequester = searchFocus)
@@ -117,8 +118,8 @@ fun HomeScreen(state: RecordState) {
                         .offset(x = left).width(positions[0].width).height(3.dp)
                         .background(Pine).testTag("tab-indicator"))
                 }) {
-                Tab(selected = !diary, onClick = { scope.launch { pager.animateScrollToPage(0) } }, text = { Text("随手记", style = MaterialTheme.typography.titleMedium) })
-                Tab(selected = diary, onClick = { scope.launch { pager.animateScrollToPage(1) } }, text = { Text("日记", style = MaterialTheme.typography.titleMedium) })
+                Tab(selected = !diary, onClick = { scope.launch { pager.animateScrollToPage(0) } }, text = { Text(stringResource(R.string.home_tab_quick), style = MaterialTheme.typography.titleMedium) })
+                Tab(selected = diary, onClick = { scope.launch { pager.animateScrollToPage(1) } }, text = { Text(stringResource(R.string.home_tab_diary), style = MaterialTheme.typography.titleMedium) })
             }
             if (query.isNotBlank()) {
                 SearchResults(state, results, query, Modifier.weight(1f))
@@ -128,11 +129,12 @@ fun HomeScreen(state: RecordState) {
                 }
             }
         }
+        val fabLabel = stringResource(if (diary) R.string.home_new_diary else R.string.home_new_note)
         FloatingActionButton(onClick = {
             state.section = if (diary) Section.DIARY else Section.QUICKNOTE
             state.newEntry()
         }, containerColor = Pine, contentColor = Color.White,
-            shape = RoundedCornerShape(20.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp).semantics { contentDescription = if (diary) "写今天的日记" else "新建随手记" }) {
+            shape = RoundedCornerShape(20.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp).semantics { contentDescription = fabLabel }) {
             Text("＋", fontSize = 28.sp)
         }
     }
@@ -146,12 +148,12 @@ private fun SearchBar(query: String, onChange: (String) -> Unit, onClose: () -> 
             onValueChange = onChange,
             singleLine = true,
             modifier = Modifier.weight(1f).focusRequester(focusRequester).testTag("home-search"),
-            placeholder = { Text("搜索日记、随手记和待办……", color = Muted, style = MaterialTheme.typography.bodyMedium) },
+            placeholder = { Text(stringResource(R.string.home_search_placeholder), color = Muted, style = MaterialTheme.typography.bodyMedium) },
             textStyle = MaterialTheme.typography.bodyMedium.copy(color = Ink),
             shape = RoundedCornerShape(14.dp)
         )
         IconButton(onClick = onClose, modifier = Modifier.testTag("home-search-close")) {
-            Icon(painterResource(R.drawable.ic_close), contentDescription = "关闭搜索", tint = Muted)
+            Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.home_search_close), tint = Muted)
         }
     }
 }
@@ -159,9 +161,9 @@ private fun SearchBar(query: String, onChange: (String) -> Unit, onClose: () -> 
 @Composable
 private fun SearchResults(state: RecordState, hits: List<LocalSearchHit>, query: String, modifier: Modifier = Modifier) {
     LazyColumn(modifier = modifier.fillMaxWidth().testTag("home-search-results"), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { Text("搜索结果 · ${hits.size}", style = MaterialTheme.typography.titleSmall) }
+        item { Text(stringResource(R.string.home_search_results, hits.size), style = MaterialTheme.typography.titleSmall) }
         if (hits.isEmpty()) {
-            item { Text("没有找到与“$query”相关的记录", color = Muted, modifier = Modifier.padding(vertical = 32.dp)) }
+            item { Text(stringResource(R.string.home_search_empty, query), color = Muted, modifier = Modifier.padding(vertical = 32.dp)) }
         }
         items(hits, key = { it.entryId }) { hit ->
             val entry = state.entries.firstOrNull { it.id == hit.entryId && !it.locked } ?: return@items
@@ -170,15 +172,15 @@ private fun SearchResults(state: RecordState, hits: List<LocalSearchHit>, query:
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             when (hit.type) {
-                                SearchRecordType.DIARY -> "日记"
-                                SearchRecordType.QUICK_NOTE -> "随手记"
-                                SearchRecordType.CHECKLIST -> "待办清单"
+                                SearchRecordType.DIARY -> stringResource(R.string.home_type_diary)
+                                SearchRecordType.QUICK_NOTE -> stringResource(R.string.home_type_quick)
+                                SearchRecordType.CHECKLIST -> stringResource(R.string.home_type_checklist)
                             },
                             style = MaterialTheme.typography.labelMedium, color = Pine, modifier = Modifier.weight(1f)
                         )
                         Text(
                             Instant.ofEpochMilli(hit.updatedAt).atZone(ZoneId.systemDefault())
-                                .format(DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm")),
+                                .format(DateTimeFormatter.ofPattern(stringResource(R.string.date_datetime), Locale.getDefault())),
                             style = MaterialTheme.typography.bodySmall, color = Muted
                         )
                     }
@@ -198,26 +200,28 @@ private fun EntryList(state: RecordState, diary: Boolean, activePage: Boolean) {
         else state.entries.filter { it.date == null && it.trashedAt == null }
             .sortedWith(compareByDescending<PreviewEntry> { it.isPinned }.thenByDescending { it.createdAt })
     LazyColumn(modifier = Modifier.fillMaxSize().testTag(if (activePage) "entry-list" else "inactive-entry-list"), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 100.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                item { if (!state.ready) InfoNote("正在读取本地记录…")
+                item { if (!state.ready) InfoNote(stringResource(R.string.home_loading))
                     state.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    if (!state.ready && !state.busy) TextButton(onClick = state::load) { Text("重新读取") } }
+                    if (!state.ready && !state.busy) TextButton(onClick = state::load) { Text(stringResource(R.string.home_reload)) } }
                 item {
                     if (diary) {
+                        val previousMonth = stringResource(R.string.home_prev_month)
+                        val nextMonth = stringResource(R.string.home_next_month)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(state.month.format(DateTimeFormatter.ofPattern("yyyy年 M月")), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { state.month = state.month.minusMonths(1) }, modifier = Modifier.semantics { contentDescription = "上个月" }) { Text("‹", fontSize = 24.sp) }
-                            TextButton(onClick = { state.month = state.month.plusMonths(1) }, enabled = state.month < YearMonth.from(state.today), modifier = Modifier.semantics { contentDescription = "下个月" }) { Text("›", fontSize = 24.sp) }
+                            Text(state.month.format(DateTimeFormatter.ofPattern(stringResource(R.string.date_month_header), Locale.getDefault())), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { state.month = state.month.minusMonths(1) }, modifier = Modifier.semantics { contentDescription = previousMonth }) { Text("‹", fontSize = 24.sp) }
+                            TextButton(onClick = { state.month = state.month.plusMonths(1) }, enabled = state.month < YearMonth.from(state.today), modifier = Modifier.semantics { contentDescription = nextMonth }) { Text("›", fontSize = 24.sp) }
                         }
                     } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("留住一闪而过的念头", style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
-                        TextButton(onClick = state::newChecklist) { Text("＋ 待办清单") }
+                        Text(stringResource(R.string.home_tagline), style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.weight(1f).padding(vertical = 4.dp))
+                        TextButton(onClick = state::newChecklist) { Text(stringResource(R.string.home_add_checklist)) }
                     }
                 }
                 if (visible.isEmpty()) item {
                     Column(Modifier.fillMaxWidth().padding(vertical = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(if (diary) "这一页，留给生活" else "把念头留在这里", style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(if (diary) R.string.home_empty_diary_title else R.string.home_empty_notes_title), style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(12.dp))
-                        Text(if (diary) "这个月还没有记录" else "想到什么，就写下来吧", color = Muted)
+                        Text(stringResource(if (diary) R.string.home_empty_diary_sub else R.string.home_empty_notes_sub), color = Muted)
                     }
                 }
                 items(visible, key = { it.id }) { entry -> EntryCard(entry, state.today, onOpen = { state.open(entry) }, onTogglePin = { state.togglePin(entry) }, onTrash = { state.trashEntry(entry) }, onPermanentDelete = { state.permanentlyDeleteFromTrash(entry) }) }
@@ -227,9 +231,9 @@ private fun EntryList(state: RecordState, diary: Boolean, activePage: Boolean) {
                         DatePickerDialog(context, { _, y, m, d -> state.newEntry(LocalDate.of(y, m + 1, d)) }, initial.year, initial.monthValue - 1, initial.dayOfMonth).apply {
                             datePicker.maxDate = System.currentTimeMillis()
                         }.show()
-                    }, modifier = Modifier.fillMaxWidth()) { Text("选择日期 · 补写日记") }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.home_pick_date)) }
                 }
-                item { Text("不必写得完整，记下一点就好。", style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = 12.dp)) }
+                item { Text(stringResource(R.string.home_footer), style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.padding(top = 12.dp)) }
             }
 }
 
@@ -252,7 +256,7 @@ private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit,
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         LockMark(Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(if (entry.date != null) "这篇日记已加密" else "这条随手记已加密", color = Muted, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                        Text(stringResource(if (entry.date != null) R.string.home_locked_diary else R.string.home_locked_note), color = Muted, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                     }
                 } else {
                     val checklist = entry.document().filterIsInstance<DocumentBlock.Checklist>().firstOrNull()
@@ -260,7 +264,7 @@ private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit,
                         ChecklistCardSummary(checklist)
                     } else {
                         Text(
-                            entry.body.ifBlank { if (entry.document().pictureCount() > 0) "图片记录" else "暂无正文" },
+                            entry.body.ifBlank { if (entry.document().pictureCount() > 0) stringResource(R.string.home_picture_record) else stringResource(R.string.home_no_body) },
                             style = MaterialTheme.typography.bodyMedium,
                             color = Muted,
                             maxLines = 2,
@@ -281,10 +285,10 @@ private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit,
                     Text("⋮", color = Muted)
                 }
                 DropdownMenu(expanded = pinMenu, onDismissRequest = { pinMenu = false }) {
-                    DropdownMenuItem(text = { Text(if (entry.isPinned) "取消置顶" else "置顶") }, onClick = { pinMenu = false; onTogglePin() })
-                    DropdownMenuItem(text = { Text("放入回收站") }, onClick = { pinMenu = false; onTrash() })
+                    DropdownMenuItem(text = { Text(stringResource(if (entry.isPinned) R.string.home_unpin else R.string.home_pin)) }, onClick = { pinMenu = false; onTogglePin() })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.home_trash)) }, onClick = { pinMenu = false; onTrash() })
                     DropdownMenuItem(
-                        text = { Text("删除", color = MaterialTheme.colorScheme.error) },
+                        text = { Text(stringResource(R.string.home_delete), color = MaterialTheme.colorScheme.error) },
                         onClick = { pinMenu = false; confirmPermanentDelete = true }
                     )
                 }
@@ -293,32 +297,33 @@ private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit,
     }
     if (confirmPermanentDelete) AlertDialog(
         onDismissRequest = { confirmPermanentDelete = false },
-        title = { Text("永久删除这条记录？") },
-        text = { Text("永久删除后无法恢复，图片和密文也会按规则清理。只想暂时移除请选“放入回收站”。") },
+        title = { Text(stringResource(R.string.home_delete_title)) },
+        text = { Text(stringResource(R.string.home_delete_message)) },
         confirmButton = {
             TextButton(onClick = { confirmPermanentDelete = false; onPermanentDelete() }) {
-                Text("确认永久删除", color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.home_confirm_delete), color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = {
             Row {
-                TextButton(onClick = { confirmPermanentDelete = false }) { Text("取消") }
-                TextButton(onClick = { confirmPermanentDelete = false; onTrash() }) { Text("放入回收站") }
+                TextButton(onClick = { confirmPermanentDelete = false }) { Text(stringResource(R.string.common_cancel)) }
+                TextButton(onClick = { confirmPermanentDelete = false; onTrash() }) { Text(stringResource(R.string.home_trash)) }
             }
         }
     )
 }
 
+@Composable
 private fun cardTimestamp(entry: PreviewEntry, today: LocalDate): String {
     val instant = Instant.ofEpochMilli(entry.updatedAt).atZone(ZoneId.systemDefault())
     val day = entry.date ?: instant.toLocalDate()
     val prefix = when {
-        entry.isPinned -> "已置顶 · "
-        day == today -> "今天 · "
+        entry.isPinned -> stringResource(R.string.home_pinned_prefix)
+        day == today -> stringResource(R.string.home_today_prefix)
         else -> ""
     }
-    return prefix + day.format(DateTimeFormatter.ofPattern("MM月dd日", Locale.CHINA)) +
-        " " + instant.format(DateTimeFormatter.ofPattern("HH:mm", Locale.CHINA))
+    return prefix + day.format(DateTimeFormatter.ofPattern(stringResource(R.string.date_day_month), Locale.getDefault())) +
+        " " + instant.format(DateTimeFormatter.ofPattern("HH:mm", Locale.getDefault()))
 }
 
 @Composable
