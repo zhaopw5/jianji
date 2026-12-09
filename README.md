@@ -4,7 +4,22 @@
 
 原生 Android 项目，Kotlin + Jetpack Compose。产品需求保存在 [原始规格](reference/product-spec.html)，已参考本机「师说」源码与截图。
 
-## 当前交付：0.7.6 预览版（记录卡片/待办/批量导出/桌面组件）
+## 界面预览
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/home-current.png" width="280" alt="首页与记录卡片"><br>首页 · 随手记与待办</td>
+    <td align="center"><img src="docs/screenshots/editor-current.png" width="280" alt="编辑页与工具栏"><br>编辑 · 标题、正文与格式工具栏</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/reading-current.png" width="280" alt="阅读页"><br>阅读 · 图文与字体颜色</td>
+    <td align="center"><img src="docs/screenshots/settings-current.png" width="280" alt="设置页"><br>设置 · 主题与分组颜色图标</td>
+  </tr>
+</table>
+
+> 截图由当前 Compose 界面在主机渲染生成，用于说明界面结构，不是真机截图；真机测试仍需按验收清单执行。
+
+## 当前交付：0.7.24 预览版
 
 包含日记/随手记首页、月份浏览、历史日期补写入口、阅读与试写、删除确认、锁定状态，以及 AI 对话、配置、历史、设置、数据管理、隐私说明。
 
@@ -18,16 +33,16 @@
 
 新增：主页左右滑动切换随手记/日记；随手记 → 更多 → 转成日记，可选日期，已有日记时确认追加，成功后移走原随手记。
 
-编辑普通随手记时可点「AI 整理」：先确认目标服务地址，确认后先保存当前草稿；预览可修改后再保存为待办清单；取消、失败、配置变化或原记录 revision/localVersion 变化都不会让旧结果覆盖原文。首页标题下方的放大镜可展开跨日记、随手记和待办搜索，记录内容变化会重新计算；锁定记录不显示。编辑器正文末尾显示计数、待办进度和可复制的应用私有数据库路径；编辑支持加粗、高亮、编号、引用和节标题。记录支持收进回收站与置顶，设置中可配置本机密码提示。
+编辑普通随手记时可点「AI 整理」：先确认目标服务地址，确认后先保存当前草稿；预览可修改后再保存为待办清单；取消、失败、配置变化或原记录 revision/localVersion 变化都不会让旧结果覆盖原文。首页标题下方的放大镜可展开跨日记、随手记和待办搜索，记录内容变化会重新计算；锁定记录不显示。编辑器正文末尾显示字数、待办进度；编辑支持加粗、高亮、字体颜色和分割线。记录支持收进回收站与置顶，设置中可配置本机密码提示。
 
-当前是 0.7.6 预览版：任务 19–27 的主机测试、Lint 与 Debug 构建已通过，但真机交互、覆盖升级和真实 AI 服务仍未验收。0.7.1 修复了 0.7.0 生产数据库工厂漏注册 3→4 迁移导致旧 schema 3 无法打开的问题；不删除或重建用户数据。主机结果见 [任务 19–27 验证报告](docs/verification-task19-27.md)，真机步骤见 [验收清单](docs/PHONE-CHECK-task19-27.md)，升级说明见 [升级/迁移说明](docs/upgrade-0.7.1.md)。
+当前是 0.7.24 预览版：任务 19–27 的主机测试、Lint 与 Debug 构建已通过，但真机交互、覆盖升级和真实 AI 服务仍未验收。0.7.1 修复了 0.7.0 生产数据库工厂漏注册 3→4 迁移导致旧 schema 3 无法打开的问题；不删除或重建用户数据。主机结果见 [任务 19–27 验证报告](docs/verification-task19-27.md)，真机步骤见 [验收清单](docs/PHONE-CHECK-task19-27.md)，升级说明见 [升级/迁移说明](docs/upgrade-0.7.1.md)。
 
 首页右上角使用齿轮图标，点击直接进入设置。
 
 ## 查看与试用
 
-- 安装包：`dist/jianji-0.7.6-preview-debug.apk`，最低 Android 8。
-- 界面截图：`docs/screenshots/overview.png`（电脑上 Android 渲染，不是真机截图）。
+- 安装包：`dist/jianji-0.7.24-preview-debug.apk`，最低 Android 8。
+- 界面截图：见上方“界面预览”，图片位于 `docs/screenshots/`（当前 Compose 界面主机渲染，不是真机截图）。
 - Android Studio 打开整个 `jianji` 目录。
 - 包名 `com.zpw.jianji`，与师说独立，可同时安装。
 
