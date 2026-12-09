@@ -11,8 +11,8 @@ android {
         applicationId = "com.zpw.jianji"
         minSdk = 26
         targetSdk = 36
-        versionCode = 41
-        versionName = "0.7.28-preview"
+        versionCode = 42
+        versionName = "0.7.29-preview"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }

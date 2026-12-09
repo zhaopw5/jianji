@@ -69,13 +69,14 @@ fun SensitiveHiddenScreen() {
     ) {
         LockMark()
         Spacer(Modifier.height(16.dp))
-        Text("内容已隐藏", style = MaterialTheme.typography.titleLarge)
-        Text("锁定完成后可重新解锁查看。", color = Muted)
+        Text(stringResource(R.string.sensitive_hidden_title), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.sensitive_hidden_hint), color = Muted)
     }
 }
 
 @Composable
 fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit) {
+    val context = LocalContext.current
     val editingChecklist = state.draftBlocks.any { it is DocumentBlock.Checklist }
     val scope = rememberCoroutineScope()
     var aiConsent by remember { mutableStateOf(false) }
@@ -94,7 +95,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
             Text(state.saveStatus, style = MaterialTheme.typography.bodySmall, color = Pine, modifier = Modifier.padding(end = 16.dp))
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            state.active?.date?.let { Text(it.format(DateTimeFormatter.ofPattern("yyyy年M月d日 · EEEE", Locale.CHINA)), color = Muted, style = MaterialTheme.typography.bodySmall) }
+            state.active?.date?.let { Text(it.format(DateTimeFormatter.ofPattern(stringResource(R.string.date_full), Locale.getDefault())), color = Muted, style = MaterialTheme.typography.bodySmall) }
             BasicTextField(value = state.draftTitle, onValueChange = { state.draftTitle = it }, enabled = !state.busy,
                 modifier = Modifier.fillMaxWidth().testTag("editor-title"), textStyle = MaterialTheme.typography.titleLarge.copy(color = Ink), cursorBrush = SolidColor(Pine),
                 decorationBox = { inner -> Box { if (state.draftTitle.isEmpty()) Text(stringResource(if (editingChecklist) R.string.editor_checklist_title_hint else R.string.editor_title_hint), style = MaterialTheme.typography.titleLarge, color = Muted); inner() } })
@@ -168,8 +169,8 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                 InfoNote(stringResource(R.string.editor_ai_organizing))
                 TextButton(onClick = ai::cancelOrganize) { Text(stringResource(R.string.editor_cancel_ai)) }
             }
-            ai.organizeError?.let { InfoNote(it); TextButton(onClick = ai::clearOrganize) { Text("知道了") } }
-            aiNotice?.let { InfoNote(it); TextButton(onClick = { aiNotice = null }) { Text("知道了") } }
+            ai.organizeError?.let { InfoNote(it); TextButton(onClick = ai::clearOrganize) { Text(stringResource(R.string.dialog_ok)) } }
+            aiNotice?.let { InfoNote(it); TextButton(onClick = { aiNotice = null }) { Text(stringResource(R.string.dialog_ok)) } }
             if(state.active?.locked == true) InfoNote(stringResource(R.string.editor_locked_note))
         }
         HorizontalDivider(color = Line)
@@ -179,11 +180,11 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                 val destination = ai.organizeDestination()
                 val entry = state.active
                 if (destination == null || entry == null) {
-                    aiNotice = "请先在 AI 助手中保存连接配置。"
+                    aiNotice = context.getString(R.string.editor_ai_need_config_short)
                 } else {
                     ai.clearOrganize()
                     if (ai.beginOrganizeConsent() == null) {
-                        aiNotice = "请先在 AI 助手中保存连接配置。"
+                        aiNotice = context.getString(R.string.editor_ai_need_config_short)
                     } else {
                         aiConfirmedDestination = destination
                         aiConsent = true
@@ -244,9 +245,9 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
     val destination = ai.organizeDestination()
     if (aiConsent) AlertDialog(
         onDismissRequest = { aiConsent = false },
-        title = { Text("AI 整理确认") },
+        title = { Text(stringResource(R.string.editor_ai_confirm_title)) },
         text = {
-            Text("只发送当前随手记的正文文字（不发送标题、图片、其他记录或聊天历史）。接收服务：${destination ?: "未配置"}\n\n确认后会先保存当前草稿并显示预览，只有你点击“保存为待办清单”才会修改记录。")
+            Text(stringResource(R.string.editor_ai_confirm_text, destination ?: stringResource(R.string.editor_ai_confirm_unknown)))
         },
         confirmButton = {
             TextButton(onClick = {
@@ -254,26 +255,26 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                 scope.launch {
                     val draft = state.prepareAiOrganize()
                     if (draft == null) {
-                        aiNotice = "当前草稿未能保存，未发送 AI 请求。"
+                        aiNotice = context.getString(R.string.editor_ai_draft_failed)
                         return@launch
                     }
                     val consent = ai.createConsentSnapshot(draft)
                     if (consent == null) {
-                        aiNotice = "请先在 AI 助手中保存连接配置。"
+                        aiNotice = context.getString(R.string.editor_ai_need_config_short)
                         return@launch
                     }
                     val actualDestination = runCatching { ai.organizeDestination() }.getOrNull()
                     if (actualDestination != aiConfirmedDestination) {
-                        aiNotice = "AI 连接配置已变化，请重新确认后再发送。"
+                        aiNotice = context.getString(R.string.editor_ai_config_changed)
                         ai.clearOrganize()
                         return@launch
                     }
                     aiConsentSnapshot = consent
                     ai.organize(consent)
                 }
-            }) { Text("确认发送") }
+            }) { Text(stringResource(R.string.editor_ai_confirm_send)) }
         },
-        dismissButton = { TextButton(onClick = { aiConsent = false }) { Text("取消") } }
+        dismissButton = { TextButton(onClick = { aiConsent = false }) { Text(stringResource(R.string.common_cancel)) } }
     )
     ai.organizePreview?.let { preview ->
         val snapshot = aiConsentSnapshot
@@ -284,7 +285,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
             onSave = { title, checklist, supplement ->
                 scope.launch {
                     if (snapshot == null) {
-                        aiNotice = "AI 整理结果已失效，未保存。"
+                        aiNotice = context.getString(R.string.editor_ai_stale)
                         return@launch
                     }
                     val saved = state.applyOrganizedChecklist(
@@ -297,9 +298,9 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                         supplement = supplement
                     )
                     if (saved) {
-                        ai.clearOrganize(); aiConsentSnapshot = null; aiNotice = "已保存为待办清单。"
+                        ai.clearOrganize(); aiConsentSnapshot = null; aiNotice = context.getString(R.string.editor_ai_saved_checklist)
                     } else {
-                        aiNotice = "保存失败或原记录已变化，AI 整理结果未覆盖原记录。"
+                        aiNotice = context.getString(R.string.editor_ai_save_failed)
                     }
                 }
             }
@@ -327,24 +328,24 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                 TextButton(onClick = { menu = true }, enabled = !state.busy && !state.securityBusy) { Text(stringResource(R.string.reader_more)) }
                 QuietMenu(menu, { menu = false }) {
                     if (!entry.locked) {
-                        if (entry.date == null && entry.document().none { it is DocumentBlock.Checklist }) QuietMenuItem(text = { Text("转成日记") }, onClick = { menu = false; state.refreshToday(); converting = true })
-                        QuietMenuItem(text = { Text("复制全文") }, onClick = { clipboard.setPrimaryClip(ClipData.newPlainText("简记试用文字", ReadableExport.copyText(entry))); menu = false; notice = if (entry.document().pictureCount() > 0) "已复制文字，图片不包含在剪贴板中。" else "已复制文字" })
-                        QuietMenuItem(text = { Text("加密记录") }, onClick = { menu = false; passwordAction = if(state.passwordConfigured) "encrypt" else "setup" })
+                        if (entry.date == null && entry.document().none { it is DocumentBlock.Checklist }) QuietMenuItem(text = { Text(stringResource(R.string.menu_convert_diary)) }, onClick = { menu = false; state.refreshToday(); converting = true })
+                        QuietMenuItem(text = { Text(stringResource(R.string.menu_copy_all)) }, onClick = { clipboard.setPrimaryClip(ClipData.newPlainText("简记试用文字", ReadableExport.copyText(entry))); menu = false; notice = if (entry.document().pictureCount() > 0) context.getString(R.string.copy_copied_text_no_images) else context.getString(R.string.copy_copied_text) })
+                        QuietMenuItem(text = { Text(stringResource(R.string.menu_encrypt)) }, onClick = { menu = false; passwordAction = if(state.passwordConfigured) "encrypt" else "setup" })
                     }
                     if (entry.locked && state.unlocked) {
-                        QuietMenuItem(text = { Text("导出明文 TXT（本次授权）") }, onClick = { menu = false; exportingPlain = true })
-                        QuietMenuItem(text = { Text("改用当前统一密码") }, onClick = { menu = false; passwordAction = "rekey" })
-                        QuietMenuItem(text = { Text("立即锁定") }, onClick = { menu = false; state.lockSensitive() })
-                        QuietMenuItem(text = { Text("解除加密") }, onClick = { menu = false; passwordAction = "remove" })
+                        QuietMenuItem(text = { Text(stringResource(R.string.menu_export_plain)) }, onClick = { menu = false; exportingPlain = true })
+                        QuietMenuItem(text = { Text(stringResource(R.string.menu_use_unified_password)) }, onClick = { menu = false; passwordAction = "rekey" })
+                        QuietMenuItem(text = { Text(stringResource(R.string.menu_lock_now)) }, onClick = { menu = false; state.lockSensitive() })
+                        QuietMenuItem(text = { Text(stringResource(R.string.menu_remove_encryption)) }, onClick = { menu = false; passwordAction = "remove" })
                     }
                     if (!entry.locked) HorizontalDivider(color = Line, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
-                    QuietMenuItem(destructive = true, text = { Text("放入回收站") }, onClick = { menu = false; deleting = true })
+                    QuietMenuItem(destructive = true, text = { Text(stringResource(R.string.menu_trash)) }, onClick = { menu = false; deleting = true })
                 }
             }
         }
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            if(state.securityBusy) InfoNote("正在处理加密操作，请稍候…")
-            entry.date?.let { Text(it.format(DateTimeFormatter.ofPattern("yyyy年M月d日 · EEEE", Locale.CHINA)), color = Muted, style = MaterialTheme.typography.bodySmall) }
+            if(state.securityBusy) InfoNote(stringResource(R.string.security_processing))
+            entry.date?.let { Text(it.format(DateTimeFormatter.ofPattern(stringResource(R.string.date_full), Locale.getDefault())), color = Muted, style = MaterialTheme.typography.bodySmall) }
             if (entry.locked && (!state.unlocked || state.sensitiveHidden)) {
                 Spacer(Modifier.height(48.dp))
                 LockMark(Modifier.align(Alignment.CenterHorizontally))
@@ -389,19 +390,19 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
             }
         }
     }
-    state.securityStatus?.let { status -> AlertDialog(onDismissRequest = { state.securityStatus = null }, title = { Text("隐私与安全") }, text = { Text(status) }, confirmButton = { TextButton(onClick = { state.securityStatus = null }) { Text("知道了") } }) }
+    state.securityStatus?.let { status -> AlertDialog(onDismissRequest = { state.securityStatus = null }, title = { Text(stringResource(R.string.security_dialog_title)) }, text = { Text(status) }, confirmButton = { TextButton(onClick = { state.securityStatus = null }) { Text(stringResource(R.string.dialog_ok)) } }) }
     passwordAction?.let { action -> PasswordDialog(action, { passwordAction = null }, hint = state.passwordHint) { password, second, hint ->
         if (action == "rekey") state.rekeyActive(password) else state.securityAction(action, password, second, hint)
     } }
-    if (exportingPlain) AlertDialog(onDismissRequest = { exportingPlain = false; backup.cancelPlainExport() }, title = { Text("导出明文 TXT？") },
-        text = { Text("本次会把这条记录的标题和正文写成明文 TXT，保存到你选择的位置。文件离开应用保护范围，无法收回；图片不包含在 TXT 中。授权仅本次有效，锁定后需重新解锁才能再次导出。") },
-        confirmButton = { TextButton(onClick = { exportingPlain = false; backup.authorizePlainExport(entry); exportPlain.launch("简记_明文_${entry.date ?: entry.id}.txt") }) { Text("确认本次导出") } },
-        dismissButton = { TextButton(onClick = { exportingPlain = false; backup.cancelPlainExport() }) { Text("取消") } })
-    state.lastError?.let { error -> AlertDialog(onDismissRequest = { state.lastError = null }, title = { Text("操作未完成") }, text = { Text(error) }, confirmButton = { TextButton(onClick = { state.lastError = null }) { Text("知道了") } }) }
+    if (exportingPlain) AlertDialog(onDismissRequest = { exportingPlain = false; backup.cancelPlainExport() }, title = { Text(stringResource(R.string.export_plain_title)) },
+        text = { Text(stringResource(R.string.export_plain_text)) },
+        confirmButton = { TextButton(onClick = { exportingPlain = false; backup.authorizePlainExport(entry); exportPlain.launch(context.getString(R.string.export_plain_filename, entry.date ?: entry.id)) }) { Text(stringResource(R.string.export_plain_confirm)) } },
+        dismissButton = { TextButton(onClick = { exportingPlain = false; backup.cancelPlainExport() }) { Text(stringResource(R.string.common_cancel)) } })
+    state.lastError?.let { error -> AlertDialog(onDismissRequest = { state.lastError = null }, title = { Text(stringResource(R.string.dialog_operation_failed)) }, text = { Text(error) }, confirmButton = { TextButton(onClick = { state.lastError = null }) { Text(stringResource(R.string.dialog_ok)) } }) }
     if (converting) ConvertToDiaryDialog(state) { converting = false }
-    if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text("放入回收站？") },
-        text = { Text("记录会保留在回收站，图片和密文不会立即删除；可在回收站恢复或再次确认永久删除。") },
-        confirmButton = { TextButton(onClick = { deleting = false; state.trashActive() }) { Text("确认放入回收站") } },
-        dismissButton = { TextButton(onClick = { deleting = false }) { Text("取消") } })
-    notice?.let { message -> AlertDialog(onDismissRequest = { notice = null }, title = { Text("提示") }, text = { Text(message) }, confirmButton = { TextButton(onClick = { notice = null }) { Text("知道了") } }) }
+    if (deleting) AlertDialog(onDismissRequest = { deleting = false }, title = { Text(stringResource(R.string.trash_confirm_title)) },
+        text = { Text(stringResource(R.string.trash_confirm_text)) },
+        confirmButton = { TextButton(onClick = { deleting = false; state.trashActive() }) { Text(stringResource(R.string.trash_confirm_action)) } },
+        dismissButton = { TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.common_cancel)) } })
+    notice?.let { message -> AlertDialog(onDismissRequest = { notice = null }, title = { Text(stringResource(R.string.notice_title)) }, text = { Text(message) }, confirmButton = { TextButton(onClick = { notice = null }) { Text(stringResource(R.string.dialog_ok)) } }) }
 }

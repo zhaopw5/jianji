@@ -66,7 +66,7 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
                 )
             }
         }
-        Text("切换语言会重新载入界面；当前仅语言选项和个别资源已翻译，主界面文案将在后续批次完成。", color = Muted, style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.language_hint), color = Muted, style = MaterialTheme.typography.bodySmall)
         HorizontalDivider()
         Text(stringResource(R.string.settings_theme), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.settings_theme_hint), color = Muted)
@@ -276,24 +276,24 @@ fun PrivacyScreen(state: RecordState, onBack: () -> Unit) {
     var action by remember { mutableStateOf<String?>(null) }
     var editingHint by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        PageHeader("隐私与安全", onBack)
+        PageHeader(stringResource(R.string.settings_privacy), onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        InfoNote("日记和随手记可逐条加密，保护标题、正文和图片。先设置密码，再到记录的更多菜单选择加密。")
-        OutlinedButton(onClick = { action = "setup" }, enabled = !state.securityBusy && !state.passwordConfigured) { Text(if(state.passwordConfigured) "已设置加密密码" else "设置加密密码") }
-        OutlinedButton(onClick = { action = "change" }, enabled = !state.securityBusy && state.passwordConfigured) { Text("修改全部加密记录密码") }
-        OutlinedButton(onClick = { editingHint = true }, enabled = !state.securityBusy && state.passwordConfigured) { Text(if (state.passwordHint.isNullOrBlank()) "设置密码提示（可选）" else "修改密码提示") }
-        if (state.passwordConfigured) Text("当前提示：" + (state.passwordHint ?: "未设置"), color = Muted, style = MaterialTheme.typography.bodySmall)
-        Text("密码提示不是密码找回，不能重置密码；只适用于当前统一密码，其他密码导入的记录不一定适用。提示保存在本机明文元数据中，不纳入记录备份，请勿填写密码或高度敏感信息。", style = MaterialTheme.typography.bodySmall, color = Muted)
-        if (state.securityBusy) Text("正在处理加密操作，请稍候…", color = Pine)
+        InfoNote(stringResource(R.string.privacy_intro))
+        OutlinedButton(onClick = { action = "setup" }, enabled = !state.securityBusy && !state.passwordConfigured) { Text(stringResource(if(state.passwordConfigured) R.string.privacy_password_set else R.string.privacy_set_password)) }
+        OutlinedButton(onClick = { action = "change" }, enabled = !state.securityBusy && state.passwordConfigured) { Text(stringResource(R.string.privacy_change_all)) }
+        OutlinedButton(onClick = { editingHint = true }, enabled = !state.securityBusy && state.passwordConfigured) { Text(stringResource(if (state.passwordHint.isNullOrBlank()) R.string.privacy_set_hint else R.string.privacy_change_hint)) }
+        if (state.passwordConfigured) Text(stringResource(R.string.privacy_current_hint) + (state.passwordHint ?: stringResource(R.string.privacy_no_hint)), color = Muted, style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.privacy_hint_warning), style = MaterialTheme.typography.bodySmall, color = Muted)
+        if (state.securityBusy) Text(stringResource(R.string.privacy_busy), color = Pine)
         state.securityStatus?.let { InfoNote(it) }
-        Text("为私密记录加一道锁", style = MaterialTheme.typography.headlineSmall)
-        Text("逐条加密同时保护标题、正文与图片。由你选择需要加锁的记录，不设置全局应用密码。", color = Muted)
-        Text("密码无法找回", style = MaterialTheme.typography.titleLarge)
-        Text("忘记密码将无法恢复加密记录。请自行妥善保管密码，简记不会提供密码找回入口。", color = Muted)
-        Text("由你决定 AI 能读什么", style = MaterialTheme.typography.titleLarge)
-        Text("普通日记与随手记将分别授权，发送前说明目的地址与引用来源。加密日记和加密随手记始终排除在 AI 检索之外。当前 AI 仅发送主动输入的聊天，不读取记录。", color = Muted)
-        Text("使用边界", style = MaterialTheme.typography.titleLarge)
-        Text("普通记录仍是明文，只有主动加密的记录受到保护。旧导出文件不会自动加密。导入的记录需原密码；若导入记录使用其他密码，先打开记录解锁并选择“改用当前统一密码”，再批量改密。解锁记录可单次授权导出明文 TXT，授权一次即失效，导出文件离开应用保护范围后无法收回。", color = Muted)
+        Text(stringResource(R.string.privacy_lock_title), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.privacy_lock_text), color = Muted)
+        Text(stringResource(R.string.privacy_no_recovery_title), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.privacy_no_recovery_text), color = Muted)
+        Text(stringResource(R.string.privacy_ai_title), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.privacy_ai_text), color = Muted)
+        Text(stringResource(R.string.privacy_boundary_title), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.privacy_boundary_text), color = Muted)
     }
     }
     action?.let { operation -> PasswordDialog(operation, { action = null }, hint = state.passwordHint) { password, second, hint -> state.securityAction(operation, password, second, hint) } }
