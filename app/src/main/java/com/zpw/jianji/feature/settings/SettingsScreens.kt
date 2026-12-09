@@ -93,7 +93,7 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
             }
         }
         HorizontalDivider()
-        Text("分组颜色按钮", style = MaterialTheme.typography.titleLarge)
+        Text("分组颜色按钮图标", style = MaterialTheme.typography.titleLarge)
         Text("选择编辑待办时右上角的颜色按钮样式", color = Muted)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ColorButtonStyle.entries.forEach { style ->

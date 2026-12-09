@@ -18,7 +18,7 @@ enum class ColorButtonStyle(val label: String) {
     WHEEL("彩色环"),
     BAR("彩虹条"),
     DOTS("四色点"),
-    PALETTE("调色盘")
+    HUE_BAR("色相条")
 }
 
 object ColorButtonStyleState {
@@ -90,23 +90,17 @@ fun ColorButtonIcon(style: ColorButtonStyle, modifier: Modifier = Modifier) {
                     )
                 }
             }
-            ColorButtonStyle.PALETTE -> {
-                drawCircle(Paper, radius = radius)
-                val colors = listOf(
-                    Color(0xFFE57373), Color(0xFFFFB74D), Color(0xFF81C784), Color(0xFF64B5F6), Color(0xFFBA68C8)
+            ColorButtonStyle.HUE_BAR -> {
+                val top = size.height * 0.34f
+                val height = size.height * 0.32f
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
+                    ),
+                    topLeft = Offset(0f, top),
+                    size = Size(size.width, height),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(height / 2f, height / 2f)
                 )
-                val dot = side * 0.18f
-                val points = listOf(
-                    Offset(radius * 0.9f, radius * 0.55f),
-                    Offset(radius * 1.35f, radius * 0.9f),
-                    Offset(radius * 1.25f, radius * 1.45f),
-                    Offset(radius * 0.65f, radius * 1.35f),
-                    Offset(radius * 0.65f, radius * 0.9f)
-                )
-                colors.forEachIndexed { index, color ->
-                    drawCircle(color, radius = dot / 2f, center = points[index])
-                }
-                drawCircle(Line.copy(alpha = 0.85f), radius = radius, style = Stroke(0.8.dp.toPx()))
             }
         }
     }
