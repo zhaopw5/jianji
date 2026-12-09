@@ -1,21 +1,30 @@
 package com.zpw.jianji.feature.settings
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.zpw.jianji.feature.editor.PasswordDialog
 import com.zpw.jianji.feature.editor.PasswordHintDialog
 import com.zpw.jianji.ui.*
@@ -50,17 +59,34 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
                             .padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf(palette.pine, palette.mist, palette.line).forEach { color ->
-                                Box(Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)).background(color))
+                        if (choice == JianjiThemeChoice.CUSTOM) {
+                            Box(
+                                Modifier.fillMaxWidth().height(16.dp).clip(RoundedCornerShape(4.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(Color(0xFFE57373), Color(0xFFFFB74D), Color(0xFF81C784), Color(0xFF64B5F6), Color(0xFFBA68C8))
+                                        )
+                                    )
+                            )
+                            Text(
+                                if (selected) "✓ 自定义" else "＋ 自定义",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.ink,
+                                maxLines = 1
+                            )
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf(palette.pine, palette.mist, palette.line).forEach { color ->
+                                    Box(Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)).background(color))
+                                }
                             }
+                            Text(
+                                if (selected) "✓ ${choice.label}" else choice.label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.ink,
+                                maxLines = 1
+                            )
                         }
-                        Text(
-                            if (selected) "✓ ${choice.label}" else choice.label,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.ink,
-                            maxLines = 1
-                        )
                     }
                 }
                 repeat(3 - choices.size) { Spacer(Modifier.weight(1f)) }
@@ -101,29 +127,121 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
 
 @Composable
 private fun CustomThemeDialog(initial: Color, onDismiss: () -> Unit, onApply: (Color) -> Unit) {
-    val hsv = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(initial.toArgb(), it) } }
-    var hue by remember { mutableStateOf(hsv[0]) }
-    var saturation by remember { mutableStateOf(hsv[1]) }
-    var brightness by remember { mutableStateOf(hsv[2].coerceAtLeast(0.35f)) }
-    val preview = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, brightness)))
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("自定义主题颜色") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(12.dp)).background(preview))
-                Text("色相", color = Muted, style = MaterialTheme.typography.bodySmall)
-                Slider(value = hue, onValueChange = { hue = it }, valueRange = 0f..360f)
-                Text("饱和度", color = Muted, style = MaterialTheme.typography.bodySmall)
-                Slider(value = saturation, onValueChange = { saturation = it }, valueRange = 0f..1f)
-                Text("明度", color = Muted, style = MaterialTheme.typography.bodySmall)
-                Slider(value = brightness, onValueChange = { brightness = it }, valueRange = 0.2f..1f)
-                Text("背景会按所选颜色自动调浅，正文保持深色可读。", color = Muted, style = MaterialTheme.typography.bodySmall)
+    val hsv0 = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(initial.toArgb(), it) } }
+    var hue by remember { mutableStateOf(hsv0[0]) }
+    var saturation by remember { mutableStateOf(hsv0[1]) }
+    var brightness by remember { mutableStateOf(hsv0[2].coerceAtLeast(0.35f)) }
+    fun current() = Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, saturation, brightness)))
+    fun hexOf(color: Color) = String.format(java.util.Locale.US, "#%02X%02X%02X", (color.red * 255).toInt(), (color.green * 255).toInt(), (color.blue * 255).toInt())
+    var hexText by remember { mutableStateOf(hexOf(current())) }
+    var rText by remember { mutableStateOf((current().red * 255).toInt().toString()) }
+    var gText by remember { mutableStateOf((current().green * 255).toInt().toString()) }
+    var bText by remember { mutableStateOf((current().blue * 255).toInt().toString()) }
+    fun syncTexts() {
+        val c = current()
+        hexText = hexOf(c)
+        rText = (c.red * 255).toInt().toString()
+        gText = (c.green * 255).toInt().toString()
+        bText = (c.blue * 255).toInt().toString()
+    }
+    fun applyRgb() {
+        val r = rText.toIntOrNull()?.coerceIn(0, 255) ?: return
+        val g = gText.toIntOrNull()?.coerceIn(0, 255) ?: return
+        val b = bText.toIntOrNull()?.coerceIn(0, 255) ?: return
+        val hsv = FloatArray(3)
+        android.graphics.Color.RGBToHSV(r, g, b, hsv)
+        hue = hsv[0]; saturation = hsv[1]; brightness = hsv[2]
+        syncTexts()
+    }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(20.dp), color = Paper, tonalElevation = 4.dp) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("自定义主题颜色", style = MaterialTheme.typography.titleLarge)
+                Canvas(
+                    Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp))
+                        .pointerInput(Unit) {
+                            detectTapGestures { offset ->
+                                saturation = (offset.x / size.width).coerceIn(0f, 1f)
+                                brightness = (1f - offset.y / size.height).coerceIn(0f, 1f)
+                                syncTexts()
+                            }
+                        }
+                        .pointerInput(Unit) {
+                            detectDragGestures(onDragStart = { offset ->
+                                saturation = (offset.x / size.width).coerceIn(0f, 1f)
+                                brightness = (1f - offset.y / size.height).coerceIn(0f, 1f)
+                                syncTexts()
+                            }, onDrag = { change, _ ->
+                                saturation = (change.position.x / size.width).coerceIn(0f, 1f)
+                                brightness = (1f - change.position.y / size.height).coerceIn(0f, 1f)
+                                syncTexts()
+                            })
+                        }
+                ) {
+                    drawRect(Color(android.graphics.Color.HSVToColor(floatArrayOf(hue, 1f, 1f))))
+                    drawRect(Brush.horizontalGradient(listOf(Color.White, Color.Transparent)))
+                    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black)))
+                    drawCircle(
+                        Color.White,
+                        radius = 7.dp.toPx(),
+                        center = Offset(saturation * size.width, (1f - brightness) * size.height),
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())
+                    )
+                }
+                Canvas(
+                    Modifier.fillMaxWidth().height(24.dp).clip(RoundedCornerShape(12.dp))
+                        .pointerInput(Unit) {
+                            detectTapGestures { offset -> hue = (offset.x / size.width * 360f).coerceIn(0f, 360f); syncTexts() }
+                        }
+                        .pointerInput(Unit) {
+                            detectDragGestures(onDragStart = { offset -> hue = (offset.x / size.width * 360f).coerceIn(0f, 360f); syncTexts() },
+                                onDrag = { change, _ -> hue = (change.position.x / size.width * 360f).coerceIn(0f, 360f); syncTexts() })
+                        }
+                ) {
+                    drawRect(
+                        Brush.horizontalGradient(
+                            listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
+                        )
+                    )
+                    drawLine(Color.White, Offset(hue / 360f * size.width, 0f), Offset(hue / 360f * size.width, size.height), 3f)
+                }
+                OutlinedTextField(
+                    value = hexText,
+                    onValueChange = { value ->
+                        hexText = value.filter { it.isDigit() || it == '#' }.take(7)
+                        val parsed = runCatching { android.graphics.Color.parseColor(if (hexText.startsWith("#")) hexText else "#$hexText") }.getOrNull()
+                        if (parsed != null) {
+                            val hsv = FloatArray(3); android.graphics.Color.colorToHSV(parsed, hsv)
+                            hue = hsv[0]; saturation = hsv[1]; brightness = hsv[2]
+                            val c = current(); rText = (c.red * 255).toInt().toString(); gText = (c.green * 255).toInt().toString(); bText = (c.blue * 255).toInt().toString()
+                        }
+                    },
+                    label = { Text("HEX") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(Triple("R", rText, { v: String -> rText = v }), Triple("G", gText, { v: String -> gText = v }), Triple("B", bText, { v: String -> bText = v })).forEach { (label, value, set) ->
+                        OutlinedTextField(
+                            value = value,
+                            onValueChange = { set(it.filter { ch -> ch.isDigit() }.take(3)); applyRgb() },
+                            label = { Text(label) }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        hue = kotlin.random.Random.nextFloat() * 360f
+                        saturation = 0.25f + kotlin.random.Random.nextFloat() * 0.65f
+                        brightness = 0.55f + kotlin.random.Random.nextFloat() * 0.4f
+                        syncTexts()
+                    }, modifier = Modifier.weight(1f)) { Text("随机颜色") }
+                    Button(onClick = { onApply(current()) }, modifier = Modifier.weight(1f)) { Text("使用此颜色") }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("取消") }
             }
-        },
-        confirmButton = { TextButton(onClick = { onApply(preview) }) { Text("使用此颜色") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
-    )
+        }
+    }
 }
 
 @Composable
