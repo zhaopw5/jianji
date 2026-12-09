@@ -69,7 +69,7 @@ fun ColorButtonIcon(style: ColorButtonStyle, modifier: Modifier = Modifier) {
                 // Continuous rainbow bar, matching the custom-theme entry.
                 val top = size.height * 0.26f
                 val height = size.height * 0.48f
-                val radius = height / 2f
+                val radius = height * 0.28f
                 drawRoundRect(
                     brush = Brush.horizontalGradient(
                         listOf(Color(0xFFE57373), Color(0xFFFFB74D), Color(0xFF81C784), Color(0xFF64B5F6), Color(0xFFBA68C8))
