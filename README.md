@@ -45,16 +45,16 @@ Jianji is a personal Android notebook built with Kotlin and Jetpack Compose. It 
 
 ### Download
 
-- APK: [`dist/jianji-0.7.27-preview-debug.apk`](dist/jianji-0.7.27-preview-debug.apk)
+- APK: [`dist/jianji-0.7.28-preview-debug.apk`](dist/jianji-0.7.28-preview-debug.apk)
 - Minimum Android 8 (API 26)
-- Latest release: [v0.7.27-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.27-preview)
-- SHA-256: `7AAF050DE0C9DCF98FFCCB0B1AD7DCC5500A20835494A0594ED2C9D84A682CA9`
+- Latest release: [v0.7.28-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.28-preview)
+- SHA-256: `1D6C4925AE7AEFBA43867DE3097EDF46E6D77A4FFDF83228922B18EE722E6428`
 
 This is a **preview debug build**, signed with the project’s debug key. It is not a Play Store release.
 
 ### Status and limits
 
-- The current UI language is **Simplified Chinese**. A complete English UI localization (string resources, translation and an in-app language setting) is a separate, larger localization batch and is not included in this build.
+- The UI defaults to **Simplified Chinese**; Settings → Language can switch between Chinese and English. Main screens are localized in this build, while some deeper dialogs and status messages are still being translated.
 - Host tests, lint and the debug APK build pass; real-device behavior and real AI services have not been fully accepted.
 - Do not treat host/Robolectric tests as real-phone tests.
 - Back up records before upgrading, clearing data or changing phones.
@@ -109,16 +109,16 @@ The debug keystore is in `.tools/android-user/debug.keystore`. Keep it for upgra
 
 ### 下载
 
-- APK：[`dist/jianji-0.7.27-preview-debug.apk`](dist/jianji-0.7.27-preview-debug.apk)
+- APK：[`dist/jianji-0.7.28-preview-debug.apk`](dist/jianji-0.7.28-preview-debug.apk)
 - 最低 Android 8（API 26）
-- 最新 Release：[v0.7.27-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.27-preview)
-- SHA-256：`7AAF050DE0C9DCF98FFCCB0B1AD7DCC5500A20835494A0594ED2C9D84A682CA9`
+- 最新 Release：[v0.7.28-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.28-preview)
+- SHA-256：`1D6C4925AE7AEFBA43867DE3097EDF46E6D77A4FFDF83228922B18EE722E6428`
 
 这是**预览版 Debug 包**，使用项目调试签名，不是应用商店版本。
 
 ### 当前限制
 
-- **界面目前只有简体中文。** 完整英文界面需要把全部 UI 文案抽成字符串资源、补齐英文翻译，并在设置中增加语言切换；这是一项独立的本地化批次，尚未包含在当前 APK 中。
+- 界面默认**简体中文**；设置 → 语言可切换中文/English。主流程界面已英文化，部分深层对话框和状态提示仍在后续批次翻译。
 - 主机测试、Lint、Debug 构建通过；真机行为和真实 AI 服务仍未完全验收。
 - 不能把 Robolectric/主机测试说成真机测试。
 - 升级、清数据或换机前请先导出并核对完整 JSON 备份。
