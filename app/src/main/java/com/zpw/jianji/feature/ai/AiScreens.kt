@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -70,6 +71,8 @@ fun AiScreen(ai: AiViewModel, onBack: () -> Unit, onConfig: () -> Unit, onHistor
 fun AiConfigScreen(ai: AiViewModel, onBack: () -> Unit) {
     var clear by remember { mutableStateOf(false) }
     var clearLogs by remember { mutableStateOf(false) }
+    var modelQuery by remember { mutableStateOf("") }
+    var modelMenu by remember { mutableStateOf(false) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain"), ai::exportLogs)
     val enabled = !ai.configBusy && !ai.busy
     val destination = runCatching { endpointUrl(AiConnection(ai.baseUrl.trim(), ai.model.trim(), ai.protocol)) }.getOrNull()
@@ -96,11 +99,47 @@ fun AiConfigScreen(ai: AiViewModel, onBack: () -> Unit) {
                 RadioButton(selected = ai.protocol == AiProtocol.CHAT_COMPLETIONS, enabled = enabled, onClick = { ai.protocol = AiProtocol.CHAT_COMPLETIONS; ai.draftConsent = false })
                 Text("Chat Completions（DeepSeek 等）", modifier = Modifier.weight(1f).padding(top = 12.dp))
             }
-            OutlinedTextField(ai.baseUrl, { ai.baseUrl = it; ai.draftConsent = false }, Modifier.fillMaxWidth(), enabled = enabled,
+            OutlinedTextField(ai.baseUrl, { ai.baseUrl = it; ai.draftConsent = false; ai.clearModelOptions() }, Modifier.fillMaxWidth(), enabled = enabled,
                 label = { Text("服务地址") }, placeholder = { Text("https://你的中转站域名/v1") }, singleLine = true)
             Text("填写 API 基础地址，不是后台管理页。可包含 /v1 或完整接口路径。", color = Muted, style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(ai.model, { ai.model = it }, Modifier.fillMaxWidth(), enabled = enabled, label = { Text("模型 ID") }, singleLine = true)
-            Text("按服务商或 sub2API 分组允许的模型名称填写。中转站密钥须有对应分组与模型权限。", color = Muted, style = MaterialTheme.typography.bodySmall)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(ai.model, { ai.model = it }, Modifier.weight(1f), enabled = enabled, label = { Text("模型 ID") }, singleLine = true)
+                OutlinedButton(onClick = ai::searchModels, enabled = enabled && !ai.modelsBusy) {
+                    Text(if (ai.modelsBusy) "搜索中…" else "搜索模型")
+                }
+            }
+            Text("可先搜索服务返回的模型列表，也可以手动填写；失败时仍可手动输入。", color = Muted, style = MaterialTheme.typography.bodySmall)
+            if (ai.modelOptions.isNotEmpty()) {
+                Box(Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = modelQuery,
+                        onValueChange = { modelQuery = it; modelMenu = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = enabled,
+                        label = { Text("筛选模型（${ai.modelOptions.size} 个）") },
+                        placeholder = { Text("输入关键词，例如 deepseek / chat") },
+                        singleLine = true
+                    )
+                    DropdownMenu(
+                        expanded = modelMenu,
+                        onDismissRequest = { modelMenu = false },
+                        modifier = Modifier.fillMaxWidth(0.92f)
+                    ) {
+                        val filtered = ai.modelOptions.filter { it.contains(modelQuery.trim(), ignoreCase = true) }
+                        if (filtered.isEmpty()) {
+                            DropdownMenuItem(text = { Text("没有匹配的模型", color = Muted) }, onClick = { modelMenu = false })
+                        } else {
+                            filtered.take(100).forEach { option ->
+                                DropdownMenuItem(text = { Text(option) }, onClick = {
+                                    ai.model = option
+                                    modelQuery = ""
+                                    modelMenu = false
+                                })
+                            }
+                        }
+                    }
+                }
+            }
             OutlinedTextField(ai.key, { ai.key = it }, Modifier.fillMaxWidth(), enabled = enabled, label = { Text("API Key") },
                 visualTransformation = PasswordVisualTransformation(), singleLine = true)
             Text("中转站请使用 sub2API 生成的 API Key，不是登录密码或上游账号凭据。密钥加密保存在本机。", color = Muted, style = MaterialTheme.typography.bodySmall)

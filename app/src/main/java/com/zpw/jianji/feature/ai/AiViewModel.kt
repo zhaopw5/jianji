@@ -95,6 +95,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
     var prompt by mutableStateOf("")
     var configStatus by mutableStateOf<String?>(null)
         private set
+    var modelOptions by mutableStateOf<List<String>>(emptyList())
+        private set
+    var modelsBusy by mutableStateOf(false)
+        private set
     private val organizeState = OrganizeRequestState()
     val organizeBusy: Boolean get() = organizeState.busy
     val organizePreview: OrganizedChecklist? get() = organizeState.preview
@@ -128,11 +132,35 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
         baseUrl = config?.connection?.baseUrl.orEmpty(); model = config?.connection?.model.orEmpty()
         protocol = config?.connection?.protocol ?: AiProtocol.RESPONSES; key = config?.apiKey.orEmpty()
         draftConsent = config != null
+        modelOptions = emptyList()
     }
     fun preset(kind: String) {
         key = ""; model = ""; draftConsent = false; configStatus = null
+        modelOptions = emptyList()
         baseUrl = when (kind) { "DeepSeek" -> "https://api.deepseek.com"; "OpenAI" -> "https://api.openai.com/v1"; else -> "" }
         protocol = if (kind == "DeepSeek") AiProtocol.CHAT_COMPLETIONS else AiProtocol.RESPONSES
+    }
+    fun clearModelOptions() { modelOptions = emptyList() }
+    fun searchModels() {
+        if (configBusy || busy || modelsBusy) return
+        if (!draftConsent) { configStatus = "请先勾选确认接收地址，再搜索模型。"; return }
+        val url = baseUrl.trim()
+        val apiKey = key.trim()
+        if (url.isBlank() || apiKey.isBlank()) { configStatus = "请先填写服务地址和 API Key。"; return }
+        modelsBusy = true
+        configStatus = null
+        viewModelScope.launch {
+            try {
+                val models = withContext(Dispatchers.IO) {
+                    client.modelsCall(url, apiKey).execute().let { client.readModels(it) }
+                }
+                modelOptions = models
+                configStatus = "找到 ${models.size} 个模型，可搜索选择或手动填写。"
+            } catch (e: Exception) {
+                modelOptions = emptyList()
+                configStatus = e.message ?: "获取模型列表失败，请手动填写模型 ID。"
+            } finally { modelsBusy = false }
+        }
     }
     private fun checked(): SavedConnection {
         check(draftConsent) { "请先确认本次连接的接收服务与数据传输说明。" }
@@ -158,6 +186,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
             try {
                 withContext(Dispatchers.IO) { store.clear() }; saved = null
                 key = ""; draftConsent = false; configStatus = "已清除保存的连接和密钥"
+                modelOptions = emptyList()
             } catch (e: IllegalStateException) { configStatus = e.message }
             finally { configBusy = false }
         }

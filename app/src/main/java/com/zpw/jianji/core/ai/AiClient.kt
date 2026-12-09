@@ -40,6 +40,31 @@ class AiClient(client: OkHttpClient = OkHttpClient(), private val allowHttpForTe
         return (if (trace == null) http else http.newBuilder().eventListener(trace.listener()).build()).newCall(request)
     }
 
+    fun modelsCall(baseUrl: String, apiKey: String, allowHttpForTests: Boolean = this.allowHttpForTests): Call {
+        val endpoint = resolveModelsEndpoint(baseUrl, allowHttpForTests)
+        require(apiKey.isNotBlank() && apiKey.length <= 8192 && apiKey.all { it.code in 33..126 }) { "API Key 格式无效" }
+        val request = Request.Builder().url(endpoint).header("Authorization", "Bearer $apiKey")
+            .header("Accept", "application/json").get().build()
+        return http.newCall(request)
+    }
+
+    fun readModels(response: Response): List<String> = response.use {
+        if (!it.isSuccessful) throw AiFailure(if (it.code == 404) "该服务没有提供模型列表，请手动填写模型 ID。" else "获取模型列表失败（HTTP ${it.code}），请检查地址、密钥和权限。", "models_http_${it.code}")
+        val body = it.body ?: throw AiFailure("模型列表为空，请手动填写模型 ID。", "models_empty")
+        val text = body.string()
+        if (text.length > 2 * 1024 * 1024) throw AiFailure("模型列表过大，请手动填写模型 ID。", "models_too_large")
+        val root = runCatching { JSONObject(text) }.getOrNull() ?: throw AiFailure("服务返回的模型列表格式无法识别，请手动填写。", "models_invalid")
+        val array = root.optJSONArray("data") ?: root.optJSONArray("models") ?: throw AiFailure("该服务没有提供模型列表，请手动填写模型 ID。", "models_missing")
+        val models = linkedSetOf<String>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val id = item.optString("id").ifBlank { item.optString("name") }
+            if (id.isNotBlank() && id.length <= 200 && id.none { c -> c.isISOControl() }) models.add(id)
+        }
+        if (models.isEmpty()) throw AiFailure("该服务没有返回可用模型，请手动填写模型 ID。", "models_empty")
+        models.sorted()
+    }
+
     private companion object {
         const val DEFAULT_CHAT_INSTRUCTIONS = "请根据用户主动提供的聊天内容回答。你无法访问用户的日记或随手记。"
     }

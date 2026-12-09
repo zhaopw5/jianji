@@ -8,6 +8,22 @@ data class ChatTurn(val role: String, val content: String)
 
 fun endpointUrl(connection: AiConnection): String = resolveEndpoint(connection, false)
 
+internal fun resolveModelsEndpoint(baseUrl: String, allowHttp: Boolean): String {
+    val url = baseUrl.trim().toHttpUrlOrNull() ?: error("服务地址格式无效")
+    require(url.isHttps || (allowHttp && url.host in setOf("localhost", "127.0.0.1", "::1"))) { "服务地址必须使用 HTTPS" }
+    require(url.username.isEmpty() && url.password.isEmpty() && url.query == null && url.fragment == null) { "服务地址不能包含凭据、查询或片段" }
+    var path = url.encodedPath.trimEnd('/')
+    for (suffix in listOf("/responses", "/chat/completions")) {
+        if (path.endsWith(suffix)) { path = path.removeSuffix(suffix); break }
+    }
+    val modelsPath = when {
+        path.isEmpty() -> "/models"
+        path.endsWith("/models") -> path
+        else -> "$path/models"
+    }
+    return url.newBuilder().encodedPath(modelsPath).build().toString()
+}
+
 internal fun resolveEndpoint(connection: AiConnection, allowHttp: Boolean): String {
     val url = connection.baseUrl.trim().toHttpUrlOrNull() ?: error("服务地址格式无效")
     require(url.isHttps || (allowHttp && url.host in setOf("localhost", "127.0.0.1", "::1"))) { "服务地址必须使用 HTTPS" }

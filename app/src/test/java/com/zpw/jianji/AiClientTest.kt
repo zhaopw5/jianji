@@ -14,6 +14,31 @@ import java.io.IOException
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class AiClientTest {
+    @Test fun modelListUsesModelsEndpointAndFiltersInvalidIds() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(
+                "{\"data\":[{\"id\":\"deepseek-chat\"},{\"id\":\"deepseek-reasoner\"},{\"id\":\"\"}]}"
+            ))
+            val client = AiClient(allowHttpForTests = true)
+            val models = client.modelsCall(server.url("/v1").toString(), "test-key").execute().let { client.readModels(it) }
+            assertEquals(listOf("deepseek-chat", "deepseek-reasoner"), models)
+            val request = server.takeRequest()
+            assertEquals("/v1/models", request.path)
+            assertEquals("Bearer test-key", request.getHeader("Authorization"))
+        }
+    }
+
+    @Test fun modelListFromRootUsesModelsAndHandlesMissingEndpoint() {
+        MockWebServer().use { server ->
+            val client = AiClient(allowHttpForTests = true)
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody("{\"data\":[{\"id\":\"m\"}]}"))
+            assertEquals(listOf("m"), client.modelsCall(server.url("/").toString(), "key").execute().let { client.readModels(it) })
+            assertEquals("/models", server.takeRequest().path)
+            server.enqueue(MockResponse().setResponseCode(404))
+            assertThrows(IOException::class.java) { client.modelsCall(server.url("/v1").toString(), "key").execute().let { client.readModels(it) } }
+        }
+    }
+
     @Test fun chatCompletionsUsesMessagesAndReadsDone() {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(
