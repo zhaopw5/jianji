@@ -15,10 +15,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 
 enum class ColorButtonStyle(val label: String) {
-    WHEEL("色相环"),
+    WHEEL("色相块"),
     BAR("彩虹条"),
-    DOTS("四色点"),
-    HUE_BAR("色相条")
+    DOTS("四色点")
 }
 
 object ColorButtonStyleState {
@@ -51,30 +50,34 @@ fun ColorButtonIcon(style: ColorButtonStyle, modifier: Modifier = Modifier) {
         val radius = side / 2f
         when (style) {
             ColorButtonStyle.WHEEL -> {
-                // Square hue picker: a full sweep around the center, turning clockwise.
-                drawRect(
+                // Rounded square hue block: a full sweep around the center, turning clockwise.
+                val radius = size.minDimension * 0.2f
+                drawRoundRect(
                     brush = Brush.sweepGradient(
                         colors = ColorWheelColors,
                         center = Offset(size.width / 2f, size.height / 2f)
-                    )
+                    ),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius)
                 )
-                drawRect(Line.copy(alpha = 0.85f), style = Stroke(0.8.dp.toPx()))
+                drawRoundRect(
+                    color = Line.copy(alpha = 0.85f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
+                    style = Stroke(0.8.dp.toPx())
+                )
             }
             ColorButtonStyle.BAR -> {
-                val gap = size.width * 0.04f
-                val segment = (size.width - gap * 3) / 4f
-                val top = size.height * 0.28f
-                val height = size.height * 0.44f
-                listOf(
-                    Color(0xFFE57373), Color(0xFFFFB74D), Color(0xFF81C784), Color(0xFF64B5F6)
-                ).forEachIndexed { index, color ->
-                    drawRoundRect(
-                        color = color,
-                        topLeft = Offset(index * (segment + gap), top),
-                        size = Size(segment, height),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(height / 2f, height / 2f)
-                    )
-                }
+                // Continuous rainbow bar, matching the custom-theme entry.
+                val top = size.height * 0.26f
+                val height = size.height * 0.48f
+                val radius = height / 2f
+                drawRoundRect(
+                    brush = Brush.horizontalGradient(
+                        listOf(Color(0xFFE57373), Color(0xFFFFB74D), Color(0xFF81C784), Color(0xFF64B5F6), Color(0xFFBA68C8))
+                    ),
+                    topLeft = Offset(0f, top),
+                    size = Size(size.width, height),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius)
+                )
             }
             ColorButtonStyle.DOTS -> {
                 val dot = side * 0.34f
@@ -91,18 +94,6 @@ fun ColorButtonIcon(style: ColorButtonStyle, modifier: Modifier = Modifier) {
                         )
                     )
                 }
-            }
-            ColorButtonStyle.HUE_BAR -> {
-                val top = size.height * 0.34f
-                val height = size.height * 0.32f
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
-                    ),
-                    topLeft = Offset(0f, top),
-                    size = Size(size.width, height),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(height / 2f, height / 2f)
-                )
             }
         }
     }
