@@ -28,6 +28,16 @@ class AiClientTest {
         }
     }
 
+    @Test fun modelListCanBeRequestedWithoutKey() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody("{\"data\":[{\"id\":\"local-model\"}]}"))
+            val client = AiClient(allowHttpForTests = true)
+            val models = client.modelsCall(server.url("/v1").toString(), "").execute().let { client.readModels(it) }
+            assertEquals(listOf("local-model"), models)
+            assertNull(server.takeRequest().getHeader("Authorization"))
+        }
+    }
+
     @Test fun modelListFromRootUsesModelsAndHandlesMissingEndpoint() {
         MockWebServer().use { server ->
             val client = AiClient(allowHttpForTests = true)

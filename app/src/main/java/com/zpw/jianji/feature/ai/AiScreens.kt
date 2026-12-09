@@ -108,7 +108,7 @@ fun AiConfigScreen(ai: AiViewModel, onBack: () -> Unit) {
                     Text(if (ai.modelsBusy) "搜索中…" else "搜索模型")
                 }
             }
-            Text("可先搜索服务返回的模型列表，也可以手动填写；失败时仍可手动输入。", color = Muted, style = MaterialTheme.typography.bodySmall)
+            Text("可先不填 API Key 搜索模型；多数服务会要求密钥，失败后再补填即可。也可手动填写模型 ID。", color = Muted, style = MaterialTheme.typography.bodySmall)
             if (ai.modelOptions.isNotEmpty()) {
                 Box(Modifier.fillMaxWidth()) {
                     OutlinedTextField(

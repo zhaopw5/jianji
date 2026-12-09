@@ -146,7 +146,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
         if (!draftConsent) { configStatus = "请先勾选确认接收地址，再搜索模型。"; return }
         val url = baseUrl.trim()
         val apiKey = key.trim()
-        if (url.isBlank() || apiKey.isBlank()) { configStatus = "请先填写服务地址和 API Key。"; return }
+        if (url.isBlank()) { configStatus = "请先填写服务地址。"; return }
         modelsBusy = true
         configStatus = null
         viewModelScope.launch {
@@ -155,10 +155,11 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
                     client.modelsCall(url, apiKey).execute().let { client.readModels(it) }
                 }
                 modelOptions = models
-                configStatus = "找到 ${models.size} 个模型，可搜索选择或手动填写。"
+                configStatus = if (apiKey.isBlank()) "找到 ${models.size} 个模型（本次未使用 API Key）。" else "找到 ${models.size} 个模型，可搜索选择或手动填写。"
             } catch (e: Exception) {
                 modelOptions = emptyList()
-                configStatus = e.message ?: "获取模型列表失败，请手动填写模型 ID。"
+                configStatus = (e.message ?: "获取模型列表失败，请手动填写模型 ID。") +
+                    if (apiKey.isBlank()) " 该服务可能需要 API Key。" else ""
             } finally { modelsBusy = false }
         }
     }

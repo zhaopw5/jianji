@@ -42,10 +42,10 @@ class AiClient(client: OkHttpClient = OkHttpClient(), private val allowHttpForTe
 
     fun modelsCall(baseUrl: String, apiKey: String, allowHttpForTests: Boolean = this.allowHttpForTests): Call {
         val endpoint = resolveModelsEndpoint(baseUrl, allowHttpForTests)
-        require(apiKey.isNotBlank() && apiKey.length <= 8192 && apiKey.all { it.code in 33..126 }) { "API Key 格式无效" }
-        val request = Request.Builder().url(endpoint).header("Authorization", "Bearer $apiKey")
-            .header("Accept", "application/json").get().build()
-        return http.newCall(request)
+        require(apiKey.length <= 8192 && apiKey.all { it.code in 33..126 }) { "API Key 格式无效" }
+        val builder = Request.Builder().url(endpoint).header("Accept", "application/json")
+        if (apiKey.isNotBlank()) builder.header("Authorization", "Bearer $apiKey")
+        return http.newCall(builder.get().build())
     }
 
     fun readModels(response: Response): List<String> = response.use {
