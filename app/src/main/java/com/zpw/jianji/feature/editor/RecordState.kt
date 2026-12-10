@@ -14,6 +14,7 @@ import com.zpw.jianji.core.database.JianjiDatabase
 import com.zpw.jianji.core.repository.*
 import com.zpw.jianji.core.images.LocalImages
 import com.zpw.jianji.core.settings.UserPreferences
+import com.zpw.jianji.core.settings.localizedString
 import com.zpw.jianji.prototype.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -36,6 +37,7 @@ data class ChecklistSaveResult(val stored: PreviewEntry, val view: PreviewEntry?
 
 class RecordState(context: Context, val repository: RecordRepository, private val clock: Clock = Clock.systemDefaultZone(), private val closeDatabaseOnClear: Boolean = false) : ViewModel() {
     private val app = context.applicationContext
+    fun localized(id: Int, vararg args: Any): String = app.localizedString(id, *args)
     private val preferences = UserPreferences(app)
     private val secure by lazy { SecureRecords(app, repository) }
     /** Checklist queue is owned by the ViewModel, not by ReadScreen composition. */

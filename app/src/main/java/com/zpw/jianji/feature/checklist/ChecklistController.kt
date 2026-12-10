@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.zpw.jianji.feature.editor.ChecklistSaveResult
 import com.zpw.jianji.feature.editor.RecordState
+import com.zpw.jianji.R
 import com.zpw.jianji.prototype.DocumentBlock
 import com.zpw.jianji.prototype.plainText
 import kotlinx.coroutines.CancellationException
@@ -79,7 +80,7 @@ class ChecklistController(
         if (!queue.trySend(Command.Toggle(request)).isSuccess) {
             pending--
             overrides = overrides - request.key
-            failure = "待办保存队列已关闭，状态未提交；请重新打开记录。"
+            failure = state.localized(R.string.checklist_queue_closed)
             error = failure
             status = ChecklistSaveStatus.FAILED
         }
@@ -99,7 +100,7 @@ class ChecklistController(
         return when {
             job.isCancelled -> cancelledFlush()
             waited == null -> {
-                failure = "待办保存超时；未确认全部保存。"
+                failure = state.localized(R.string.checklist_save_timeout)
                 error = failure
                 status = ChecklistSaveStatus.FAILED
                 FlushResult.TIMED_OUT
@@ -110,7 +111,7 @@ class ChecklistController(
     }
 
     private fun cancelledFlush(): FlushResult {
-        failure = "待办保存已取消；未确认全部保存。"
+        failure = state.localized(R.string.checklist_save_cancelled)
         error = failure
         status = ChecklistSaveStatus.FAILED
         return FlushResult.CANCELLED
@@ -132,17 +133,17 @@ class ChecklistController(
     private suspend fun process(request: ToggleRequest) {
         try {
             val current = state.active ?: run {
-                markNotProcessed("待办保存失败：记录已关闭，请求未提交。", request.key)
+                markNotProcessed(state.localized(R.string.checklist_record_closed), request.key)
                 return
             }
             if (current.id != request.entryId) {
-                markNotProcessed("待办保存失败：已切换记录，请求未提交。", request.key)
+                markNotProcessed(state.localized(R.string.checklist_record_switched), request.key)
                 return
             }
             val checklist = current.document().filterIsInstance<DocumentBlock.Checklist>()
                 .firstOrNull { it.id == request.blockId }
             if (checklist == null) {
-                markNotProcessed("待办保存失败：清单已不存在，请求未提交。", request.key)
+                markNotProcessed(state.localized(R.string.checklist_missing), request.key)
                 return
             }
             val updatedChecklist = checklist.copy(groups = checklist.groups.map { group ->
@@ -162,7 +163,7 @@ class ChecklistController(
                 throw e
             } catch (_: Exception) {
                 overrides = emptyMap()
-                failure = "待办状态保存失败，界面已回到上次保存状态；请重试。"
+                failure = state.localized(R.string.checklist_save_reverted)
                 error = failure
             }
         } finally {
