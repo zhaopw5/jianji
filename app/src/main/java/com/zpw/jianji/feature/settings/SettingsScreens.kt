@@ -96,7 +96,7 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
                                     )
                             )
                             Text(
-                                if (selected) "✓ 自定义" else "＋ 自定义",
+                                if (selected) "✓ " + stringResource(R.string.custom_theme_custom) else "＋ " + stringResource(R.string.custom_theme_custom),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.ink,
                                 maxLines = 1
@@ -183,7 +183,7 @@ private fun CustomThemeDialog(initial: Color, onDismiss: () -> Unit, onApply: (C
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(20.dp), color = Paper, tonalElevation = 4.dp) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("自定义主题颜色", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.custom_theme_title), style = MaterialTheme.typography.titleLarge)
                 Canvas(
                     Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp))
                         .pointerInput(Unit) {
@@ -262,10 +262,10 @@ private fun CustomThemeDialog(initial: Color, onDismiss: () -> Unit, onApply: (C
                         saturation = 0.25f + kotlin.random.Random.nextFloat() * 0.65f
                         brightness = 0.55f + kotlin.random.Random.nextFloat() * 0.4f
                         syncTexts()
-                    }, modifier = Modifier.weight(1f)) { Text("随机颜色") }
-                    Button(onClick = { onApply(current()) }, modifier = Modifier.weight(1f)) { Text("使用此颜色") }
+                    }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.custom_theme_random)) }
+                    Button(onClick = { onApply(current()) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.custom_theme_apply)) }
                 }
-                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text("取消") }
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.common_cancel)) }
             }
         }
     }

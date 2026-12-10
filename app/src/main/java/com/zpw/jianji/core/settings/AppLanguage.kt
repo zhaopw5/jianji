@@ -54,3 +54,8 @@ object AppLanguageManager {
         return null
     }
 }
+
+fun Context.localizedString(id: Int, vararg args: Any): String {
+    val localized = AppLanguageManager.wrap(this)
+    return if (args.isEmpty()) localized.getString(id) else localized.getString(id, *args)
+}

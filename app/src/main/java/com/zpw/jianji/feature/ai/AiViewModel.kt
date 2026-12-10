@@ -12,9 +12,11 @@ import java.util.UUID
 import android.net.Uri
 import android.os.Build
 import com.zpw.jianji.BuildConfig
+import com.zpw.jianji.R
+import com.zpw.jianji.core.settings.localizedString
 
-class ChatSession(val id: String = UUID.randomUUID().toString()) {
-    var title by mutableStateOf("新对话")
+class ChatSession(val id: String = UUID.randomUUID().toString(), initialTitle: String = "新对话") {
+    var title by mutableStateOf(initialTitle)
     val turns = mutableStateListOf<ChatTurn>()
 }
 
@@ -43,7 +45,7 @@ internal class OrganizeRequestState {
         generation++
         busy = false
         preview = null
-        error = "已取消 AI 整理。"
+        error = null
         return generation
     }
 
@@ -77,7 +79,8 @@ internal class OrganizeRequestState {
     }
 }
 
-class AiViewModel(application: Application) : AndroidViewModel(application) {    private val store = ConnectionStore(application)
+class AiViewModel(application: Application) : AndroidViewModel(application) {    private val app = application
+    private val store = ConnectionStore(application)
     private val client = AiClient()
     private val diagnostics = DiagnosticStore(application)
     private val organizeService = ChecklistOrganizeService(client, diagnostics)
@@ -112,7 +115,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
     var configBusy by mutableStateOf(false)
         private set
     val sessions = mutableStateListOf<ChatSession>()
-    var current by mutableStateOf(ChatSession())
+    var current by mutableStateOf(ChatSession(initialTitle = app.localizedString(R.string.ai_status_new_chat)))
         private set
     private var call: Call? = null
     private var requestId = 0
@@ -143,10 +146,10 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
     fun clearModelOptions() { modelOptions = emptyList() }
     fun searchModels() {
         if (configBusy || busy || modelsBusy) return
-        if (!draftConsent) { configStatus = "请先勾选确认接收地址，再搜索模型。"; return }
+        if (!draftConsent) { configStatus = app.localizedString(R.string.ai_status_search_consent); return }
         val url = baseUrl.trim()
         val apiKey = key.trim()
-        if (url.isBlank()) { configStatus = "请先填写服务地址。"; return }
+        if (url.isBlank()) { configStatus = app.localizedString(R.string.ai_status_need_url); return }
         modelsBusy = true
         configStatus = null
         viewModelScope.launch {
@@ -155,27 +158,27 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
                     client.modelsCall(url, apiKey).execute().let { client.readModels(it) }
                 }
                 modelOptions = models
-                configStatus = if (apiKey.isBlank()) "找到 ${models.size} 个模型（本次未使用 API Key）。" else "找到 ${models.size} 个模型，可搜索选择或手动填写。"
+                configStatus = if (apiKey.isBlank()) app.localizedString(R.string.ai_status_models_found_no_key, models.size) else app.localizedString(R.string.ai_status_models_found, models.size)
             } catch (e: Exception) {
                 modelOptions = emptyList()
-                configStatus = (e.message ?: "获取模型列表失败，请手动填写模型 ID。") +
-                    if (apiKey.isBlank()) " 该服务可能需要 API Key。" else ""
+                configStatus = (e.message ?: app.localizedString(R.string.ai_status_models_failed)) +
+                    if (apiKey.isBlank()) app.localizedString(R.string.ai_status_may_need_key) else ""
             } finally { modelsBusy = false }
         }
     }
     private fun checked(): SavedConnection {
-        check(draftConsent) { "请先确认本次连接的接收服务与数据传输说明。" }
+        check(draftConsent) { app.localizedString(R.string.ai_status_consent_required) }
         val connection = AiConnection(baseUrl.trim(), model.trim(), protocol)
         // Build but do not execute: validation uses the very same rules as a real request.
-        client.newCall(connection, key.trim(), listOf(ChatTurn("user", "你好")))
+        client.newCall(connection, key.trim(), listOf(ChatTurn("user", app.localizedString(R.string.ai_prompt_hello))))
         return SavedConnection(connection, key.trim())
     }
     fun saveConfig() {
         if (configBusy || busy) return
-        val config = try { checked() } catch (_: Exception) { configStatus = "请检查 HTTPS 地址、模型、密钥，并确认数据传输说明。"; return }
+        val config = try { checked() } catch (_: Exception) { configStatus = app.localizedString(R.string.ai_status_check_config); return }
         configBusy = true
         viewModelScope.launch {
-            try { withContext(Dispatchers.IO) { store.save(config) }; saved = config; configStatus = "连接已安全保存" }
+            try { withContext(Dispatchers.IO) { store.save(config) }; saved = config; configStatus = app.localizedString(R.string.ai_status_saved) }
             catch (e: IllegalStateException) { configStatus = e.message }
             finally { configBusy = false }
         }
@@ -186,7 +189,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { store.clear() }; saved = null
-                key = ""; draftConsent = false; configStatus = "已清除保存的连接和密钥"
+                key = ""; draftConsent = false; configStatus = app.localizedString(R.string.ai_status_cleared)
                 modelOptions = emptyList()
             } catch (e: IllegalStateException) { configStatus = e.message }
             finally { configBusy = false }
@@ -196,16 +199,16 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
         if (configBusy || busy) return
         val config = try { checked() } catch (_: Exception) {
             DiagnosticTrace(diagnostics).event("validation", "result" to "invalid_config_or_consent")
-            configStatus = "请检查 HTTPS 地址、模型、密钥，并确认数据传输说明。"; return
+            configStatus = app.localizedString(R.string.ai_status_check_config); return
         }
-        execute(config, listOf(ChatTurn("user", "请只回复：连接正常")), testing = true)
+        execute(config, listOf(ChatTurn("user", app.localizedString(R.string.ai_prompt_test))), testing = true)
     }
     fun send() {
         if (busy || configBusy || prompt.isBlank()) return
-        val config = saved ?: run { chatStatus = "请先在连接配置中保存服务、模型和密钥。"; return }
-        if (current.turns.size >= 100) { chatStatus = "当前对话消息较多，请新建对话后继续。"; return }
-        if (prompt.length > 8000) { chatStatus = "每次问题请控制在 8000 字以内。"; return }
-        if (current.turns.sumOf { it.content.length } + prompt.length > 32000) { chatStatus = "当前对话较长，请新建对话后继续。"; return }
+        val config = saved ?: run { chatStatus = app.localizedString(R.string.ai_status_need_saved_config); return }
+        if (current.turns.size >= 100) { chatStatus = app.localizedString(R.string.ai_status_chat_too_many); return }
+        if (prompt.length > 8000) { chatStatus = app.localizedString(R.string.ai_status_prompt_too_long); return }
+        if (current.turns.sumOf { it.content.length } + prompt.length > 32000) { chatStatus = app.localizedString(R.string.ai_status_chat_too_long); return }
         val user = ChatTurn("user", prompt)
         current.turns.add(user)
         if (current.turns.size == 1) current.title = prompt.take(24)
@@ -217,21 +220,21 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
         val id = ++requestId
         val trace = DiagnosticTrace(diagnostics, config.apiKey)
         val newCall = try { client.newCall(config.connection, config.apiKey, turns, trace, testing) }
-        catch (_: Exception) { if (testing) configStatus = "配置不完整或不支持，请检查。" else chatStatus = "连接配置不可用，请重新保存。"; return }
+        catch (_: Exception) { if (testing) configStatus = app.localizedString(R.string.ai_status_config_invalid) else chatStatus = app.localizedString(R.string.ai_status_config_unavailable); return }
         call = newCall
-        if (testing) { configBusy = true; configStatus = "正在测试连接…" } else { busy = true; chatStatus = null }
+        if (testing) { configBusy = true; configStatus = app.localizedString(R.string.ai_status_testing) } else { busy = true; chatStatus = null }
         job = viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) { client.readReply(newCall.execute()) }
                 if (id != requestId) return@launch
-                if (testing) configStatus = "连接成功，模型已返回文本。测试不会自动保存配置。"
+                if (testing) configStatus = app.localizedString(R.string.ai_status_test_success)
                 else target.turns.add(ChatTurn("assistant", result))
             } catch (_: CancellationException) { }
             catch (e: Exception) {
                 trace.failure(e, newCall.isCanceled())
                 if (id == requestId) {
                     // Protocol exceptions expose sanitized user-facing messages only.
-                    val message = if (e is AiFailure) e.message ?: "请求失败，请检查配置。" else "请求失败，请检查网络、地址、密钥及模型权限。"
+                    val message = if (e is AiFailure) e.message ?: app.localizedString(R.string.ai_status_request_failed) else app.localizedString(R.string.ai_status_request_network_failed)
                     if (testing) configStatus = message else chatStatus = message
                 }
             } finally { if (id == requestId) { busy = false; configBusy = false; call = null } }
@@ -239,24 +242,24 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
     }
     fun stop() {
         requestId++; call?.cancel(); call = null; job?.cancel()
-        if (busy) chatStatus = "已停止请求"
-        if (configBusy) configStatus = "已停止连接测试"
+        if (busy) chatStatus = app.localizedString(R.string.ai_status_request_stopped)
+        if (configBusy) configStatus = app.localizedString(R.string.ai_status_test_stopped)
         busy = false; configBusy = false
     }
 
     /** Binds the confirmation dialog to the connection that was visible when it opened. */
     fun beginOrganizeConsent(): AiConnection? {
-        val config = saved ?: run { organizeState.reportError("请先在 AI 助手中保存连接配置。"); return null }
+        val config = saved ?: run { organizeState.reportError(app.localizedString(R.string.editor_ai_need_config_short)); return null }
         pendingOrganizeConfig = config
         return config.connection
     }
 
     /** Captures the connection snapshot without exposing the API key to Compose. */
     fun createConsentSnapshot(draft: AiOrganizeDraft): AiOrganizeConsent? {
-        val config = saved ?: run { organizeState.reportError("请先在 AI 助手中保存连接配置。"); return null }
+        val config = saved ?: run { organizeState.reportError(app.localizedString(R.string.editor_ai_need_config_short)); return null }
         if (pendingOrganizeConfig != null && organizeConfigChanged(config, pendingOrganizeConfig)) {
             pendingOrganizeConfig = null
-            organizeState.reportError("AI 连接配置已变化，请重新确认。")
+            organizeState.reportError(app.localizedString(R.string.ai_status_config_changed))
             return null
         }
         pendingOrganizeConfig = config
@@ -274,13 +277,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
     fun organize(consent: AiOrganizeConsent, timeoutMs: Long = 60_000) {
         if (organizeBusy) return
         val config = saved ?: run {
-            organizeState.reportError("请先在 AI 助手中保存连接配置。")
+            organizeState.reportError(app.localizedString(R.string.editor_ai_need_config_short))
             return
         }
         val pending = pendingOrganizeConfig
         if (organizeConfigChanged(config, pending) || config.connection != consent.connection) {
             pendingOrganizeConfig = null
-            organizeState.reportError("AI 连接配置已变化，请重新确认。")
+            organizeState.reportError(app.localizedString(R.string.ai_status_config_changed))
             return
         }
         val token = organizeState.begin()
@@ -298,9 +301,9 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
                     is OrganizeResult.Failure -> organizeState.fail(token, result.message)
                 }
             } catch (_: CancellationException) {
-                organizeState.fail(token, "已取消 AI 整理。")
+                organizeState.fail(token, app.localizedString(R.string.ai_status_organize_cancelled))
             } catch (_: Exception) {
-                organizeState.fail(token, "AI 整理失败，请检查网络、服务地址和模型权限。")
+                organizeState.fail(token, app.localizedString(R.string.ai_status_organize_failed))
             } finally {
                 organizeState.finish(token)
             }
@@ -326,17 +329,17 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
     suspend fun organizeChecklist(entry: PreviewEntry, consentConfirmed: Boolean, timeoutMs: Long = 60_000): OrganizeResult {
         val config = saved ?: return OrganizeResult.Failure(
             OrganizeFailureCode.CONFIG_ERROR,
-            "请先在连接配置中保存服务、模型和密钥。"
+            app.localizedString(R.string.ai_status_need_saved_config)
         )
         return organizeService.organize(config, entry, consentConfirmed, timeoutMs)
     }
     fun newChat() {
         if (busy) return
-        current = ChatSession(); sessions.add(current); prompt = ""; chatStatus = null
+        current = ChatSession(initialTitle = app.localizedString(R.string.ai_status_new_chat)); sessions.add(current); prompt = ""; chatStatus = null
     }
     fun select(session: ChatSession) { if (!busy) { current = session; prompt = ""; chatStatus = null } }
     fun exportLogs(uri: Uri?) {
-        if (uri == null) { logStatus = "已取消导出"; return }
+        if (uri == null) { logStatus = app.localizedString(R.string.ai_status_export_cancelled); return }
         if (logBusy) return
         logBusy = true
         viewModelScope.launch {
@@ -347,8 +350,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
                         ?: throw java.io.IOException()
                     output.use { it.write(text.toByteArray(Charsets.UTF_8)) }
                 }
-                logStatus = "诊断日志已导出，可把这个 TXT 文件发来排查。"
-            } catch (_: Exception) { logStatus = "导出失败，请重新选择保存位置；不完整文件可删除。" }
+                logStatus = app.localizedString(R.string.ai_status_log_exported)
+            } catch (_: Exception) { logStatus = app.localizedString(R.string.ai_status_log_export_failed) }
             finally { logBusy = false }
         }
     }
@@ -356,8 +359,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
         if (logBusy) return
         logBusy = true
         viewModelScope.launch {
-            try { withContext(Dispatchers.IO) { diagnostics.clear() }; logStatus = "诊断日志已清除" }
-            catch (_: Exception) { logStatus = "日志未能清除，请重试。" }
+            try { withContext(Dispatchers.IO) { diagnostics.clear() }; logStatus = app.localizedString(R.string.ai_status_logs_cleared) }
+            catch (_: Exception) { logStatus = app.localizedString(R.string.ai_status_logs_clear_failed) }
             finally { logBusy = false }
         }
     }
