@@ -9,8 +9,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.zpw.jianji.R
 import androidx.compose.ui.window.Dialog
 import com.zpw.jianji.core.ai.OrganizedChecklist
 import com.zpw.jianji.feature.checklist.ChecklistEditor
@@ -55,29 +57,31 @@ fun AiOrganizePreviewContent(
     onSave: (title: String, checklist: DocumentBlock.Checklist, supplement: String) -> Unit
 ) {
     val initial = remember(preview) { preview.toChecklist(sourceText) }
-    var title by remember(preview) { mutableStateOf(preview.title.ifBlank { "待办清单" }) }
+    var title by remember(preview) { mutableStateOf(preview.title.ifBlank { "" }) }
     var checklist by remember(preview) { mutableStateOf(initial) }
     var titleNotice by remember(preview) { mutableStateOf<String?>(null) }
     val supplement = remember(preview) { organizedSupplement(preview) }
     val hasTask = checklist.groups.any { group -> group.items.any { it.text.isNotBlank() || !it.note.isNullOrBlank() } }
+    val titleLimitText = stringResource(R.string.ai_preview_title_limit)
+    val defaultTitle = stringResource(R.string.checklist_default_title)
 
     Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
             Column(
                 Modifier.fillMaxWidth().fillMaxHeight(0.9f).verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("AI 整理预览", style = MaterialTheme.typography.titleLarge)
-                Text("确认后才会转换为待办清单；取消不会改变原始随手记。", color = Muted, style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.ai_preview_title), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.ai_preview_hint), color = Muted, style = MaterialTheme.typography.bodySmall)
                 BasicTextField(
                     value = title,
                     onValueChange = {
-                        if (it.length <= 200) { title = it; titleNotice = null } else titleNotice = "标题最多 200 个字符。"
+                        if (it.length <= 200) { title = it; titleNotice = null } else titleNotice = titleLimitText
                     },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("ai-organize-title"),
                     textStyle = MaterialTheme.typography.titleMedium.copy(color = Ink),
                     cursorBrush = SolidColor(Pine),
-                    decorationBox = { inner -> Box { if (title.isEmpty()) Text("清单标题", color = Muted); inner() } }
+                    decorationBox = { inner -> Box { if (title.isEmpty()) Text(stringResource(R.string.ai_preview_checklist_title), color = Muted); inner() } }
                 )
                 titleNotice?.let { InfoNote(it) }
                 ChecklistEditor(
@@ -111,21 +115,21 @@ fun AiOrganizePreviewContent(
                     }
                 )
                 if (preview.referenceNotes.isNotEmpty()) {
-                    Text("参考思路", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.ai_preview_reference), style = MaterialTheme.typography.titleSmall)
                     preview.referenceNotes.forEach { Text("- $it", color = Muted, style = MaterialTheme.typography.bodySmall) }
                 }
                 if (preview.uncertainItems.isNotEmpty()) {
-                    Text("待确认", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.ai_preview_unsure), style = MaterialTheme.typography.titleSmall)
                     preview.uncertainItems.forEach { Text("- $it", color = Muted, style = MaterialTheme.typography.bodySmall) }
                 }
-                if (!hasTask) InfoNote("没有可执行任务。取消后可保留原随手记；不会保存空清单。")
+                if (!hasTask) InfoNote(stringResource(R.string.ai_preview_no_tasks))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onCancel) { Text("取消") }
+                    TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) }
                     TextButton(
-                        onClick = { onSave(title.ifBlank { "待办清单" }, checklist, supplement) },
+                        onClick = { onSave(title.ifBlank { defaultTitle }, checklist, supplement) },
                         enabled = hasTask,
                         modifier = Modifier.testTag("ai-organize-save")
-                    ) { Text("保存为待办清单") }
+                    ) { Text(stringResource(R.string.ai_preview_save)) }
                 }
             }
         }
