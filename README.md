@@ -45,16 +45,16 @@ Jianji is a personal Android notebook built with Kotlin and Jetpack Compose. It 
 
 ### Download
 
-- APK: [`dist/jianji-0.7.29-preview-debug.apk`](dist/jianji-0.7.29-preview-debug.apk)
+- APK: [`dist/jianji-0.7.30-preview-debug.apk`](dist/jianji-0.7.30-preview-debug.apk)
 - Minimum Android 8 (API 26)
-- Latest release: [v0.7.29-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.29-preview)
-- SHA-256: `08F3B55540FE06EB046DFFD62462DCA49DB4611FB452E5D47028B2312C15F7D6`
+- Latest release: [v0.7.30-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.30-preview)
+- SHA-256: `F0801FDCD67C34FF80C1A68A05DF1719318856B1A6D15A007F7F15EDEE631A44`
 
 This is a **preview debug build**, signed with the project’s debug key. It is not a Play Store release.
 
 ### Status and limits
 
-- The UI defaults to **Simplified Chinese**; Settings → Language can switch between Chinese and English. Main screens, data management, backup/restore and encryption confirmations are localized. AI screens and some status/error messages are still being translated.
+- The UI defaults to **Simplified Chinese**; Settings → Language can switch between Chinese and English. Main screens, data management, backup/restore, encryption confirmations, AI screens and dialogs are localized. Some runtime status/error messages are still being translated.
 - Host tests, lint and the debug APK build pass; real-device behavior and real AI services have not been fully accepted.
 - Do not treat host/Robolectric tests as real-phone tests.
 - Back up records before upgrading, clearing data or changing phones.
@@ -109,16 +109,16 @@ The debug keystore is in `.tools/android-user/debug.keystore`. Keep it for upgra
 
 ### 下载
 
-- APK：[`dist/jianji-0.7.29-preview-debug.apk`](dist/jianji-0.7.29-preview-debug.apk)
+- APK：[`dist/jianji-0.7.30-preview-debug.apk`](dist/jianji-0.7.30-preview-debug.apk)
 - 最低 Android 8（API 26）
-- 最新 Release：[v0.7.29-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.29-preview)
-- SHA-256：`08F3B55540FE06EB046DFFD62462DCA49DB4611FB452E5D47028B2312C15F7D6`
+- 最新 Release：[v0.7.30-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.30-preview)
+- SHA-256：`F0801FDCD67C34FF80C1A68A05DF1719318856B1A6D15A007F7F15EDEE631A44`
 
 这是**预览版 Debug 包**，使用项目调试签名，不是应用商店版本。
 
 ### 当前限制
 
-- 界面默认**简体中文**；设置 → 语言可切换中文/English。主流程、数据管理、备份恢复和加密确认已英文化；AI 页面和部分状态/错误提示仍在后续批次翻译。
+- 界面默认**简体中文**；设置 → 语言可切换中文/English。主流程、数据管理、备份恢复、加密确认、AI 页面和主要弹窗已英文化；部分运行时状态/错误提示仍在后续批次翻译。
 - 主机测试、Lint、Debug 构建通过；真机行为和真实 AI 服务仍未完全验收。
 - 不能把 Robolectric/主机测试说成真机测试。
 - 升级、清数据或换机前请先导出并核对完整 JSON 备份。
