@@ -33,6 +33,15 @@ class RichTextTest {
         style = TextBlockStyle.HEADING
     )
 
+    @Test fun clearColorRemovesInheritedColorFromInsertedRange() {
+        val red = "#C0392B"
+        val spans = listOf(TextSpan(0, 4, color = red))
+        val cleared = spans.applySpanAttributes(1, 3, 6, clearColor = true)
+        assertTrue(cleared.none { it.start < 3 && it.end > 1 && it.color != null })
+        val inherited = spans.applySpanAttributes(1, 3, 6)
+        assertTrue(inherited.any { it.start <= 1 && it.end >= 3 && it.color == red })
+    }
+
     @Test fun formattedTextRoundTripsThroughRepository() = runBlocking {
         val name = "rich-${UUID.randomUUID()}.db"
         val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()

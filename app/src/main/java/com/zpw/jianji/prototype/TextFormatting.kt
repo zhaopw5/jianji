@@ -131,7 +131,8 @@ fun List<TextSpan>.applySpanAttributes(
     textLength: Int,
     bold: Boolean? = null,
     highlight: Boolean? = null,
-    color: String? = null
+    color: String? = null,
+    clearColor: Boolean = false
 ): List<TextSpan> {
     if (start >= end || textLength <= 0) return this
     val from = start.coerceIn(0, textLength)
@@ -148,7 +149,13 @@ fun List<TextSpan>.applySpanAttributes(
             end = b,
             bold = if (selected && bold == true) true else covering.any { it.bold },
             highlight = if (selected && highlight == true) true else covering.any { it.highlight },
-            color = if (selected && color != null) color else covering.firstNotNullOfOrNull { it.color },
+            color = if (selected) {
+                when {
+                    clearColor -> null
+                    color != null -> color
+                    else -> covering.firstNotNullOfOrNull { it.color }
+                }
+            } else covering.firstNotNullOfOrNull { it.color },
             selected = selected
         )
     }

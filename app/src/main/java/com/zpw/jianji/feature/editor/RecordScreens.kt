@@ -50,7 +50,7 @@ import com.zpw.jianji.core.text.CharacterCount
 import android.content.Intent
 import kotlinx.coroutines.launch
 
-private val EditorTextColors = listOf("#C0392B", "#D68910", "#2E7D5B", "#2F6F9F", "#7B5EA7", "#5D4037")
+private val EditorTextColors = listOf("#C0392B", "#B8860B", "#2E7D5B", "#2F6F9F")
 
 /** Gate every sensitive record page before any title/body/picture is composed. */
 @Composable
