@@ -26,7 +26,7 @@ Jianji is a personal Android notebook built with Kotlin and Jetpack Compose. It 
 - AI chat; AI organize can turn a quick note into a clearer note, a condensed note or a grouped checklist, with preview confirmation
 - In AI chat you can explicitly select unencrypted quick notes or diaries as context; encrypted records are never selectable
 - Model discovery: after entering a server URL, search the OpenAI-compatible model list without typing an ID
-- Six light themes, including gray-white and a custom color picker
+- Six light themes: Black, Gray, Pine, Warm paper, Favorites and a custom color picker
 - Read-only home-screen widget for pending checklist items
 
 ### Screenshots
@@ -43,10 +43,10 @@ Jianji is a personal Android notebook built with Kotlin and Jetpack Compose. It 
 
 ### Download
 
-- APK: [`dist/jianji-0.7.51-preview-debug.apk`](dist/jianji-0.7.51-preview-debug.apk)
+- APK: [`dist/jianji-0.7.52-preview-debug.apk`](dist/jianji-0.7.52-preview-debug.apk)
 - Minimum Android 8 (API 26)
-- Latest release: [v0.7.51-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.51-preview)
-- SHA-256: `FB588F2F7B28C018BA04DFC2D6A7DA91375E1FA8277CC43E07132CD70709BBE5`
+- Latest release: [v0.7.52-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.52-preview)
+- SHA-256: `D72677BFE697AB475C0F1E5FA4B03C6151983D80D6F4C74E9720E70C03CC0A55`
 
 This is a **preview debug build**, signed with the project’s debug key. It is not a Play Store release.
 
@@ -103,7 +103,7 @@ The debug keystore is in `.tools/android-user/debug.keystore`. Keep it for upgra
 - AI 聊天；AI 整理可选择“更条理清晰”“精简”或“整理成待办清单”，都会先预览确认
 - AI 聊天可以明确选择未加密的随手记或日记作为上下文；加密记录始终不可选
 - 模型发现：填写服务地址后可搜索/筛选模型 ID，也可不填 Key 尝试匿名模型列表
-- 6 套浅色主题，含灰白原色和自定义调色盘
+- 6 套浅色主题：黑色、灰白、松绿、暖纸、收藏和自定义调色盘
 - 只读桌面小组件，显示未完成待办
 
 ### 界面预览
@@ -123,10 +123,10 @@ The debug keystore is in `.tools/android-user/debug.keystore`. Keep it for upgra
 
 ### 下载
 
-- APK：[`dist/jianji-0.7.51-preview-debug.apk`](dist/jianji-0.7.51-preview-debug.apk)
+- APK：[`dist/jianji-0.7.52-preview-debug.apk`](dist/jianji-0.7.52-preview-debug.apk)
 - 最低 Android 8（API 26）
-- 最新 Release：[v0.7.51-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.51-preview)
-- SHA-256：`FB588F2F7B28C018BA04DFC2D6A7DA91375E1FA8277CC43E07132CD70709BBE5`
+- 最新 Release：[v0.7.52-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.52-preview)
+- SHA-256：`D72677BFE697AB475C0F1E5FA4B03C6151983D80D6F4C74E9720E70C03CC0A55`
 
 这是**预览版 Debug 包**，使用项目调试签名，不是应用商店版本。
 
