@@ -11,6 +11,7 @@ import com.zpw.jianji.core.checklist.requireBoolean
 import com.zpw.jianji.core.checklist.requireNumber
 import com.zpw.jianji.core.checklist.requireObject
 import com.zpw.jianji.core.checklist.requireString
+import com.zpw.jianji.ui.HighlightColor
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -67,7 +68,7 @@ fun DocumentBlock.Text.annotated(): AnnotatedString = buildAnnotatedString {
         addStyle(
             SpanStyle(
                 fontWeight = if (span.bold) FontWeight.Bold else null,
-                background = if (span.highlight) androidx.compose.ui.graphics.Color(0xFFFFF3B0) else androidx.compose.ui.graphics.Color.Transparent,
+                background = if (span.highlight) HighlightColor else androidx.compose.ui.graphics.Color.Transparent,
                 color = spanColor(span.color) ?: androidx.compose.ui.graphics.Color.Unspecified,
                 textDecoration = if (span.strikethrough) androidx.compose.ui.text.style.TextDecoration.LineThrough else null
             ),
@@ -86,7 +87,7 @@ fun DocumentBlock.Text.visualTransformation(): androidx.compose.ui.text.input.Vi
                 builder.addStyle(
                     SpanStyle(
                         fontWeight = if (span.bold) FontWeight.Bold else null,
-                        background = if (span.highlight) androidx.compose.ui.graphics.Color(0xFFFFF3B0) else androidx.compose.ui.graphics.Color.Transparent,
+                        background = if (span.highlight) HighlightColor else androidx.compose.ui.graphics.Color.Transparent,
                         color = spanColor(span.color) ?: androidx.compose.ui.graphics.Color.Unspecified,
                         textDecoration = if (span.strikethrough) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
                         fontSize = if (style == TextBlockStyle.HEADING) androidx.compose.ui.unit.TextUnit.Unspecified else androidx.compose.ui.unit.TextUnit.Unspecified,

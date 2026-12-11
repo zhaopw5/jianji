@@ -40,6 +40,23 @@ class ThemeFavoritesTest {
         }
     }
 
+    @Test fun dayNightModePersists() {
+        val prefs = context.getSharedPreferences("record-ui", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        try {
+            JianjiThemeState.load(context)
+            assertEquals(com.zpw.jianji.ui.ThemeMode.DAY, JianjiThemeState.mode)
+            JianjiThemeState.toggleMode(context)
+            assertEquals(com.zpw.jianji.ui.ThemeMode.NIGHT, JianjiThemeState.mode)
+            assertTrue(JianjiThemeState.isNight)
+            JianjiThemeState.load(context)
+            assertEquals(com.zpw.jianji.ui.ThemeMode.NIGHT, JianjiThemeState.mode)
+        } finally {
+            prefs.edit().clear().commit()
+            JianjiThemeState.load(context)
+        }
+    }
+
     @Test fun themeOrderMatchesRequestedSixThemes() {
         assertEquals(
             listOf("BLACK", "NEUTRAL", "PINE", "WARM", "FAVORITES", "CUSTOM"),

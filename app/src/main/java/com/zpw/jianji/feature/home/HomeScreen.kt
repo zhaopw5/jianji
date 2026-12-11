@@ -134,7 +134,7 @@ fun HomeScreen(state: RecordState) {
         FloatingActionButton(onClick = {
             state.section = if (diary) Section.DIARY else Section.QUICKNOTE
             state.newEntry()
-        }, containerColor = Pine, contentColor = Color.White,
+        }, containerColor = Pine, contentColor = OnPine,
             shape = RoundedCornerShape(20.dp), modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp).semantics { contentDescription = fabLabel }) {
             Text("＋", fontSize = 28.sp)
         }
@@ -168,7 +168,7 @@ private fun SearchResults(state: RecordState, hits: List<LocalSearchHit>, query:
         }
         items(hits, key = { it.entryId }) { hit ->
             val entry = state.entries.firstOrNull { it.id == hit.entryId && !it.locked } ?: return@items
-            Card(onClick = { state.open(entry) }, colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Card(onClick = { state.open(entry) }, colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -244,7 +244,7 @@ private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit,
     var pinMenu by remember { mutableStateOf(false) }
     var confirmPermanentDelete by remember { mutableStateOf(false) }
     val checklist = if (!entry.locked) entry.document().filterIsInstance<DocumentBlock.Checklist>().firstOrNull() else null
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp),
+    Card(colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth()
             .border(1.dp, Line.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
             .combinedClickable(onClick = onOpen, onLongClick = { pinMenu = true })) {

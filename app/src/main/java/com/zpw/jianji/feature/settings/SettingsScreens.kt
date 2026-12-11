@@ -69,13 +69,20 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
         }
         Text(stringResource(R.string.language_hint), color = Muted, style = MaterialTheme.typography.bodySmall)
         HorizontalDivider()
-        Text(stringResource(R.string.settings_theme), style = MaterialTheme.typography.titleLarge)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.settings_theme), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            FilterChip(
+                selected = JianjiThemeState.isNight,
+                onClick = { JianjiThemeState.toggleMode(context) },
+                label = { Text(stringResource(if (JianjiThemeState.isNight) R.string.theme_mode_night else R.string.theme_mode_day)) }
+            )
+        }
         Text(stringResource(R.string.settings_theme_hint), color = Muted)
         JianjiThemeChoice.entries.chunked(3).forEach { choices ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 choices.forEach { choice ->
                     val selected = JianjiThemeState.choice == choice
-                    val palette = JianjiThemeState.paletteFor(choice)
+                    val palette = JianjiThemeState.dayPaletteFor(choice)
                     val shape = RoundedCornerShape(12.dp)
                     Column(
                         Modifier.weight(1f).clip(shape).background(palette.paper)

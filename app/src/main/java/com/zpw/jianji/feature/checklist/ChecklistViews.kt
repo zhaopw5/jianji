@@ -45,9 +45,13 @@ private fun validGroups(checklist: DocumentBlock.Checklist): List<Pair<Checklist
 
 val ChecklistGroupPalette = listOf("#FFF3B0", "#DFF3E4", "#E3EEFF", "#FFE4E1", "#F0E6FF", "#F5F0E6")
 
-fun checklistGroupColor(group: ChecklistGroup): Color = runCatching {
-    Color(android.graphics.Color.parseColor(group.color ?: "#F5F0E6"))
-}.getOrDefault(Color(0xFFF5F0E6))
+fun checklistGroupColor(group: ChecklistGroup): Color = with(com.zpw.jianji.ui.JianjiThemeState) {
+    groupColor(
+        runCatching {
+            Color(android.graphics.Color.parseColor(group.color ?: "#F5F0E6"))
+        }.getOrDefault(Color(0xFFF5F0E6))
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

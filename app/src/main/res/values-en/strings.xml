@@ -75,12 +75,12 @@
     <string name="editor_ai">AI organize</string>
     <string name="editor_ai_choice_title">Choose how to organize</string>
     <string name="editor_ai_choice_hint">What should this note become?</string>
-    <string name="editor_ai_choice_polish">More organized</string>
-    <string name="editor_ai_choice_polish_desc">Keep the meaning and improve structure and wording, without turning it into a checklist.</string>
+    <string name="editor_ai_choice_polish">Well-structured</string>
+    <string name="editor_ai_choice_polish_desc">Keep the meaning and improve structure and wording, without turning it into to-dos.</string>
     <string name="editor_ai_choice_condense">Condense</string>
     <string name="editor_ai_choice_condense_desc">Remove repetition and redundancy while keeping key facts and conclusions.</string>
-    <string name="editor_ai_choice_checklist">A checklist</string>
-    <string name="editor_ai_choice_checklist_desc">Extract actionable tasks and group them into a checklist.</string>
+    <string name="editor_ai_choice_checklist">To-dos</string>
+    <string name="editor_ai_choice_checklist_desc">Extract actionable tasks and group them into a to-do list.</string>
     <string name="editor_ai_consent_condense_text">Only the body text of this note will be sent — no title, images, other records or chat history. Destination: %1$s\n\nAfter confirmation the current draft is saved and a preview is shown. The note is replaced only when you tap Save.</string>
     <string name="editor_ai_consent_polish_text">Only the body text of this note will be sent — no title, images, other records or chat history. Destination: %1$s\n\nAfter confirmation the current draft is saved and a preview is shown. The note is replaced only when you tap Save.</string>
     <string name="editor_ai_polishing">AI is organizing this note…</string>
@@ -152,6 +152,8 @@
     <string name="settings_data">Data management</string>
     <string name="settings_privacy">Privacy &amp; security</string>
     <string name="settings_theme">Theme</string>
+    <string name="theme_mode_day">☀ Day</string>
+    <string name="theme_mode_night">☾ Night</string>
     <string name="settings_theme_hint">Choose a classic light theme</string>
     <string name="settings_color_icons">Group color button icon</string>
     <string name="settings_color_icons_hint">Choose the color button style used while editing checklists</string>

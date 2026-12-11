@@ -75,12 +75,12 @@
     <string name="editor_ai">AI 整理</string>
     <string name="editor_ai_choice_title">选择 AI 整理方式</string>
     <string name="editor_ai_choice_hint">你想把这条随手记整理成什么？</string>
-    <string name="editor_ai_choice_polish">更条理清晰</string>
-    <string name="editor_ai_choice_polish_desc">保留原意，整理结构和表达，不改成待办清单。</string>
+    <string name="editor_ai_choice_polish">条理清晰</string>
+    <string name="editor_ai_choice_polish_desc">保留原意，整理结构和表达，不改成待办。</string>
     <string name="editor_ai_choice_condense">精简</string>
     <string name="editor_ai_choice_condense_desc">压缩重复和冗余，保留关键事实与结论。</string>
-    <string name="editor_ai_choice_checklist">待办清单</string>
-    <string name="editor_ai_choice_checklist_desc">提取可执行任务，按分组生成待办清单。</string>
+    <string name="editor_ai_choice_checklist">待办事项</string>
+    <string name="editor_ai_choice_checklist_desc">提取可执行任务，按分组生成待办。</string>
     <string name="editor_ai_consent_condense_text">只发送当前随手记的正文文字（不发送标题、图片、其他记录或聊天历史）。接收服务：%1$s\n\n确认后会先保存当前草稿并显示预览；只有你点击保存，才会替换这条随手记的正文。</string>
     <string name="editor_ai_consent_polish_text">只发送当前随手记的正文文字（不发送标题、图片、其他记录或聊天历史）。接收服务：%1$s\n\n确认后会先保存当前草稿并显示预览；只有你点击保存，才会替换这条随手记的正文。</string>
     <string name="editor_ai_polishing">AI 正在整理当前随手记…</string>
@@ -152,6 +152,8 @@
     <string name="settings_data">数据管理</string>
     <string name="settings_privacy">隐私与安全</string>
     <string name="settings_theme">主题</string>
+    <string name="theme_mode_day">☀ 白天</string>
+    <string name="theme_mode_night">☾ 黑夜</string>
     <string name="settings_theme_hint">选择一套经典浅色主题</string>
     <string name="settings_color_icons">分组颜色按钮图标</string>
     <string name="settings_color_icons_hint">选择编辑待办时右上角的颜色按钮样式</string>

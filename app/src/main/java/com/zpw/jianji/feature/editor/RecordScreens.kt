@@ -341,19 +341,19 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.editor_ai_choice_hint), color = Muted)
                 OutlinedButton(onClick = {
-                    aiMode = "polish"; aiChoice = false; aiConsent = true
-                }, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
-                        Text(stringResource(R.string.editor_ai_choice_polish))
-                        Text(stringResource(R.string.editor_ai_choice_polish_desc), style = MaterialTheme.typography.bodySmall, color = Muted)
-                    }
-                }
-                OutlinedButton(onClick = {
                     aiMode = "condense"; aiChoice = false; aiConsent = true
                 }, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
                         Text(stringResource(R.string.editor_ai_choice_condense))
                         Text(stringResource(R.string.editor_ai_choice_condense_desc), style = MaterialTheme.typography.bodySmall, color = Muted)
+                    }
+                }
+                OutlinedButton(onClick = {
+                    aiMode = "polish"; aiChoice = false; aiConsent = true
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+                        Text(stringResource(R.string.editor_ai_choice_polish))
+                        Text(stringResource(R.string.editor_ai_choice_polish_desc), style = MaterialTheme.typography.bodySmall, color = Muted)
                     }
                 }
                 OutlinedButton(onClick = {
