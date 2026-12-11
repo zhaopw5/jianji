@@ -26,7 +26,7 @@ Jianji is a personal Android notebook built with Kotlin and Jetpack Compose. It 
 - AI chat; AI organize can turn a quick note into a clearer note, a condensed note or a grouped checklist, with preview confirmation
 - In AI chat you can explicitly select unencrypted quick notes or diaries as context; encrypted records are never selectable
 - Model discovery: after entering a server URL, search the OpenAI-compatible model list without typing an ID
-- Six color themes 一 Black, Gray, Pine, Warm paper, Favorites, Custom 一 plus a persisted Day/Night mode
+- Six color themes: Black, Gray, Pine, Warm paper, Favorites, Custom, plus a persisted Day/Night mode
 - Read-only home-screen widget for pending checklist items
 
 ### Screenshots
