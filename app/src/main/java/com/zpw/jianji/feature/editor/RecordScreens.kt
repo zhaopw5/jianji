@@ -49,6 +49,7 @@ import com.zpw.jianji.feature.ai.NotePolishPreviewDialog
 import com.zpw.jianji.feature.settings.ColorPickerDialog
 import com.zpw.jianji.feature.checklist.ChecklistReadView
 import com.zpw.jianji.feature.checklist.ChecklistEditor
+import com.zpw.jianji.feature.checklist.ChecklistDraftDialog
 import com.zpw.jianji.feature.checklist.ChecklistQueueStatus
 import com.zpw.jianji.core.export.ReadableExport
 import com.zpw.jianji.core.text.CharacterCount
@@ -99,6 +100,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
     var aiNotice by remember { mutableStateOf<String?>(null) }
     var colorMenu by remember { mutableStateOf(false) }
     var customColorOpen by remember { mutableStateOf(false) }
+    var checklistDraftOpen by remember { mutableStateOf(false) }
     val canOrganize = state.active?.date == null && state.active?.locked != true &&
         state.draftBlocks.none { it is DocumentBlock.Checklist } && !state.busy && !state.imageBusy &&
         !ai.organizeBusy && !ai.polishBusy
@@ -215,6 +217,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
         HorizontalDivider(color = Line)
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (editingChecklist) TextButton(onClick = { checklistDraftOpen = true }, enabled = !state.busy && !state.imageBusy, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.checklist_draft)) }
             if (canOrganize) TextButton(onClick = {
                 val destination = ai.organizeDestination()
                 val entry = state.active
@@ -283,6 +286,23 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
         }
     }
     val destination = ai.organizeDestination()
+    if (checklistDraftOpen) {
+        val activeEntry = state.active
+        val checklistBlock = state.draftBlocks.filterIsInstance<DocumentBlock.Checklist>().firstOrNull()
+        if (activeEntry != null && checklistBlock != null) {
+            ChecklistDraftDialog(
+                ai = ai,
+                state = state,
+                entryId = activeEntry.id,
+                blockId = checklistBlock.id,
+                onDismiss = { checklistDraftOpen = false },
+                onAppended = { count ->
+                    checklistDraftOpen = false
+                    aiNotice = context.getString(R.string.checklist_draft_appended, count)
+                }
+            )
+        }
+    }
     if (customColorOpen) {
         val initialColor = state.typingColor?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: Ink
         ColorPickerDialog(

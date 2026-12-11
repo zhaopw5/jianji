@@ -457,6 +457,20 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
         )
         return organizeService.organize(config, entry, consentConfirmed, timeoutMs)
     }
+
+    /** Organizes a block of pasted draft text for appending to an existing checklist. */
+    suspend fun organizeDraftForAppend(text: String, timeoutMs: Long = 60_000): OrganizeResult {
+        val config = saved ?: return OrganizeResult.Failure(
+            OrganizeFailureCode.CONFIG_ERROR,
+            app.localizedString(R.string.ai_status_need_saved_config)
+        )
+        val draft = PreviewEntry(
+            id = "checklist-draft",
+            date = null,
+            blocks = listOf(com.zpw.jianji.prototype.DocumentBlock.Text(text))
+        )
+        return organizeService.organize(config, draft, consentConfirmed = true, timeoutMs = timeoutMs)
+    }
     fun newChat() {
         if (busy) return
         current = ChatSession(initialTitle = app.localizedString(R.string.ai_status_new_chat)); sessions.add(current); prompt = ""; chatStatus = null

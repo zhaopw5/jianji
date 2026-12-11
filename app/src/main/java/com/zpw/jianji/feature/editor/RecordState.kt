@@ -28,6 +28,7 @@ import java.util.UUID
 import com.zpw.jianji.core.security.*
 import com.zpw.jianji.core.ai.AiOrganizeDraft
 import com.zpw.jianji.core.checklist.ChecklistLimits
+import com.zpw.jianji.core.checklist.appendOrganized
 import com.zpw.jianji.feature.checklist.ChecklistController
 import com.zpw.jianji.feature.checklist.FlushResult
 
@@ -503,6 +504,23 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             return false
         }
         return true
+    }
+
+    fun appendOrganizedChecklist(
+        entryId: String,
+        blockId: String,
+        organized: com.zpw.jianji.core.ai.OrganizedChecklist,
+        sourceText: String
+    ): Int {
+        if (busy || imageBusy) return 0
+        val currentEntry = active ?: return 0
+        if (currentEntry.id != entryId || page != Page.EDIT) return 0
+        val current = draftBlocks.filterIsInstance<DocumentBlock.Checklist>().firstOrNull { it.id == blockId } ?: return 0
+        val (updated, itemCount) = current.appendOrganized(organized, sourceText, localized(R.string.checklist_default_title))
+        if (itemCount == 0) return 0
+        draftBlocks = draftBlocks.map { if (it.id == blockId) updated else it }
+        changed()
+        return itemCount
     }
 
     suspend fun applyPolishedNote(

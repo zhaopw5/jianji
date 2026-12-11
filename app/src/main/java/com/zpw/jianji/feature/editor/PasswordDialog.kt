@@ -9,8 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import com.zpw.jianji.R
@@ -25,7 +23,7 @@ fun PasswordDialog(action: String, onDismiss: () -> Unit, hint: String? = null, 
     var confirmed by remember { mutableStateOf(false) }
     var hintVisible by remember { mutableStateOf(false) }
     val title = when(action) { "setup" -> stringResource(R.string.password_title_setup); "encrypt" -> stringResource(R.string.password_title_encrypt); "change" -> stringResource(R.string.password_title_change); "remove" -> stringResource(R.string.password_title_remove); "unlockImage" -> stringResource(R.string.password_title_unlock_image); "rekey" -> stringResource(R.string.password_title_rekey); else -> stringResource(R.string.password_title_unlock) }
-    AlertDialog(onDismissRequest = onDismiss, properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn), title = { Text(title) }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(when(action) {
                 "setup" -> stringResource(R.string.password_desc_setup)
@@ -59,7 +57,7 @@ fun PasswordDialog(action: String, onDismiss: () -> Unit, hint: String? = null, 
 fun PasswordHintDialog(onDismiss: () -> Unit, onSubmit: (CharArray, String) -> Unit) {
     var password by remember { mutableStateOf("") }
     var hint by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = onDismiss, properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn), title = { Text(stringResource(R.string.password_set_hint_title)) }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.password_set_hint_title)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.password_hint_storage_short))
             OutlinedTextField(password, { if (it.length <= 256) password = it }, label = { Text(stringResource(R.string.password_label_current_password)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false), visualTransformation = PasswordVisualTransformation(), singleLine = true)
