@@ -140,7 +140,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                         draftValues[block.id] = TextFieldValue(block.text, TextRange(pref.cursor.coerceIn(0, block.text.length)))
                         focusedTextId = block.id; focusRequestId = block.id
                     }
-                    imageStatus = "已恢复上次写到的位置"
+                    imageStatus = localized(R.string.rec_image_position_restored)
                 }
                 withContext(Dispatchers.IO) { LocalImages(app).recover(repository.referencedAttachments()) }
                 legacyCount = withContext(Dispatchers.IO) { (LocalImages(app).legacyNames().toSet() - repository.referencedAttachments()).size }
@@ -148,7 +148,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 refreshCleanupStatus()
                 observer?.cancel()
                 observer = viewModelScope.launch {
-                    repository.observe().catch { lastError = "记录列表刷新失败，请重新打开应用；原数据未被清空。" }.collect { rows ->
+                    repository.observe().catch { lastError = localized(R.string.rec_list_refresh_failed) }.collect { rows ->
                         entries.clear(); entries.addAll(rows)
                         if (page == Page.READ && !busy && !unlocked) active?.let { record ->
                             rows.firstOrNull { it.id == record.id }?.let { active = it }
@@ -158,7 +158,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             } catch (e: Exception) {
                 // Log only failure metadata/stack. Never log user content, passwords, keys or hints.
                 Log.e("RecordState", "本地记录数据库打开或读取失败：${e.javaClass.name}", e)
-                lastError = "本地记录未能读取，请重试；不会清空原数据。"
+                lastError = localized(R.string.rec_local_read_failed)
             }
             finally { busy = false }
         }
@@ -276,13 +276,13 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 val result = checklistController.flush()
                 if (result == FlushResult.COMPLETED || result == FlushResult.FAILED) {
                     // A processed failure is safe to leave; the controller keeps the error visible.
-                    if (result == FlushResult.FAILED) lastError = "待办保存失败，离开前请重试；错误提示会保留。"
+                    if (result == FlushResult.FAILED) lastError = localized(R.string.rec_checklist_leave_failed)
                     action()
                     settled = true
                 } else {
                     lastError = when (result) {
-                        FlushResult.TIMED_OUT -> "待办保存超时，尚未离开当前页面；请检查存储后重试。"
-                        FlushResult.CANCELLED -> "待办保存已取消，尚未离开当前页面。"
+                        FlushResult.TIMED_OUT -> localized(R.string.rec_checklist_timeout_leave)
+                        FlushResult.CANCELLED -> localized(R.string.rec_checklist_cancel_leave)
                         else -> null
                     }
                 }
@@ -370,7 +370,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     fun addChecklistGroup(blockId: String) {
         updateChecklist(blockId) { checklist ->
             if (checklist.groups.size >= ChecklistLimits.MAX_GROUPS) {
-                saveError = "待办分组已达上限。"; checklist
+                saveError = localized(R.string.rec_groups_limit); checklist
             } else checklist.copy(groups = checklist.groups + ChecklistGroup())
         }
     }
@@ -386,7 +386,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         updateChecklist(blockId) { checklist ->
             val total = checklist.groups.sumOf { it.items.size }
             if (total >= ChecklistLimits.MAX_ITEMS) {
-                saveError = "待办事项已达上限。"; checklist
+                saveError = localized(R.string.rec_items_limit); checklist
             } else checklist.copy(groups = checklist.groups.map {
                 if (it.id == groupId) it.copy(items = it.items + ChecklistItem()) else it
             })
@@ -486,7 +486,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             if (supplement.isNotBlank()) add(DocumentBlock.Text(supplement))
             addAll(pictures)
         }
-        titleState = title.ifBlank { "待办清单" }
+        titleState = title.ifBlank { localized(R.string.rec_default_checklist_title) }
         draftBlocks = newBlocks
         draftValues.clear()
         focusedTextId = null
@@ -521,7 +521,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     }
     fun finishEditing() {
         if (busy) return
-        if (imageBusy) { imageStatus = "图片正在导入，请稍候或取消导入。"; return }
+        if (imageBusy) { imageStatus = localized(R.string.rec_image_busy); return }
         busy = true; debounce?.cancel()
         viewModelScope.launch {
             try {
@@ -531,7 +531,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                     persistPreferences(null)
                     page = if (returnToRead) Page.READ else Page.HOME
                 }
-            } catch (_: Exception) { saveError = "退出位置未能保存，请重试。" }
+            } catch (_: Exception) { saveError = localized(R.string.rec_exit_position_failed) }
             finally { busy = false; runDeferredLockIfReady(); runPendingOpenIfReady() }
         }
     }
@@ -540,7 +540,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             cleanupPending = repository.pendingCleanupFiles().isNotEmpty() || secure.pendingCiphertextCleanup().isNotEmpty()
         } catch (e: Exception) {
             cleanupPending = true
-            cleanupStatus = "清理日志异常：${e.message ?: "读取失败"}。已停止自动删除，请重试或联系维护者。"
+            cleanupStatus = localized(R.string.rec_cleanup_log_error, e.message ?: localized(R.string.rec_reason_read_failed))
         }
     }
 
@@ -552,10 +552,10 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             try {
                 val imageOk = withContext(Dispatchers.IO) { repository.retryPendingCleanup() }
                 val cipherOk = withContext(Dispatchers.IO) { secure.retryPendingCiphertextCleanup() }
-                cleanupStatus = if (imageOk && cipherOk) "附件清理已完成"
-                else "仍有附件/密文无法清理，任务已保留，可稍后重试"
+                cleanupStatus = if (imageOk && cipherOk) localized(R.string.rec_cleanup_done)
+                else localized(R.string.rec_cleanup_pending)
             } catch (e: Exception) {
-                cleanupStatus = "清理未完成：${e.message ?: "日志或引用读取失败"}；已保留安全状态，可稍后重试。"
+                cleanupStatus = localized(R.string.rec_cleanup_incomplete, e.message ?: localized(R.string.rec_reason_logs_failed))
             } finally {
                 cleanupBusy = false
                 refreshCleanupStatus()
@@ -575,8 +575,8 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 val cipherClean = runCatching { withContext(Dispatchers.IO) { secure.cleanupUnreferencedCiphertext() } }.getOrDefault(false)
                 entries.removeAll { it.id == entry.id }; active = null; page = Page.HOME; persistPreferences(null); com.zpw.jianji.widget.ChecklistWidgetProvider.refresh(app)
                 refreshCleanupStatus()
-                if (!filesClean || !cipherClean) lastError = "记录已删除，附件清理待完成；可稍后在数据管理中重试。"
-            } } catch (_: Exception) { lastError = "删除未完成，请重新打开记录后重试。" }
+                if (!filesClean || !cipherClean) lastError = localized(R.string.rec_delete_pending)
+            } } catch (_: Exception) { lastError = localized(R.string.rec_delete_failed) }
             finally { busy = false; runDeferredLockIfReady(); runPendingOpenIfReady() }
         }
     }
@@ -588,7 +588,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             try { writes.withLock {
                 withContext(Dispatchers.IO) { repository.trash(entry.id, entry.revision) }
                 entries.removeAll { it.id == entry.id }; active = null; page = Page.HOME; persistPreferences(null); com.zpw.jianji.widget.ChecklistWidgetProvider.refresh(app)
-            } } catch (_: Exception) { lastError = "放入回收站未完成，请重新打开记录后重试。" }
+            } } catch (_: Exception) { lastError = localized(R.string.rec_trash_open_failed) }
             finally { busy = false; runDeferredLockIfReady(); runPendingOpenIfReady() }
         }
     }
@@ -600,7 +600,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 withContext(Dispatchers.IO) { repository.trash(entry.id, entry.revision) }
                 entries.removeAll { it.id == entry.id }
                 if (active?.id == entry.id) { active = null; page = Page.HOME; persistPreferences(null) }
-            } } catch (_: Exception) { lastError = "放入回收站未完成，请重试。" }
+            } } catch (_: Exception) { lastError = localized(R.string.rec_trash_failed) }
             finally { busy = false; runDeferredLockIfReady(); runPendingOpenIfReady() }
         }
     }
@@ -608,7 +608,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     fun restoreFromTrash(entry: PreviewEntry) {
         viewModelScope.launch {
             try { withContext(Dispatchers.IO) { repository.restoreFromTrash(entry.id, entry.revision) }; load(); com.zpw.jianji.widget.ChecklistWidgetProvider.refresh(app) }
-            catch (_: Exception) { lastError = "恢复记录失败，请重试。" }
+            catch (_: Exception) { lastError = localized(R.string.rec_restore_failed) }
         }
     }
     fun permanentlyDeleteFromTrash(entry: PreviewEntry) {
@@ -623,8 +623,8 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 load()
                 refreshCleanupStatus()
                 com.zpw.jianji.widget.ChecklistWidgetProvider.refresh(app)
-                if (!filesClean || !cipherClean) lastError = "记录已删除，附件清理待完成；可稍后重试。"
-            } catch (_: Exception) { lastError = "永久删除失败，请重试。" }
+                if (!filesClean || !cipherClean) lastError = localized(R.string.rec_permanent_pending)
+            } catch (_: Exception) { lastError = localized(R.string.rec_permanent_failed) }
             finally { permanentDeleteBusy = false }
         }
     }
@@ -634,7 +634,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 val updated = withContext(Dispatchers.IO) { repository.setPinned(entry.id, !entry.isPinned, entry.revision) }
                 if (active?.id == updated.id) active = updated
                 load()
-            } catch (_: Exception) { lastError = "更新置顶状态失败，请重试。" }
+            } catch (_: Exception) { lastError = localized(R.string.rec_pin_failed) }
         }
     }
     suspend fun convertNoteToDiary(date: LocalDate, append: Boolean, expectedTargetRevision: Long?): ConversionResult {
@@ -653,7 +653,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             entries.clear(); entries.addAll(all); active = converted; section = Section.DIARY; month = YearMonth.from(date); page = Page.READ
             runCatching { persistPreferences(null) }
             ConversionResult.SUCCESS
-        } } catch (_: Exception) { lastError = "转换未完成，原记录未被覆盖。请重新打开后重试。"; ConversionResult.CONFLICT }
+        } } catch (_: Exception) { lastError = localized(R.string.rec_convert_failed); ConversionResult.CONFLICT }
         finally { busy = false; runDeferredLockIfReady(); runPendingOpenIfReady() }
     }
     fun updateText(id: String, value: TextFieldValue) {
@@ -981,7 +981,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             } catch (e: Exception) {
                 imageName?.let { unlockedImages.remove(it)?.fill(0) }
                 if (unlocked) { clearSensitiveMemory(); active = active?.copy(locked = true); if (page == Page.EDIT) page = Page.READ }
-                imageStatus = "插入图片未完成：${e.message ?: "请检查密码与存储空间"}"
+                imageStatus = localized(R.string.rec_image_insert_failed, e.message ?: localized(R.string.rec_reason_password_storage))
             } finally {
                 unlockedResult?.close()
                 pendingPassword.fill('\u0000')
@@ -1013,7 +1013,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 runCatching { withContext(Dispatchers.IO) { repository.list() } }.getOrNull()?.let { rows ->
                     entries.clear(); entries.addAll(rows); active = record.let { r -> rows.firstOrNull { it.id == r.id } }
                 }
-                securityStatus = "改用密码未完成：${e.message ?: "请检查密码和存储空间"}。原密码仍可解锁。"
+                securityStatus = localized(R.string.rec_rekey_failed, e.message ?: localized(R.string.rec_reason_password_storage))
             } finally {
                 oldPassword.fill('\u0000'); newPassword.fill('\u0000'); securityBusy = false; busy = false
                 if (!unlocked) deferredLock = null
@@ -1021,7 +1021,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             }
         }
     }
-    fun cancelImageImport() { imageJob?.cancel(); imageStatus = "正在取消导入并清理临时文件…" }
+    fun cancelImageImport() { imageJob?.cancel(); imageStatus = localized(R.string.rec_image_cancel_cleanup) }
     fun saveConflictAsNote() {
         if (active?.locked == true) { saveError = localized(R.string.rec_conflict_plain); return }
         if (!saveConflict || busy || imageBusy || saveBusy) return
@@ -1046,8 +1046,8 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                     repository.list()
                 }
                 entries.clear(); entries.addAll(recovered); legacyCount = 0; section = Section.QUICKNOTE
-                lastError = "旧版图片已恢复为随手记，原图片文件保留；旧版文字无法恢复。"
-            } } catch (_: Exception) { lastError = "图片恢复未全部完成，已恢复记录保留。请检查存储空间后重试。" }
+                lastError = localized(R.string.rec_legacy_restored)
+            } } catch (_: Exception) { lastError = localized(R.string.rec_legacy_partial) }
             finally { busy = false; runDeferredLockIfReady(); runPendingOpenIfReady() }
         }
     }

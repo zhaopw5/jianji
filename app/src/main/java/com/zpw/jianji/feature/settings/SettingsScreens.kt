@@ -107,8 +107,16 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
                                     Box(Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)).background(color))
                                 }
                             }
+                            val themeLabel = when (choice) {
+                                JianjiThemeChoice.NEUTRAL -> stringResource(R.string.theme_neutral)
+                                JianjiThemeChoice.PINE -> stringResource(R.string.theme_pine)
+                                JianjiThemeChoice.WARM -> stringResource(R.string.theme_warm)
+                                JianjiThemeChoice.MIST_BLUE -> stringResource(R.string.theme_mist)
+                                JianjiThemeChoice.SEA_SALT -> stringResource(R.string.theme_sea)
+                                JianjiThemeChoice.CUSTOM -> stringResource(R.string.custom_theme_custom)
+                            }
                             Text(
-                                if (selected) "✓ ${choice.label}" else choice.label,
+                                if (selected) "✓ $themeLabel" else themeLabel,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.ink,
                                 maxLines = 1
@@ -135,7 +143,7 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     ColorButtonIcon(style, Modifier.size(28.dp))
-                    Text(if (selected) "✓ ${style.label}" else style.label, style = MaterialTheme.typography.bodySmall, color = Ink, maxLines = 1)
+                    Text(if (selected) "✓ ${when(style) { ColorButtonStyle.WHEEL -> stringResource(R.string.style_wheel); ColorButtonStyle.BAR -> stringResource(R.string.style_bar); ColorButtonStyle.DOTS -> stringResource(R.string.style_dots) }}" else when(style) { ColorButtonStyle.WHEEL -> stringResource(R.string.style_wheel); ColorButtonStyle.BAR -> stringResource(R.string.style_bar); ColorButtonStyle.DOTS -> stringResource(R.string.style_dots) }, style = MaterialTheme.typography.bodySmall, color = Ink, maxLines = 1)
                 }
             }
         }

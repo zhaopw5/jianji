@@ -5,21 +5,6 @@ A local-first Android notebook for diaries, quick notes and checklists.
 
 [English](#english) · [中文](#中文)
 
-## Screenshots / 界面预览
-
-<table>
-  <tr>
-    <td align="center"><img src="docs/screenshots/home-current.png" width="280" alt="Home"><br>Home · notes and checklists</td>
-    <td align="center"><img src="docs/screenshots/editor-current.png" width="280" alt="Editor"><br>Editor · formatting toolbar</td>
-  </tr>
-  <tr>
-    <td align="center"><img src="docs/screenshots/reading-current.png" width="280" alt="Reading"><br>Reading · rich text</td>
-    <td align="center"><img src="docs/screenshots/settings-current.png" width="280" alt="Settings"><br>Settings · themes</td>
-  </tr>
-</table>
-
-> These screenshots are rendered from the current Compose UI on a host. They are not real-device photos.
-
 ---
 
 ## English
@@ -43,6 +28,18 @@ Jianji is a personal Android notebook built with Kotlin and Jetpack Compose. It 
 - Six light themes, including gray-white and a custom color picker
 - Read-only home-screen widget for pending checklist items
 
+### Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/en-home-current.png" width="280" alt="Home in English"><br>Home</td>
+    <td align="center"><img src="docs/screenshots/en-editor-current.png" width="280" alt="Editor in English"><br>Editor</td>
+    <td align="center"><img src="docs/screenshots/en-settings-current.png" width="280" alt="Settings in English"><br>Settings</td>
+  </tr>
+</table>
+
+> These screenshots are rendered from the current Compose UI with English selected. They are not real-device photos.
+
 ### Download
 
 - APK: [`dist/jianji-0.7.33-preview-debug.apk`](dist/jianji-0.7.33-preview-debug.apk)
@@ -54,7 +51,7 @@ This is a **preview debug build**, signed with the project’s debug key. It is 
 
 ### Status and limits
 
-- The UI defaults to **Simplified Chinese**; Settings → Language can switch between Chinese and English. Main screens, data management, backup/restore, encryption confirmations, AI screens and dialogs are localized. Some runtime status/error messages are still being translated.
+- The UI defaults to **Simplified Chinese**; Settings → Language can switch between Chinese and English. Main screens, dialogs and runtime messages are localized; a few low-level service errors may still show original messages.
 - Host tests, lint and the debug APK build pass; real-device behavior and real AI services have not been fully accepted.
 - Do not treat host/Robolectric tests as real-phone tests.
 - Back up records before upgrading, clearing data or changing phones.
@@ -107,6 +104,21 @@ The debug keystore is in `.tools/android-user/debug.keystore`. Keep it for upgra
 - 6 套浅色主题，含灰白原色和自定义调色盘
 - 只读桌面小组件，显示未完成待办
 
+### 界面预览
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/home-current.png" width="280" alt="首页"><br>首页 · 随手记与待办</td>
+    <td align="center"><img src="docs/screenshots/editor-current.png" width="280" alt="编辑页"><br>编辑 · 格式工具栏</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/reading-current.png" width="280" alt="阅读页"><br>阅读 · 图文与字体颜色</td>
+    <td align="center"><img src="docs/screenshots/settings-current.png" width="280" alt="设置页"><br>设置 · 主题与语言</td>
+  </tr>
+</table>
+
+> 截图由当前 Compose 界面在主机渲染，不是真机截图。
+
 ### 下载
 
 - APK：[`dist/jianji-0.7.33-preview-debug.apk`](dist/jianji-0.7.33-preview-debug.apk)
@@ -118,7 +130,7 @@ The debug keystore is in `.tools/android-user/debug.keystore`. Keep it for upgra
 
 ### 当前限制
 
-- 界面默认**简体中文**；设置 → 语言可切换中文/English。主流程、数据管理、备份恢复、加密确认、AI 页面和主要弹窗已英文化；部分运行时状态/错误提示仍在后续批次翻译。
+- 界面默认**简体中文**；设置 → 语言可切换中文/English。主要界面、弹窗和运行时提示已英文化；少量底层服务异常仍可能显示原始消息。
 - 主机测试、Lint、Debug 构建通过；真机行为和真实 AI 服务仍未完全验收。
 - 不能把 Robolectric/主机测试说成真机测试。
 - 升级、清数据或换机前请先导出并核对完整 JSON 备份。
