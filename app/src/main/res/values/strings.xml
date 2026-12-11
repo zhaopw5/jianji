@@ -246,6 +246,10 @@
     <string name="menu_lock_now">立即锁定</string>
     <string name="menu_remove_encryption">解除加密</string>
     <string name="menu_trash">放入回收站</string>
+    <string name="menu_delete_permanent">彻底删除</string>
+    <string name="permanent_delete_confirm_title">彻底删除这条记录？</string>
+    <string name="permanent_delete_confirm_text">删除后无法恢复；图片和密文会按规则清理。建议先导出完整 JSON 备份。</string>
+    <string name="permanent_delete_confirm_action">确认彻底删除</string>
     <string name="security_processing">正在处理加密操作，请稍候…</string>
     <string name="security_dialog_title">隐私与安全</string>
     <string name="dialog_ok">知道了</string>

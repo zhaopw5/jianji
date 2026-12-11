@@ -669,6 +669,33 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             catch (_: Exception) { lastError = localized(R.string.rec_restore_failed) }
         }
     }
+    fun permanentlyDeleteActive() {
+        val entry = active ?: return
+        if (busy || permanentDeleteBusy || cleanupBusy) return
+        permanentDeleteBusy = true
+        lastError = null
+        viewModelScope.launch {
+            try {
+                val filesClean = withContext(Dispatchers.IO) {
+                    repository.permanentlyDelete(entry.id, entry.revision) { bins -> secure.addPendingCiphertextCleanup(bins) }
+                }
+                val cipherClean = runCatching { withContext(Dispatchers.IO) { secure.cleanupUnreferencedCiphertext() } }.getOrDefault(false)
+                entries.removeAll { it.id == entry.id }
+                if (active?.id == entry.id) {
+                    active = null
+                    page = Page.HOME
+                }
+                refreshCleanupStatus()
+                com.zpw.jianji.widget.ChecklistWidgetProvider.refresh(app)
+                if (!filesClean || !cipherClean) lastError = localized(R.string.rec_permanent_pending)
+            } catch (_: Exception) {
+                lastError = localized(R.string.rec_permanent_failed)
+            } finally {
+                permanentDeleteBusy = false
+            }
+        }
+    }
+
     fun permanentlyDeleteFromTrash(entry: PreviewEntry) {
         if (permanentDeleteBusy || cleanupBusy) return
         permanentDeleteBusy = true
@@ -678,7 +705,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                     repository.permanentlyDelete(entry.id, entry.revision) { bins -> secure.addPendingCiphertextCleanup(bins) }
                 }
                 val cipherClean = runCatching { withContext(Dispatchers.IO) { secure.cleanupUnreferencedCiphertext() } }.getOrDefault(false)
-                load()
+                entries.removeAll { it.id == entry.id }
                 refreshCleanupStatus()
                 com.zpw.jianji.widget.ChecklistWidgetProvider.refresh(app)
                 if (!filesClean || !cipherClean) lastError = localized(R.string.rec_permanent_pending)

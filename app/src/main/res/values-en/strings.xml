@@ -246,6 +246,10 @@
     <string name="menu_lock_now">Lock now</string>
     <string name="menu_remove_encryption">Remove encryption</string>
     <string name="menu_trash">Move to trash</string>
+    <string name="menu_delete_permanent">Delete permanently</string>
+    <string name="permanent_delete_confirm_title">Delete this record permanently?</string>
+    <string name="permanent_delete_confirm_text">This cannot be undone. Images and ciphertext will be cleaned up as needed. Export a full JSON backup first if needed.</string>
+    <string name="permanent_delete_confirm_action">Delete permanently</string>
     <string name="security_processing">Processing encryption operation…</string>
     <string name="security_dialog_title">Privacy &amp; security</string>
     <string name="dialog_ok">Got it</string>

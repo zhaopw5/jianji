@@ -459,6 +459,7 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
     var menu by remember { mutableStateOf(false) }
     var passwordAction by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf(false) }
+    var permanentDeleting by remember { mutableStateOf(false) }
     var converting by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     var exportingPlain by remember { mutableStateOf(false) }
@@ -485,6 +486,7 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                     }
                     if (!entry.locked) HorizontalDivider(color = Line, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                     QuietMenuItem(destructive = true, text = { Text(stringResource(R.string.menu_trash)) }, onClick = { menu = false; deleting = true })
+                    QuietMenuItem(destructive = true, text = { Text(stringResource(R.string.menu_delete_permanent)) }, onClick = { menu = false; permanentDeleting = true })
                 }
             }
         }
@@ -549,5 +551,16 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
         text = { Text(stringResource(R.string.trash_confirm_text)) },
         confirmButton = { TextButton(onClick = { deleting = false; state.trashActive() }) { Text(stringResource(R.string.trash_confirm_action)) } },
         dismissButton = { TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.common_cancel)) } })
+    if (permanentDeleting) AlertDialog(
+        onDismissRequest = { permanentDeleting = false },
+        title = { Text(stringResource(R.string.permanent_delete_confirm_title)) },
+        text = { Text(stringResource(R.string.permanent_delete_confirm_text)) },
+        confirmButton = {
+            TextButton(onClick = { permanentDeleting = false; state.permanentlyDeleteActive() }) {
+                Text(stringResource(R.string.permanent_delete_confirm_action), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = { permanentDeleting = false }) { Text(stringResource(R.string.common_cancel)) } }
+    )
     notice?.let { message -> AlertDialog(onDismissRequest = { notice = null }, title = { Text(stringResource(R.string.notice_title)) }, text = { Text(message) }, confirmButton = { TextButton(onClick = { notice = null }) { Text(stringResource(R.string.dialog_ok)) } }) }
 }
