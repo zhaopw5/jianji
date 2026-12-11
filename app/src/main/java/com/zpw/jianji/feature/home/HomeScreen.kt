@@ -255,9 +255,9 @@ private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit,
                         if (checklist != null) {
                             Text(
                                 stringResource(R.string.home_checklist_badge),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.titleSmall,
                                 color = Pine,
-                                modifier = Modifier.background(Mist, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp)
+                                modifier = Modifier.background(Mist, RoundedCornerShape(7.dp)).padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                             if (entry.title.isNotBlank()) Spacer(Modifier.width(8.dp))
                         }
