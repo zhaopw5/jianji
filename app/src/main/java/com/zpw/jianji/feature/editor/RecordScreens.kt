@@ -18,9 +18,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextLayoutResult
 import com.zpw.jianji.R
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -81,6 +86,11 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
     val context = LocalContext.current
     val editingChecklist = state.draftBlocks.any { it is DocumentBlock.Checklist }
     val scope = rememberCoroutineScope()
+    val editorScroll = rememberScrollState()
+    val density = LocalDensity.current
+    val caretBottomPadding = with(density) { 56.dp.toPx() }
+    var editorViewportTop by remember { mutableStateOf(0f) }
+    var editorViewportHeight by remember { mutableStateOf(0) }
     var aiConsent by remember { mutableStateOf(false) }
     var aiChoice by remember { mutableStateOf(false) }
     var aiMode by remember { mutableStateOf("polish") }
@@ -99,7 +109,10 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
         PageHeader(if (editingChecklist) stringResource(R.string.editor_edit_checklist) else if (state.active?.date != null) stringResource(R.string.editor_write_diary) else stringResource(R.string.editor_write_note), state::back) {
             Text(state.saveStatus, style = MaterialTheme.typography.bodySmall, color = Pine, modifier = Modifier.padding(end = 16.dp))
         }
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth()
+            .onSizeChanged { editorViewportHeight = it.height }
+            .onGloballyPositioned { editorViewportTop = it.positionInWindow().y }
+            .verticalScroll(editorScroll).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             state.active?.date?.let { Text(it.format(DateTimeFormatter.ofPattern(stringResource(R.string.date_full), Locale.getDefault())), color = Muted, style = MaterialTheme.typography.bodySmall) }
             BasicTextField(value = state.draftTitle, onValueChange = { state.draftTitle = it }, enabled = !state.busy,
                 modifier = Modifier.fillMaxWidth().testTag("editor-title"), textStyle = MaterialTheme.typography.titleLarge.copy(color = Ink), cursorBrush = SolidColor(Pine),
@@ -117,18 +130,34 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                             } else {
                             val focus = remember { FocusRequester() }
                             val bring = remember { BringIntoViewRequester() }
+                            var textTopInWindow by remember { mutableStateOf(0f) }
                             val value = state.draftValues[block.id] ?: TextFieldValue(block.text)
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                                 BasicTextField(value = value, onValueChange = { state.updateText(block.id, it) }, enabled = !state.imageBusy && !state.busy,
                                     modifier = Modifier.weight(1f).heightIn(min = if (state.draftBlocks.size == 1) 220.dp else 64.dp)
                                         .focusRequester(focus).bringIntoViewRequester(bring)
+                                        .onGloballyPositioned { textTopInWindow = it.positionInWindow().y }
                                         .onFocusChanged { if (it.isFocused) state.focusedTextId = block.id }
                                         .testTag(if (block.id == state.draftBlocks.first().id) "editor-body" else "editor-text-${block.id}"),
                                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink),
                                     visualTransformation = remember(block.spans) { block.visualTransformation() },
                                     cursorBrush = SolidColor(Pine),
-                                    onTextLayout = {
-                                        if (state.focusedTextId == block.id) scope.launch { runCatching { bring.bringIntoView() } }
+                                    onTextLayout = { layout ->
+                                        if (state.focusedTextId == block.id && editorViewportHeight > 0 && textTopInWindow > 0f) {
+                                            val offset = value.selection.max.coerceIn(0, value.text.length)
+                                            val caretBottom = layout.getCursorRect(offset).bottom
+                                            val contentTop = textTopInWindow - editorViewportTop + editorScroll.value
+                                            val caretY = contentTop + caretBottom
+                                            val visibleBottom = editorScroll.value + editorViewportHeight - caretBottomPadding
+                                            if (caretY > visibleBottom) {
+                                                scope.launch {
+                                                    editorScroll.scrollTo(
+                                                        (caretY - editorViewportHeight + caretBottomPadding)
+                                                            .toInt().coerceAtLeast(0)
+                                                    )
+                                                }
+                                            }
+                                        }
                                     },
                                     decorationBox = { inner -> Box { if (value.text.isEmpty()) Text(stringResource(R.string.editor_body_hint), style = MaterialTheme.typography.bodyLarge, color = Muted); inner() } })
                             }
