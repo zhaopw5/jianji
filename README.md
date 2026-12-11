@@ -17,7 +17,7 @@ Jianji is a personal Android notebook built with Kotlin and Jetpack Compose. It 
 
 - Diaries and quick notes, with month browsing and backdated diary entries
 - Inline images, rich text (bold, highlight, text color) and dividers
-- Checklists with groups, group colors, due-free simple items and progress
+- Checklists with groups, group colors, free-form items and progress; paste a text draft and let AI append organized tasks to the current checklist
 - Local full-text search across diaries, quick notes and checklists
 - Trash and pinning; permanent delete with a confirmation step
 - Optional per-record encryption protecting titles, body and images
@@ -42,10 +42,10 @@ Jianji is a personal Android notebook built with Kotlin and Jetpack Compose. It 
 
 ### Download
 
-- APK: [`dist/jianji-0.7.39-preview-debug.apk`](dist/jianji-0.7.39-preview-debug.apk)
+- APK: [`dist/jianji-0.7.40-preview-debug.apk`](dist/jianji-0.7.40-preview-debug.apk)
 - Minimum Android 8 (API 26)
-- Latest release: [v0.7.39-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.39-preview)
-- SHA-256: `B9312455113094E52A5F899A5910AEEA13560EB6DA761D0FA69AB316B795B75E`
+- Latest release: [v0.7.40-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.40-preview)
+- SHA-256: `804398BC10047679ADB1DEF538D47D8F6A78021617D8B2966099BD23ED042BA6`
 
 This is a **preview debug build**, signed with the project’s debug key. It is not a Play Store release.
 
@@ -93,7 +93,7 @@ The debug keystore is in `.tools/android-user/debug.keystore`. Keep it for upgra
 
 - 日记/随手记，支持按月浏览和补写历史日期
 - 正文插入图片、富文本（加粗、高亮、字体颜色）和分割线
-- 待办清单：分组、分组颜色、进度和复选框
+- 待办清单：分组、分组颜色、进度和复选框；可粘贴一段待办草稿，让 AI 整理后追加到当前清单
 - 本机全文搜索日记、随手记和待办
 - 回收站、置顶；永久删除有二次确认
 - 逐条加密，保护标题、正文和图片
@@ -121,10 +121,10 @@ The debug keystore is in `.tools/android-user/debug.keystore`. Keep it for upgra
 
 ### 下载
 
-- APK：[`dist/jianji-0.7.39-preview-debug.apk`](dist/jianji-0.7.39-preview-debug.apk)
+- APK：[`dist/jianji-0.7.40-preview-debug.apk`](dist/jianji-0.7.40-preview-debug.apk)
 - 最低 Android 8（API 26）
-- 最新 Release：[v0.7.39-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.39-preview)
-- SHA-256：`B9312455113094E52A5F899A5910AEEA13560EB6DA761D0FA69AB316B795B75E`
+- 最新 Release：[v0.7.40-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.40-preview)
+- SHA-256：`804398BC10047679ADB1DEF538D47D8F6A78021617D8B2966099BD23ED042BA6`
 
 这是**预览版 Debug 包**，使用项目调试签名，不是应用商店版本。
 
