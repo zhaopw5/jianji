@@ -47,6 +47,8 @@ fun ChecklistEditor(
     var sourceExpanded by remember(checklist.id) { mutableStateOf(false) }
     var limitMessage by remember(checklist.id) { mutableStateOf<String?>(null) }
     val reportLimit: (String) -> Unit = { limitMessage = it }
+    val groupLimitMessage = stringResource(R.string.checklist_group_limit, ChecklistLimits.MAX_GROUP_TITLE_CHARS)
+    val itemLimitMessage = stringResource(R.string.checklist_item_limit, ChecklistLimits.MAX_ITEM_TEXT_CHARS)
     Column(Modifier.fillMaxWidth().testTag("checklist-editor"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         limitMessage?.let { InfoNote(it) }
         checklist.groups.forEach { group ->
@@ -57,7 +59,7 @@ fun ChecklistEditor(
                     onDelete = { onDeleteGroup(group.id) },
                     onRename = { value ->
                         if (value.length > ChecklistLimits.MAX_GROUP_TITLE_CHARS) {
-                            reportLimit("分组标题最多 ${ChecklistLimits.MAX_GROUP_TITLE_CHARS} 个字符，本次输入未保存。")
+                            reportLimit(groupLimitMessage)
                         } else {
                             limitMessage = null
                             onRenameGroup(group.id, value)
@@ -68,7 +70,7 @@ fun ChecklistEditor(
                     onDeleteItem = { onDeleteItem(it) },
                     onUpdateItemText = { itemId, text ->
                         if (text.length > ChecklistLimits.MAX_ITEM_TEXT_CHARS) {
-                            reportLimit("事项文字最多 ${ChecklistLimits.MAX_ITEM_TEXT_CHARS} 个字符，本次输入未保存。")
+                            reportLimit(itemLimitMessage)
                         } else {
                             limitMessage = null
                             onUpdateItemText(itemId, text)
@@ -85,7 +87,7 @@ fun ChecklistEditor(
             TextButton(
                 onClick = { sourceExpanded = !sourceExpanded },
                 modifier = Modifier.testTag("checklist-editor-source-toggle")
-            ) { Text(if (sourceExpanded) "收起原始记录" else "显示原始记录") }
+            ) { Text(stringResource(if (sourceExpanded) R.string.checklist_source_hide else R.string.checklist_source_show)) }
             if (sourceExpanded) Text(source, style = MaterialTheme.typography.bodySmall, color = Muted)
         }
     }
@@ -120,12 +122,13 @@ private fun ChecklistGroupEditor(
                 cursorBrush = SolidColor(Pine),
                 decorationBox = { inner -> Box { if (group.title.isEmpty()) Text(stringResource(R.string.checklist_group_hint), color = Muted, style = MaterialTheme.typography.titleMedium); inner() } }
             )
+            val colorDesc = stringResource(R.string.checklist_group_color_desc)
             Box {
                 IconButton(
                     onClick = { colorMenu = true },
                     enabled = enabled,
                     modifier = Modifier.size(34.dp).testTag("checklist-group-color-${group.id}")
-                        .semantics { contentDescription = "选择分组颜色" }
+                        .semantics { contentDescription = colorDesc }
                 ) {
                     com.zpw.jianji.ui.ColorButtonIcon(
                         com.zpw.jianji.ui.ColorButtonStyleState.style,
@@ -134,7 +137,7 @@ private fun ChecklistGroupEditor(
                 }
                 DropdownMenu(expanded = colorMenu, onDismissRequest = { colorMenu = false }) {
                     DropdownMenuItem(
-                        text = { Text("分组背景颜色", style = MaterialTheme.typography.labelSmall, color = Muted) },
+                        text = { Text(stringResource(R.string.checklist_group_bg), style = MaterialTheme.typography.labelSmall, color = Muted) },
                         onClick = { colorMenu = false }
                     )
                     ChecklistGroupPalette.forEach { hex ->
@@ -143,10 +146,10 @@ private fun ChecklistGroupEditor(
                             onClick = { colorMenu = false; onSetColor(hex) }
                         )
                     }
-                    DropdownMenuItem(text = { Text("恢复默认") }, onClick = { colorMenu = false; onSetColor(null) })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.checklist_restore_default)) }, onClick = { colorMenu = false; onSetColor(null) })
                 }
             }
-            TextButton(onClick = { confirmDelete = true }, enabled = enabled, modifier = Modifier.testTag("checklist-delete-group-${group.id}")) { Text("删除分组") }
+            TextButton(onClick = { confirmDelete = true }, enabled = enabled, modifier = Modifier.testTag("checklist-delete-group-${group.id}")) { Text(stringResource(R.string.checklist_delete_group)) }
         }
         group.items.forEach { item ->
             key(item.id) {
@@ -166,10 +169,10 @@ private fun ChecklistGroupEditor(
     }
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
-        title = { Text("删除这个分组？") },
-        text = { Text("分组及其中的事项会一起删除。") },
-        confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("确认删除") } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } }
+        title = { Text(stringResource(R.string.checklist_delete_group_title)) },
+        text = { Text(stringResource(R.string.checklist_delete_group_text)) },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text(stringResource(R.string.common_confirm_delete)) } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.common_cancel)) } }
     )
 }
 
@@ -205,9 +208,9 @@ private fun ChecklistItemEditor(
     }
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
-        title = { Text("删除这条待办？") },
-        text = { Text("删除后需要重新输入。") },
-        confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("确认删除") } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("取消") } }
+        title = { Text(stringResource(R.string.checklist_delete_item_title)) },
+        text = { Text(stringResource(R.string.checklist_delete_item_text)) },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text(stringResource(R.string.common_confirm_delete)) } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.common_cancel)) } }
     )
 }

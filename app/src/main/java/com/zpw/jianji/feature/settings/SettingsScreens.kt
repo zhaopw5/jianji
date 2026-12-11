@@ -150,7 +150,7 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
         HorizontalDivider()
         Text(stringResource(R.string.settings_about), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.settings_about_hint), color = Muted)
-        InfoNote("日记与随手记的文字、图片自动保存到本机。已支持完整 JSON 备份恢复与可读导出；已支持逐条加密；AI 对话历史仍仅本次运行保留。")
+        InfoNote(stringResource(R.string.settings_about_text))
     }
     }
     if (customThemeOpen) CustomThemeDialog(

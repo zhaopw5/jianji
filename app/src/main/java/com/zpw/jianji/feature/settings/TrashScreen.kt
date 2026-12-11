@@ -49,10 +49,10 @@ fun TrashScreen(state: RecordState, onBack: () -> Unit) {
     permanent?.let { entry ->
         AlertDialog(
             onDismissRequest = { permanent = null },
-            title = { Text("永久删除这条记录？") },
-            text = { Text("删除后无法恢复；只清理不再被任何记录引用的图片和密文。建议先导出完整 JSON 备份。") },
-            confirmButton = { TextButton(onClick = { permanent = null; state.permanentlyDeleteFromTrash(entry) }) { Text("确认永久删除") } },
-            dismissButton = { TextButton(onClick = { permanent = null }) { Text("取消") } }
+            title = { Text(stringResource(R.string.trash_permanent_title)) },
+            text = { Text(stringResource(R.string.trash_permanent_text)) },
+            confirmButton = { TextButton(onClick = { permanent = null; state.permanentlyDeleteFromTrash(entry) }) { Text(stringResource(R.string.trash_confirm_permanent)) } },
+            dismissButton = { TextButton(onClick = { permanent = null }) { Text(stringResource(R.string.common_cancel)) } }
         )
     }
 }

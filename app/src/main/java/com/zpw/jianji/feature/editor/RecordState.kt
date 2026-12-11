@@ -1039,9 +1039,9 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                     val images = LocalImages(app)
                     val remaining = images.legacyNames().toSet() - repository.referencedAttachments()
                     remaining.chunked(12).forEachIndexed { i, names ->
-                        val blocks = listOf(DocumentBlock.Text("这是从旧预览版找回的图片。旧版文字和原排列关系无法恢复，请自行整理。")) +
+                        val blocks = listOf(DocumentBlock.Text(localized(R.string.legacy_image_text))) +
                             names.flatMap { listOf(DocumentBlock.Picture(images.copyLegacy(it)), DocumentBlock.Text()) }
-                        repository.save(PreviewEntry(UUID.randomUUID().toString(), null, title = "旧版图片 ${i + 1}", blocks = blocks), 0)
+                        repository.save(PreviewEntry(UUID.randomUUID().toString(), null, title = localized(R.string.legacy_image_title, i + 1), blocks = blocks), 0)
                     }
                     repository.list()
                 }

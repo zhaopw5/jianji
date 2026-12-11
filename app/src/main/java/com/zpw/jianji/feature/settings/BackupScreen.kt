@@ -44,7 +44,12 @@ fun BackupScreen(state: RecordState, backup: BackupViewModel, onBack: () -> Unit
     val batchTree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         backup.exportBatch(uri, batchKind, merge = false, ids = batchSelected.toSet()); batchOpen = false
     }
-    val name = { "简记_${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))}" }
+    val filePrefix = stringResource(R.string.backup_filename_prefix)
+    val readableSuffix = stringResource(R.string.backup_suffix_readable)
+    val recoverySuffix = stringResource(R.string.backup_suffix_recovery)
+    val batchJsonName = stringResource(R.string.backup_batch_json_filename)
+    val batchTxtName = stringResource(R.string.backup_batch_txt_filename)
+    val name = { filePrefix + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) }
     BackHandler(backup.busy || backup.plan != null) { if (!backup.busy) backup.discardPlan() }
     Column(Modifier.fillMaxSize()) {
         PageHeader(if (backup.plan == null) stringResource(R.string.data_title) else stringResource(R.string.data_restore_preview), { if (!backup.busy) { if (backup.plan != null) backup.discardPlan() else onBack() } })
@@ -62,12 +67,12 @@ fun BackupScreen(state: RecordState, backup: BackupViewModel, onBack: () -> Unit
                 HorizontalDivider(color = Line)
                 Text(stringResource(R.string.data_readable_title), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.data_readable_hint), color = Muted)
-                OutlinedButton(onClick = { zip.launch(name() + "_阅读.zip") }, enabled = !backup.busy && state.ready, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.data_export_zip)) }
+                OutlinedButton(onClick = { zip.launch(name() + readableSuffix + ".zip") }, enabled = !backup.busy && state.ready, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.data_export_zip)) }
                 if (backup.recoveryAvailable) {
                     HorizontalDivider(color = Line)
                     Text(stringResource(R.string.data_recovery_title), style = MaterialTheme.typography.titleMedium)
                     Text(stringResource(R.string.data_recovery_hint), color = Muted)
-                    TextButton(onClick = { recovery.launch(name() + "_恢复点.json") }, enabled = !backup.busy) { Text(stringResource(R.string.data_export_recovery)) }
+                    TextButton(onClick = { recovery.launch(name() + recoverySuffix + ".json") }, enabled = !backup.busy) { Text(stringResource(R.string.data_export_recovery)) }
                     TextButton(onClick = { undo = true }, enabled = !backup.busy) { Text(stringResource(R.string.data_undo)) }
                 }
                 if (state.legacyCount > 0) OutlinedButton(onClick = state::recoverLegacyPictures, enabled = !state.busy && !backup.busy) { Text(stringResource(R.string.data_recover_legacy, state.legacyCount)) }
@@ -158,10 +163,10 @@ fun BackupScreen(state: RecordState, backup: BackupViewModel, onBack: () -> Unit
             confirmButton = {
                 Row {
                     TextButton(enabled = batchSelected.isNotEmpty() && !backup.busy, onClick = {
-                        if (batchMerge) batchJsonFile.launch("简记_批量备份.json") else { batchKind = "json"; batchTree.launch(null) }
+                        if (batchMerge) batchJsonFile.launch(batchJsonName) else { batchKind = "json"; batchTree.launch(null) }
                     }) { Text(stringResource(R.string.data_batch_json)) }
                     TextButton(enabled = batchSelected.isNotEmpty() && !backup.busy, onClick = {
-                        if (batchMerge) batchTxtFile.launch("简记_批量导出.txt") else { batchKind = "txt"; batchTree.launch(null) }
+                        if (batchMerge) batchTxtFile.launch(batchTxtName) else { batchKind = "txt"; batchTree.launch(null) }
                     }) { Text(stringResource(R.string.data_batch_txt)) }
                 }
             },
@@ -169,4 +174,5 @@ fun BackupScreen(state: RecordState, backup: BackupViewModel, onBack: () -> Unit
         )
     }
 }
-private fun displayTime(time: Long): String = runCatching { Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) }.getOrDefault("时间未知")
+@Composable
+private fun displayTime(time: Long): String = runCatching { Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")) }.getOrDefault(stringResource(R.string.data_unknown_time))

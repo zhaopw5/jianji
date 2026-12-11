@@ -77,11 +77,12 @@ fun AiConfigScreen(ai: AiViewModel, onBack: () -> Unit) {
     var modelMenu by remember { mutableStateOf(false) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain"), ai::exportLogs)
     val enabled = !ai.configBusy && !ai.busy
+    val diagPrefix = stringResource(R.string.ai_diag_filename_prefix)
     val destination = runCatching { endpointUrl(AiConnection(ai.baseUrl.trim(), ai.model.trim(), ai.protocol)) }.getOrNull()
     Column(Modifier.fillMaxSize()) {
         PageHeader(stringResource(R.string.ai_config_title), onBack) {
             TextButton(enabled = !ai.logBusy, onClick = {
-                export.launch("简记_AI诊断_${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))}.txt")
+                export.launch(diagPrefix + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) + ".txt")
             }) { Text(stringResource(R.string.ai_export_log)) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

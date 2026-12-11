@@ -15,7 +15,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.zpw.jianji.R
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.zpw.jianji.core.images.LocalImages
@@ -44,22 +46,22 @@ fun RecordPicture(picture: DocumentBlock.Picture, onRemove: (() -> Unit)? = null
     var remove by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().testTag("image-${picture.id}"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         bitmap?.let { image ->
-            Image(image.asImageBitmap(), "记录图片，点击查看大图",
+            Image(image.asImageBitmap(), stringResource(R.string.image_record_desc),
                 Modifier.fillMaxWidth().heightIn(max = 360.dp).aspectRatio(image.width.toFloat() / image.height)
                     .clip(RoundedCornerShape(12.dp)).clickable { preview = true }, contentScale = ContentScale.Fit)
-        } ?: Text("图片正在加载或暂时无法读取", color = Muted, modifier = Modifier.padding(20.dp))
-        if (onRemove != null) TextButton(onClick = { remove = true }, modifier = Modifier.align(Alignment.End)) { Text("移除图片") }
+        } ?: Text(stringResource(R.string.image_load_failed), color = Muted, modifier = Modifier.padding(20.dp))
+        if (onRemove != null) TextButton(onClick = { remove = true }, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.image_remove)) }
     }
-    if (remove) AlertDialog(onDismissRequest = { remove = false }, title = { Text("移除这张图片？") },
-        text = { Text("只从当前记录中移除，不会删除相册原图。") },
-        confirmButton = { TextButton(onClick = { remove = false; onRemove?.invoke() }) { Text("确认移除") } },
-        dismissButton = { TextButton(onClick = { remove = false }) { Text("取消") } })
+    if (remove) AlertDialog(onDismissRequest = { remove = false }, title = { Text(stringResource(R.string.image_remove_title)) },
+        text = { Text(stringResource(R.string.image_remove_text)) },
+        confirmButton = { TextButton(onClick = { remove = false; onRemove?.invoke() }) { Text(stringResource(R.string.image_confirm_remove)) } },
+        dismissButton = { TextButton(onClick = { remove = false }) { Text(stringResource(R.string.common_cancel)) } })
     if (preview) Dialog(onDismissRequest = { preview = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = Paper) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                PageHeader("图片预览", { preview = false })
+                PageHeader(stringResource(R.string.image_preview), { preview = false })
                 Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp), contentAlignment = Alignment.Center) {
-                    bitmap?.let { Image(it.asImageBitmap(), "记录图片大图", Modifier.fillMaxWidth().aspectRatio(it.width.toFloat() / it.height), contentScale = ContentScale.Fit) }
+                    bitmap?.let { Image(it.asImageBitmap(), stringResource(R.string.image_preview_desc), Modifier.fillMaxWidth().aspectRatio(it.width.toFloat() / it.height), contentScale = ContentScale.Fit) }
                 }
             }
         }

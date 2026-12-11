@@ -25,14 +25,14 @@ import com.zpw.jianji.ui.Muted
 import com.zpw.jianji.ui.Pine
 import java.util.UUID
 
-fun organizedSupplement(preview: OrganizedChecklist): String = buildString {
+fun organizedSupplement(preview: OrganizedChecklist, referenceLabel: String, unsureLabel: String): String = buildString {
     if (preview.referenceNotes.isNotEmpty()) {
-        append("参考思路\n")
+        append(referenceLabel).append('\n')
         preview.referenceNotes.forEach { append("- ").append(it).append('\n') }
     }
     if (preview.uncertainItems.isNotEmpty()) {
         if (isNotEmpty()) append('\n')
-        append("待确认\n")
+        append(unsureLabel).append('\n')
         preview.uncertainItems.forEach { append("- ").append(it).append('\n') }
     }
 }.trimEnd()
@@ -60,10 +60,12 @@ fun AiOrganizePreviewContent(
     var title by remember(preview) { mutableStateOf(preview.title.ifBlank { "" }) }
     var checklist by remember(preview) { mutableStateOf(initial) }
     var titleNotice by remember(preview) { mutableStateOf<String?>(null) }
-    val supplement = remember(preview) { organizedSupplement(preview) }
     val hasTask = checklist.groups.any { group -> group.items.any { it.text.isNotBlank() || !it.note.isNullOrBlank() } }
     val titleLimitText = stringResource(R.string.ai_preview_title_limit)
     val defaultTitle = stringResource(R.string.checklist_default_title)
+    val referenceLabel = stringResource(R.string.ai_preview_reference)
+    val unsureLabel = stringResource(R.string.ai_preview_unsure)
+    val supplement = remember(preview) { organizedSupplement(preview, referenceLabel, unsureLabel) }
 
     Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surface) {
             Column(

@@ -320,6 +320,7 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
     var exportingPlain by remember { mutableStateOf(false) }
     val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
     val context = LocalContext.current
+    val clipLabel = stringResource(R.string.copy_clip_label)
     val exportPlain = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { backup.export(it, "plaintext") }
     Column(Modifier.fillMaxSize()) {
         PageHeader(if (entry.date != null) stringResource(R.string.reader_diary) else stringResource(R.string.reader_quick), state::back) {
@@ -329,7 +330,7 @@ fun ReadScreen(state: RecordState, backup: BackupViewModel) {
                 QuietMenu(menu, { menu = false }) {
                     if (!entry.locked) {
                         if (entry.date == null && entry.document().none { it is DocumentBlock.Checklist }) QuietMenuItem(text = { Text(stringResource(R.string.menu_convert_diary)) }, onClick = { menu = false; state.refreshToday(); converting = true })
-                        QuietMenuItem(text = { Text(stringResource(R.string.menu_copy_all)) }, onClick = { clipboard.setPrimaryClip(ClipData.newPlainText("简记试用文字", ReadableExport.copyText(entry))); menu = false; notice = if (entry.document().pictureCount() > 0) context.getString(R.string.copy_copied_text_no_images) else context.getString(R.string.copy_copied_text) })
+                        QuietMenuItem(text = { Text(stringResource(R.string.menu_copy_all)) }, onClick = { clipboard.setPrimaryClip(ClipData.newPlainText(clipLabel, ReadableExport.copyText(entry))); menu = false; notice = if (entry.document().pictureCount() > 0) context.getString(R.string.copy_copied_text_no_images) else context.getString(R.string.copy_copied_text) })
                         QuietMenuItem(text = { Text(stringResource(R.string.menu_encrypt)) }, onClick = { menu = false; passwordAction = if(state.passwordConfigured) "encrypt" else "setup" })
                     }
                     if (entry.locked && state.unlocked) {
