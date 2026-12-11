@@ -6,6 +6,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Canvas
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import kotlinx.coroutines.launch
@@ -244,7 +245,9 @@ private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit,
     var confirmPermanentDelete by remember { mutableStateOf(false) }
     val checklist = if (!entry.locked) entry.document().filterIsInstance<DocumentBlock.Checklist>().firstOrNull() else null
     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = { pinMenu = true })) {
+        modifier = Modifier.fillMaxWidth()
+            .border(1.dp, Line.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+            .combinedClickable(onClick = onOpen, onLongClick = { pinMenu = true })) {
         Box(Modifier.fillMaxWidth()) {
             Column(
                 Modifier.padding(start = 14.dp, top = 10.dp, end = 44.dp, bottom = 8.dp),
