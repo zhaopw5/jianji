@@ -204,7 +204,7 @@ internal object PolishedNoteParser {
             raw.toByteArray(Charsets.UTF_8).size > ChecklistLimits.MAX_PAYLOAD_BYTES
         ) throw PolishParseException(OrganizeFailureCode.SCHEMA_ERROR, "AI 返回超过大小限制，未保存。")
         val root = try {
-            StrictJson.parse(raw).requireObject("AI 整理结果")
+            StrictJson.parse(extractJsonObject(raw)).requireObject("AI 整理结果")
         } catch (_: ChecklistFormatException) {
             throw PolishParseException(OrganizeFailureCode.INVALID_JSON, "AI 返回不是合法 JSON，未保存。")
         }

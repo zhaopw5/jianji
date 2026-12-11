@@ -70,6 +70,17 @@ class ChecklistOrganizeServiceTest {
         JSONObject().put("type", "output_text").put("text", text)
     )))).toString()
 
+    @Test fun markdownFenceAroundJsonIsAccepted() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(
+                chatBody("好的，整理结果如下：\n```json\n$contractJson\n```\n如需调整请告诉我。")
+            ))
+            val result = service().organize(saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true)
+            assertTrue(result is OrganizeResult.Success)
+            assertEquals(1, (result as OrganizeResult.Success).checklist.sections.single().items.size)
+        }
+    }
+
     @Test fun chatCompletionsSendsIndependentSystemAndUserTurns() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody(contractJson)))
