@@ -272,7 +272,7 @@
     <string name="ai_records_selected">已选 %1$d 条</string>
     <string name="ai_records_clear">清除</string>
     <string name="ai_records_title">选择要读取的记录</string>
-    <string name="ai_records_hint">只显示未加密的随手记和日记；所选正文会随本次聊天发送到当前服务。</string>
+    <string name="ai_records_hint">只显示未加密的随手记和日记；所选正文会随每轮聊天发送，直到你清除或新建对话。</string>
     <string name="ai_records_consent">我确认发送所选记录的正文。</string>
     <string name="ai_records_empty">没有可选择的未加密记录。</string>
     <string name="ai_records_limit">最多选择 %1$d 条，正文合计不超过 20000 字。</string>

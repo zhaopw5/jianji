@@ -272,7 +272,7 @@
     <string name="ai_records_selected">%1$d selected</string>
     <string name="ai_records_clear">Clear</string>
     <string name="ai_records_title">Select records to read</string>
-    <string name="ai_records_hint">Only unencrypted quick notes and diaries are listed; selected text is sent to the current service with this chat.</string>
+    <string name="ai_records_hint">Only unencrypted quick notes and diaries are listed; selected text is sent with each chat message until you clear it or start a new chat.</string>
     <string name="ai_records_consent">I confirm sending the selected record text.</string>
     <string name="ai_records_empty">No unencrypted records are available.</string>
     <string name="ai_records_limit">Up to %1$d records and 20,000 characters total.</string>
