@@ -42,10 +42,10 @@ Jianji is a personal Android notebook built with Kotlin and Jetpack Compose. It 
 
 ### Download
 
-- APK: [`dist/jianji-0.7.42-preview-debug.apk`](dist/jianji-0.7.42-preview-debug.apk)
+- APK: [`dist/jianji-0.7.43-preview-debug.apk`](dist/jianji-0.7.43-preview-debug.apk)
 - Minimum Android 8 (API 26)
-- Latest release: [v0.7.42-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.42-preview)
-- SHA-256: `C9D8F43E0CD57C6CD363C31133707042536C281BFF2E2E69F59A098CABBE4647`
+- Latest release: [v0.7.43-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.43-preview)
+- SHA-256: `A7411C8364515ABA3622DACF07CD95BAD6B15E40056851B248064725F7B78496`
 
 This is a **preview debug build**, signed with the project’s debug key. It is not a Play Store release.
 
@@ -121,10 +121,10 @@ The debug keystore is in `.tools/android-user/debug.keystore`. Keep it for upgra
 
 ### 下载
 
-- APK：[`dist/jianji-0.7.42-preview-debug.apk`](dist/jianji-0.7.42-preview-debug.apk)
+- APK：[`dist/jianji-0.7.43-preview-debug.apk`](dist/jianji-0.7.43-preview-debug.apk)
 - 最低 Android 8（API 26）
-- 最新 Release：[v0.7.42-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.42-preview)
-- SHA-256：`C9D8F43E0CD57C6CD363C31133707042536C281BFF2E2E69F59A098CABBE4647`
+- 最新 Release：[v0.7.43-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.43-preview)
+- SHA-256：`A7411C8364515ABA3622DACF07CD95BAD6B15E40056851B248064725F7B78496`
 
 这是**预览版 Debug 包**，使用项目调试签名，不是应用商店版本。
 
