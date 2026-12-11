@@ -102,6 +102,22 @@ object JianjiThemeState {
             .apply()
     }
 
+    fun removeFavorite(context: Context, color: Color) {
+        val argb = color.toArgb()
+        favorites.removeAll { it.toArgb() == argb }
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString(FAVORITES_KEY, favorites.joinToString(",") { it.toArgb().toString() })
+            .apply()
+        if (choice == JianjiThemeChoice.FAVORITES && customAccent.toArgb() == argb) {
+            choice = JianjiThemeChoice.CUSTOM
+            prefs.edit()
+                .putString(KEY, JianjiThemeChoice.CUSTOM.name)
+                .putInt(CUSTOM_KEY, argb)
+                .apply()
+        }
+    }
+
     fun selectFavorite(context: Context, color: Color) {
         customAccent = color
         choice = JianjiThemeChoice.FAVORITES

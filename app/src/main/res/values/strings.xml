@@ -446,6 +446,8 @@
     <string name="custom_theme_favorited">已收藏</string>
     <string name="favorite_colors_title">收藏的颜色</string>
     <string name="favorite_colors_empty">还没有收藏的颜色。先在自定义里调好颜色，再点“收藏此颜色”。</string>
+    <string name="favorite_colors_hint">点颜色应用到主题；点“取消收藏”从列表中移除。</string>
+    <string name="favorite_remove">取消收藏</string>
     <string name="custom_theme_custom">自定义</string>
     <string name="backup_preparing_share">正在准备分享文件…</string>
     <string name="backup_encrypted_share">加密记录不能通过普通分享导出</string>

@@ -40,6 +40,26 @@ class ThemeFavoritesTest {
         }
     }
 
+    @Test fun favoriteCanBeRemovedAndActiveFavoriteFallsBackToCustom() {
+        val prefs = context.getSharedPreferences("record-ui", Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        try {
+            JianjiThemeState.load(context)
+            val color = Color(0xFF2E7D5B)
+            JianjiThemeState.addFavorite(context, color)
+            JianjiThemeState.selectFavorite(context, color)
+            JianjiThemeState.removeFavorite(context, color)
+            assertTrue(JianjiThemeState.favorites.none { it == color })
+            assertEquals(JianjiThemeChoice.CUSTOM, JianjiThemeState.choice)
+            JianjiThemeState.load(context)
+            assertTrue(JianjiThemeState.favorites.none { it == color })
+            assertEquals(JianjiThemeChoice.CUSTOM, JianjiThemeState.choice)
+        } finally {
+            prefs.edit().clear().commit()
+            JianjiThemeState.load(context)
+        }
+    }
+
     @Test fun dayNightModePersists() {
         val prefs = context.getSharedPreferences("record-ui", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()

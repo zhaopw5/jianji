@@ -446,6 +446,8 @@
     <string name="custom_theme_favorited">Saved to favorites</string>
     <string name="favorite_colors_title">Favorite colors</string>
     <string name="favorite_colors_empty">No favorite colors yet. Tune a color in Custom, then tap “Favorite this color”.</string>
+    <string name="favorite_colors_hint">Tap a color to apply it; tap “Remove” to delete it from the list.</string>
+    <string name="favorite_remove">Remove</string>
     <string name="custom_theme_custom">Custom</string>
     <string name="backup_preparing_share">Preparing file to share…</string>
     <string name="backup_encrypted_share">Encrypted records cannot be exported through normal sharing</string>

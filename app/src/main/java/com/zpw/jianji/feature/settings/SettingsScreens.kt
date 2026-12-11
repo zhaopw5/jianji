@@ -187,18 +187,29 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
             if (JianjiThemeState.favorites.isEmpty()) {
                 Text(stringResource(R.string.favorite_colors_empty), color = Muted)
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    JianjiThemeState.favorites.chunked(4).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { color ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(R.string.favorite_colors_hint), color = Muted, style = MaterialTheme.typography.bodySmall)
+                    Column(
+                        Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        JianjiThemeState.favorites.forEach { color ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Box(
-                                    Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
-                                        .background(color).border(1.dp, Line, RoundedCornerShape(10.dp))
+                                    Modifier.size(40.dp).clip(RoundedCornerShape(9.dp))
+                                        .background(color).border(1.dp, Line, RoundedCornerShape(9.dp))
                                         .clickable {
                                             JianjiThemeState.selectFavorite(context, color)
                                             favoriteDialogOpen = false
                                         }
                                 )
+                                Spacer(Modifier.weight(1f))
+                                TextButton(onClick = { JianjiThemeState.removeFavorite(context, color) }) {
+                                    Text(stringResource(R.string.favorite_remove))
+                                }
                             }
                         }
                     }
