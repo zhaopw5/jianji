@@ -15,6 +15,7 @@ import com.zpw.jianji.core.repository.*
 import com.zpw.jianji.core.images.LocalImages
 import com.zpw.jianji.core.settings.UserPreferences
 import com.zpw.jianji.core.settings.localizedString
+import com.zpw.jianji.R
 import com.zpw.jianji.prototype.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -93,7 +94,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         set(value) {
             if (busy) return
             if (draftBlocks.any { it is DocumentBlock.Checklist }) {
-                saveError = "当前记录包含待办清单，不能通过整段文字替换；请使用待办编辑功能。"
+                saveError = localized(R.string.rec_save_checklist_conflict)
                 return
             }
             draftBlocks = listOf(DocumentBlock.Text(value)); draftValues.clear(); changed()
@@ -111,11 +112,11 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     private var savedVersionState by mutableStateOf(0L)
     private var localVersionState by mutableStateOf(0L)
     val saveStatus: String get() = when {
-        saveError != null -> "保存失败"
-        imageBusy -> "图片导入中"
-        saveBusy || localVersionState != savedVersionState -> "保存中"
-        (active?.revision ?: 0) > 0 -> "已保存"
-        else -> "空白草稿"
+        saveError != null -> localized(R.string.rec_save_failed)
+        imageBusy -> localized(R.string.rec_image_importing)
+        saveBusy || localVersionState != savedVersionState -> localized(R.string.rec_saving)
+        (active?.revision ?: 0) > 0 -> localized(R.string.rec_saved)
+        else -> localized(R.string.rec_empty_draft)
     }
 
     init { load() }
@@ -199,9 +200,9 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             true
         } catch (_: RecordConflictException) {
             saveConflict = true
-            saveError = "原记录或同日日记已变化，未覆盖原内容。可将当前编辑另存为随手记。"; false
+            saveError = localized(R.string.rec_save_changed); false
         } catch (_: Exception) {
-            saveError = "保存失败，请检查手机存储空间后重试。当前编辑内容仍保留。"; false
+            saveError = localized(R.string.rec_save_storage_failed); false
         } finally { passwordCopy?.fill('\u0000'); imageCopies.values.forEach { it.fill(0) }; saveBusy = false }
     }
 
@@ -856,7 +857,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         if (target != null && target.recordId == record.id && record.locked) {
             if (!unlocked || page != Page.EDIT) {
                 pendingLockedImport = LockedImageImport(record.id, target.textId, target.offset, uri)
-                imageStatus = "加密记录需要再次输入密码，才能把所选图片加密插入。"
+                imageStatus = localized(R.string.rec_image_locked_reenter)
             } else {
                 importEncryptedPicture(uri, target.textId, target.offset)
             }
@@ -871,7 +872,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             // Defensive path for a locked record whose target was not recorded (for example a rebuilt screen).
             if (!unlocked) {
                 pendingLockedImport = LockedImageImport(record.id, text.id, offset, uri)
-                imageStatus = "加密记录需要再次输入密码，才能把所选图片加密插入。"
+                imageStatus = localized(R.string.rec_image_locked_reenter)
                 return
             }
             importEncryptedPicture(uri, text.id, offset)
@@ -885,11 +886,11 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 withContext(Dispatchers.IO) { val ctx = currentCoroutineContext(); store = LocalImages(app); imported = store!!.importImage(uri) { ctx.ensureActive() } }
                 if (token != editorToken || page != Page.EDIT) return@launch
                 addPicture(imported!!, text.id, offset); imported = null
-                imageStatus = "图片已插入，正在保存图文内容。"
+                imageStatus = localized(R.string.rec_image_inserted_saving)
                 imageBusy = false
                 launchSave()
             } catch (_: CancellationException) { }
-            catch (_: Exception) { imageStatus = "图片导入失败，请检查格式、20MB 限制与手机存储空间。原内容不变。" }
+            catch (_: Exception) { imageStatus = localized(R.string.rec_image_import_failed) }
             finally {
                 withContext(NonCancellable + Dispatchers.IO) { imported?.let { runCatching { store?.delete(it) } } }
                 if (generation == importToken) imageBusy = false
@@ -900,7 +901,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     private fun importEncryptedPicture(uri: Uri, textId: String, offset: Int) {
         val password = sessionPassword?.copyOf()
         val recordId = active?.id
-        if (password == null || recordId == null) { imageStatus = "解锁状态已失效，请重新输入密码后再插入图片。"; return }
+        if (password == null || recordId == null) { imageStatus = localized(R.string.rec_unlock_expired); return }
         val token = editorToken; val generation = ++importToken
         imageBusy = true; imageStatus = null
         imageJob = viewModelScope.launch {
@@ -912,26 +913,26 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 imageName = name
                 unlockedImages[name] = normalized.bytes
                 addPicture(name, textId, offset)
-                imageStatus = "图片已插入，正在加密保存。"
+                imageStatus = localized(R.string.rec_image_inserted_encrypting)
                 imageBusy = false
                 launchSave()
             } catch (_: CancellationException) { }
             catch (_: Exception) {
                 imageName?.let { unlockedImages.remove(it)?.fill(0) }
-                imageStatus = "图片导入失败，请检查格式、20MB 限制与手机存储空间。原内容不变。"
+                imageStatus = localized(R.string.rec_image_import_failed)
             } finally { password.fill('\u0000'); if (generation == importToken) imageBusy = false }
         }
     }
     fun cancelLockedImport() {
         pendingLockedImport = null
-        imageStatus = "已取消插入图片，没有写入或加密任何图片。"
+        imageStatus = localized(R.string.rec_image_cancelled)
     }
     /** Re-authenticates after the picker round trip, restores the edit position and encrypts the picture. */
     fun resumeLockedImport(password: CharArray) {
         val request = pendingLockedImport
         if (request == null) { password.fill('\u0000'); return }
         pendingLockedImport = null
-        imageBusy = true; imageStatus = "正在恢复解锁并加密图片…"
+        imageBusy = true; imageStatus = localized(R.string.rec_image_recovering)
         viewModelScope.launch {
             var pendingPassword = password
             var unlockedResult: UnlockedRecord? = null
@@ -942,15 +943,15 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 while ((securityBusy || busy || saveBusy) && waited < 60_000) { delay(50); waited += 50 }
                 if (securityBusy || busy || saveBusy) {
                     pendingLockedImport = request
-                    imageStatus = "最后修改仍在保存，请稍后再次输入密码完成插入。"
+                    imageStatus = localized(R.string.rec_image_wait_save)
                     return@launch
                 }
                 if (page != Page.READ && page != Page.EDIT) {
-                    imageStatus = "已离开记录页，本次未插入图片。"
+                    imageStatus = localized(R.string.rec_image_left)
                     return@launch
                 }
                 if (active?.id != request.recordId) {
-                    imageStatus = "已切换到其他记录，本次未插入图片。"
+                    imageStatus = localized(R.string.rec_image_switched)
                     return@launch
                 }
                 securityBusy = true; busy = true
@@ -972,11 +973,11 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 imageName = name
                 unlockedImages[name] = normalized.bytes
                 addPicture(name, target.id, request.offset)
-                imageStatus = "图片已插入，正在加密保存。"
-                imageStatus = if (persistNow()) "图片已加密加入记录。" else "图片已加入当前编辑，但尚未加密保存；请重试保存。"
+                imageStatus = localized(R.string.rec_image_inserted_encrypting)
+                imageStatus = if (persistNow()) localized(R.string.rec_image_encrypted_added) else localized(R.string.rec_image_added_not_encrypted)
             } catch (_: javax.crypto.AEADBadTagException) {
                 imageName?.let { unlockedImages.remove(it)?.fill(0) }
-                imageStatus = "密码不正确，或这条记录使用了其他密码。图片未加入。"
+                imageStatus = localized(R.string.rec_image_wrong_password)
             } catch (e: Exception) {
                 imageName?.let { unlockedImages.remove(it)?.fill(0) }
                 if (unlocked) { clearSensitiveMemory(); active = active?.copy(locked = true); if (page == Page.EDIT) page = Page.READ }
@@ -1006,7 +1007,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 val rows = withContext(Dispatchers.IO) { repository.list() }
                 entries.clear(); entries.addAll(rows)
                 active = updated
-                securityStatus = "这条记录已改用当前统一密码。现在可以执行批量改密。"
+                securityStatus = localized(R.string.rec_rekey_done)
             } catch (e: Exception) {
                 clearSensitiveMemory()
                 runCatching { withContext(Dispatchers.IO) { repository.list() } }.getOrNull()?.let { rows ->
@@ -1022,7 +1023,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
     }
     fun cancelImageImport() { imageJob?.cancel(); imageStatus = "正在取消导入并清理临时文件…" }
     fun saveConflictAsNote() {
-        if (active?.locked == true) { saveError = "加密记录冲突不能另存为明文，请先锁定再解锁核对。"; return }
+        if (active?.locked == true) { saveError = localized(R.string.rec_conflict_plain); return }
         if (!saveConflict || busy || imageBusy || saveBusy) return
         active = PreviewEntry(UUID.randomUUID().toString(), null)
         returnToRead = false; section = Section.QUICKNOTE; saveConflict = false; saveError = null
@@ -1076,9 +1077,9 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             try {
                 withContext(Dispatchers.IO) { secure.updateHint(password, hint) }
                 passwordHint = withContext(Dispatchers.IO) { secure.passwordHint() }
-                securityStatus = "密码提示已保存（仅本机明文，不包含在备份中）"
+                securityStatus = localized(R.string.rec_hint_saved)
             } catch (_: Exception) {
-                securityStatus = "密码提示未保存：密码不正确或记录正在使用。"
+                securityStatus = localized(R.string.rec_hint_failed)
             } finally {
                 password.fill('\u0000')
                 securityBusy = false
@@ -1106,12 +1107,12 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 if (action == "unlock") {
                     withContext(Dispatchers.IO) { pendingUnlock = secure.unlock(requireNotNull(record), password) }
                     val result = requireNotNull(pendingUnlock)
-                    if (generation != securityGeneration) { securityStatus = "页面已离开，解锁结果已清理。"; return@launch }
+                    if (generation != securityGeneration) { securityStatus = localized(R.string.rec_unlock_cleared); return@launch }
                     sessionPassword?.fill('\u0000'); sessionPassword = password.copyOf()
                     unlockedImages.values.forEach { it.fill(0) }; unlockedImages.clear(); unlockedImages.putAll(result.images)
                     active = result.record; unlocked = true; sensitiveHidden = false; deferredLock = null; lastInteraction = System.currentTimeMillis()
                     pendingUnlock = null
-                    securityStatus = "已解锁，仅当前页面有效"
+                    securityStatus = localized(R.string.rec_unlocked_once)
                 } else {
                     clearSensitiveMemory()
                     val rows = withContext(Dispatchers.IO) { repository.list() }; entries.clear(); entries.addAll(rows)
@@ -1119,7 +1120,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                     passwordConfigured = withContext(Dispatchers.IO) { secure.hasPassword() }
                     passwordHint = withContext(Dispatchers.IO) { secure.passwordHint() }
                     legacyCount = withContext(Dispatchers.IO) { LocalImages(app).legacyNames().size }
-                    securityStatus = when (action) { "setup" -> "加密密码已设置"; "encrypt" -> "记录已加密"; "change" -> "全部加密记录密码已更新；旧备份仍使用旧密码"; else -> "已解除加密，记录现在是普通明文" }
+                    securityStatus = when (action) { "setup" -> localized(R.string.rec_password_set); "encrypt" -> localized(R.string.rec_encrypted); "change" -> localized(R.string.rec_password_changed); else -> localized(R.string.rec_decrypted) }
                 }
             } catch (e: PasswordGroupMismatchException) {
                 clearSensitiveMemory()
@@ -1128,7 +1129,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             } catch (_: Exception) {
                 clearSensitiveMemory()
                 runCatching { withContext(Dispatchers.IO) { repository.list() } }.getOrNull()?.let { rows -> entries.clear(); entries.addAll(rows); active = record?.let { r -> rows.firstOrNull { it.id == r.id } } }
-                securityStatus = "操作未完成或清理未结束：请检查密码、存储空间及共用图片。请重新打开核对；不要把失败提示视为已加密成功。"
+                securityStatus = localized(R.string.rec_security_failed)
             }
             finally { pendingUnlock?.close(); password.fill('\u0000'); confirmation.fill('\u0000'); securityBusy = false; busy = false; runDeferredLockIfReady() }
         }
@@ -1165,7 +1166,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             clearSensitiveMemory(); editorToken++
             active = entries.firstOrNull { it.id == record.id } ?: record.copy(title = "", body = "", blocks = emptyList())
             if (page == Page.EDIT) page = Page.READ
-            securityStatus = "已锁定"
+            securityStatus = localized(R.string.rec_locked)
             afterLock()
             if (dirty && password != null) {
                 viewModelScope.launch {
@@ -1180,7 +1181,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
-                        securityStatus = "已锁定，但最后未保存的修改未能提交；请解锁核对。"
+                        securityStatus = localized(R.string.rec_locked_unsaved)
                     } finally {
                         password.fill('\u0000'); bytes.values.forEach { it.fill(0) }
                         busy = false; securityBusy = false
@@ -1199,7 +1200,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         checklistQueueDraining = true
         hideSensitiveView()
         securityBusy = true; busy = true
-        securityStatus = "正在保存待办并锁定…"
+        securityStatus = localized(R.string.rec_locking)
         viewModelScope.launch {
             var warning: String? = null
             var flushResult: FlushResult? = null
@@ -1216,7 +1217,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
-                        warning = "已锁定，但最后未保存的修改未能提交；请解锁核对。"
+                        warning = localized(R.string.rec_locked_unsaved)
                     }
                 }
                 clearSensitiveMemory()
@@ -1224,17 +1225,17 @@ class RecordState(context: Context, val repository: RecordRepository, private va
                 active = entries.firstOrNull { it.id == record.id } ?: record.copy(title = "", body = "", blocks = emptyList())
                 if (page == Page.EDIT) page = Page.READ
                 securityStatus = when (flushResult) {
-                    FlushResult.FAILED -> "已锁定，但部分待办保存失败；请重新解锁核对。"
-                    FlushResult.TIMED_OUT -> "已锁定，但待办保存超时；请重新解锁核对。"
-                    FlushResult.CANCELLED -> "已锁定，但待办保存被取消；请重新解锁核对。"
-                    FlushResult.COMPLETED -> warning ?: "已锁定"
-                    null -> warning ?: "已锁定"
+                    FlushResult.FAILED -> localized(R.string.rec_locked_checklist_failed)
+                    FlushResult.TIMED_OUT -> localized(R.string.rec_locked_checklist_timeout)
+                    FlushResult.CANCELLED -> localized(R.string.rec_locked_checklist_cancelled)
+                    FlushResult.COMPLETED -> warning ?: localized(R.string.rec_locked)
+                    null -> warning ?: localized(R.string.rec_locked)
                 }
                 afterLock()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                securityStatus = "锁定前待办保存未完成，仍保持解锁；请重试。"
+                securityStatus = localized(R.string.rec_lock_failed)
             } finally {
                 checklistQueueDraining = false
                 password?.fill('\u0000')
