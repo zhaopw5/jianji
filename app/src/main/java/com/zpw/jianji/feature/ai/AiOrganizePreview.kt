@@ -54,7 +54,8 @@ fun AiOrganizePreviewContent(
     preview: OrganizedChecklist,
     sourceText: String,
     onCancel: () -> Unit,
-    onSave: (title: String, checklist: DocumentBlock.Checklist, supplement: String) -> Unit
+    onSave: (title: String, checklist: DocumentBlock.Checklist, supplement: String) -> Unit,
+    onRefine: (title: String, checklist: DocumentBlock.Checklist, supplement: String) -> Unit
 ) {
     val initial = remember(preview) { preview.toChecklist(sourceText) }
     var title by remember(preview) { mutableStateOf(preview.title.ifBlank { "" }) }
@@ -128,6 +129,9 @@ fun AiOrganizePreviewContent(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) }
                     TextButton(
+                        onClick = { onRefine(title.ifBlank { defaultTitle }, checklist, supplement) }
+                    ) { Text(stringResource(R.string.ai_refine)) }
+                    TextButton(
                         onClick = { onSave(title.ifBlank { defaultTitle }, checklist, supplement) },
                         enabled = hasTask,
                         modifier = Modifier.testTag("ai-organize-save")
@@ -142,9 +146,10 @@ fun AiOrganizePreviewDialog(
     preview: OrganizedChecklist,
     sourceText: String,
     onCancel: () -> Unit,
-    onSave: (title: String, checklist: DocumentBlock.Checklist, supplement: String) -> Unit
+    onSave: (title: String, checklist: DocumentBlock.Checklist, supplement: String) -> Unit,
+    onRefine: (title: String, checklist: DocumentBlock.Checklist, supplement: String) -> Unit
 ) {
     Dialog(onDismissRequest = onCancel) {
-        AiOrganizePreviewContent(preview, sourceText, onCancel, onSave)
+        AiOrganizePreviewContent(preview, sourceText, onCancel, onSave, onRefine)
     }
 }

@@ -48,6 +48,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import com.zpw.jianji.feature.settings.BackupViewModel
 import com.zpw.jianji.feature.ai.AiViewModel
 import com.zpw.jianji.feature.ai.AiOrganizePreviewDialog
+import com.zpw.jianji.feature.ai.AiRefineDialog
 import com.zpw.jianji.feature.ai.NotePolishPreviewDialog
 import com.zpw.jianji.feature.settings.ColorPickerDialog
 import com.zpw.jianji.feature.checklist.ChecklistReadView
@@ -60,6 +61,15 @@ import android.content.Intent
 import kotlinx.coroutines.launch
 
 private val EditorTextColors = listOf("#C0392B", "#B8860B", "#2E7D5B", "#2F6F9F")
+
+private data class AiRefineTarget(
+    val kind: String,
+    val title: String,
+    val body: String? = null,
+    val checklist: com.zpw.jianji.prototype.DocumentBlock.Checklist? = null,
+    val supplement: String = "",
+    val condense: Boolean = false
+)
 
 /** Gate every sensitive record page before any title/body/picture is composed. */
 @Composable
@@ -101,6 +111,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
     var aiConfirmedDestination by remember { mutableStateOf<String?>(null) }
     var aiConsentSnapshot by remember { mutableStateOf<com.zpw.jianji.core.ai.AiOrganizeConsent?>(null) }
     var aiNotice by remember { mutableStateOf<String?>(null) }
+    var aiRefineTarget by remember { mutableStateOf<AiRefineTarget?>(null) }
     var colorMenu by remember { mutableStateOf(false) }
     var customColorOpen by remember { mutableStateOf(false) }
     var checklistDraftOpen by remember { mutableStateOf(false) }
@@ -438,6 +449,12 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                         aiNotice = context.getString(if (ai.noteTransformMode == "condense") R.string.ai_condense_failed else R.string.ai_polish_failed)
                     }
                 }
+            },
+            onRefine = { title, body ->
+                aiRefineTarget = AiRefineTarget(
+                    kind = "note", title = title, body = body,
+                    condense = ai.noteTransformMode == "condense"
+                )
             }
         )
     }
@@ -467,6 +484,49 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                     } else {
                         aiNotice = context.getString(R.string.editor_ai_save_failed)
                     }
+                }
+            },
+            onRefine = { title, checklist, supplement ->
+                aiRefineTarget = AiRefineTarget(
+                    kind = "checklist", title = title,
+                    checklist = checklist, supplement = supplement
+                )
+            }
+        )
+    }
+    aiRefineTarget?.let { target ->
+        AiRefineDialog(
+            onDismiss = { aiRefineTarget = null },
+            onSubmit = { instruction ->
+                val snapshot = aiConsentSnapshot
+                if (snapshot == null) {
+                    aiNotice = context.getString(R.string.editor_ai_stale)
+                    aiRefineTarget = null
+                } else {
+                    when (target.kind) {
+                        "note" -> ai.refinePolish(
+                            consent = snapshot,
+                            previous = com.zpw.jianji.core.ai.PolishedNote(target.title, target.body.orEmpty()),
+                            instruction = instruction,
+                            condense = target.condense
+                        )
+                        "checklist" -> {
+                            val previous = com.zpw.jianji.core.ai.OrganizedChecklist(
+                                title = target.title,
+                                sections = target.checklist?.groups.orEmpty().mapNotNull { group ->
+                                    val items = group.items
+                                        .filter { it.text.isNotBlank() }
+                                        .map { com.zpw.jianji.core.ai.OrganizedItem(it.text) }
+                                    if (items.isEmpty()) null
+                                    else com.zpw.jianji.core.ai.OrganizedSection(group.title, items)
+                                },
+                                referenceNotes = emptyList(),
+                                uncertainItems = emptyList()
+                            )
+                            ai.refineOrganize(snapshot, previous, instruction)
+                        }
+                    }
+                    aiRefineTarget = null
                 }
             }
         )

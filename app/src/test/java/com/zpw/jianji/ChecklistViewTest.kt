@@ -118,7 +118,7 @@ class ChecklistViewTest {
         val preview = OrganizedChecklist("空", emptyList(), emptyList(), emptyList())
         compose.setContent {
             JianjiTheme {
-                AiOrganizePreviewContent(preview, "原始文字", onCancel = {}, onSave = { _, _, _ -> })
+                AiOrganizePreviewContent(preview, "原始文字", onCancel = {}, onSave = { _, _, _ -> }, onRefine = { _, _, _ -> })
             }
         }
         compose.onNodeWithTag("ai-organize-save").assertIsNotEnabled()
@@ -139,7 +139,7 @@ class ChecklistViewTest {
                 AiOrganizePreviewContent(preview, "原始文字", onCancel = {}, onSave = { title, checklist, _ ->
                     savedTitle = title
                     savedChecklist = checklist
-                })
+                }, onRefine = { _, _, _ -> })
             }
         }
         compose.onNodeWithTag("ai-organize-title").performTextReplacement("新标题")

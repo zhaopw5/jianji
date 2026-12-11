@@ -92,6 +92,14 @@
     <string name="ai_condense_failed">Save failed or the original record changed; the condensed note did not overwrite it.</string>
     <string name="ai_condense_stale">The condensed result is no longer valid and was not saved.</string>
     <string name="ai_condense_save">Save condensed note</string>
+    <string name="ai_refine">Refine again</string>
+    <string name="ai_refine_title">Refine result</string>
+    <string name="ai_refine_hint">Tell the AI what to change, for example “still too long, shorten it more” or “keep more details”.</string>
+    <string name="ai_refine_placeholder">Describe your changes</string>
+    <string name="ai_refine_action">Refine</string>
+    <string name="ai_refine_required">Enter a refinement request first.</string>
+    <string name="ai_refine_too_long">Refinement requests are limited to 4,000 characters.</string>
+    <string name="ai_refining">AI is refining the result…</string>
     <string name="ai_polish_preview_hint">The original note is replaced only after you confirm; cancelling leaves it unchanged.</string>
     <string name="ai_polish_title_label">Title</string>
     <string name="ai_polish_body_label">Body</string>

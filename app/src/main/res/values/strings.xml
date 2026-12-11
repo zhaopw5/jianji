@@ -92,6 +92,14 @@
     <string name="ai_condense_failed">保存失败或原记录已变化，精简结果未覆盖原记录。</string>
     <string name="ai_condense_stale">精简结果已失效，未保存。</string>
     <string name="ai_condense_save">保存精简结果</string>
+    <string name="ai_refine">再整理一次</string>
+    <string name="ai_refine_title">再整理一次</string>
+    <string name="ai_refine_hint">告诉 AI 哪里不满意，例如“字数还是太多了，再精简一点”或“保留更多细节”。</string>
+    <string name="ai_refine_placeholder">输入你的修改要求</string>
+    <string name="ai_refine_action">重新整理</string>
+    <string name="ai_refine_required">请先输入修改要求。</string>
+    <string name="ai_refine_too_long">修改要求最多 4000 字。</string>
+    <string name="ai_refining">AI 正在按你的要求重新整理…</string>
     <string name="ai_polish_preview_hint">确认后才会替换原文；取消不会修改这条随手记。</string>
     <string name="ai_polish_title_label">标题</string>
     <string name="ai_polish_body_label">正文</string>

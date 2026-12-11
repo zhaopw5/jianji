@@ -70,6 +70,27 @@ class ChecklistOrganizeServiceTest {
         JSONObject().put("type", "output_text").put("text", text)
     )))).toString()
 
+    @Test fun refinementSendsPreviousResultAndInstruction() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody(contractJson)))
+            val previous = OrganizedChecklist(
+                title = "待办",
+                sections = listOf(OrganizedSection("生活", listOf(OrganizedItem("买牛奶")))),
+                referenceNotes = emptyList(),
+                uncertainItems = emptyList()
+            )
+            val result = service().organize(
+                saved(server, AiProtocol.CHAT_COMPLETIONS), entry(), true,
+                previous = previous, refineInstruction = "任务还是太多了，合并一些"
+            )
+            assertTrue(result is OrganizeResult.Success)
+            val body = server.takeRequest().body.readUtf8()
+            assertTrue(body.contains("refine_checklist"))
+            assertTrue(body.contains("任务还是太多了，合并一些"))
+            assertTrue(body.contains("previousSections"))
+        }
+    }
+
     @Test fun markdownFenceAroundJsonIsAccepted() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(

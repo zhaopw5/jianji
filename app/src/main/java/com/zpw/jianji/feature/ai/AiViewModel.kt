@@ -403,6 +403,51 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
         pendingOrganizeConfig = null
     }
 
+    fun refineOrganize(
+        consent: AiOrganizeConsent,
+        previous: OrganizedChecklist,
+        instruction: String,
+        timeoutMs: Long = 60_000
+    ) {
+        if (organizeBusy || instruction.isBlank()) return
+        val config = saved ?: run {
+            organizeState.reportError(app.localizedString(R.string.editor_ai_need_config_short))
+            return
+        }
+        val pending = pendingOrganizeConfig
+        if (organizeConfigChanged(config, pending) || config.connection != consent.connection) {
+            pendingOrganizeConfig = null
+            organizeState.reportError(app.localizedString(R.string.ai_status_config_changed))
+            return
+        }
+        val token = organizeState.begin()
+        organizeJob = viewModelScope.launch {
+            try {
+                val entry = PreviewEntry(
+                    id = consent.entryId,
+                    date = null,
+                    title = consent.title,
+                    blocks = listOf(com.zpw.jianji.prototype.DocumentBlock.Text(consent.sourceText)),
+                    revision = consent.revision
+                )
+                val result = organizeService.organize(
+                    config, entry, consentConfirmed = true, timeoutMs = timeoutMs,
+                    previous = previous, refineInstruction = instruction
+                )
+                when (result) {
+                    is OrganizeResult.Success -> organizeState.complete(token, result.checklist)
+                    is OrganizeResult.Failure -> organizeState.fail(token, result.message)
+                }
+            } catch (_: CancellationException) {
+                organizeState.fail(token, app.localizedString(R.string.ai_status_organize_cancelled))
+            } catch (_: Exception) {
+                organizeState.fail(token, app.localizedString(R.string.ai_status_organize_failed))
+            } finally {
+                organizeState.finish(token)
+            }
+        }
+    }
+
     fun clearOrganize() {
         organizeState.clear()
         organizeJob?.cancel()
@@ -522,6 +567,53 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
         polishJob?.cancel()
         polishJob = null
         pendingPolishConfig = null
+    }
+
+    fun refinePolish(
+        consent: AiOrganizeConsent,
+        previous: PolishedNote,
+        instruction: String,
+        condense: Boolean,
+        timeoutMs: Long = 60_000
+    ) {
+        if (polishBusy || instruction.isBlank()) return
+        noteTransformMode = if (condense) "condense" else "polish"
+        val config = saved ?: run {
+            polishState.reportError(app.localizedString(R.string.editor_ai_need_config_short))
+            return
+        }
+        val pending = pendingPolishConfig
+        if (organizeConfigChanged(config, pending) || config.connection != consent.connection) {
+            pendingPolishConfig = null
+            polishState.reportError(app.localizedString(R.string.ai_status_config_changed))
+            return
+        }
+        val token = polishState.begin()
+        polishJob = viewModelScope.launch {
+            try {
+                val entry = PreviewEntry(
+                    id = consent.entryId,
+                    date = null,
+                    title = consent.title,
+                    blocks = listOf(com.zpw.jianji.prototype.DocumentBlock.Text(consent.sourceText)),
+                    revision = consent.revision
+                )
+                val result = polishService.refine(
+                    config, entry, consentConfirmed = true, previous = previous,
+                    instruction = instruction, condense = condense, timeoutMs = timeoutMs
+                )
+                when (result) {
+                    is PolishResult.Success -> polishState.complete(token, result.note)
+                    is PolishResult.Failure -> polishState.fail(token, result.message)
+                }
+            } catch (_: CancellationException) {
+                polishState.fail(token, app.localizedString(R.string.ai_status_organize_cancelled))
+            } catch (_: Exception) {
+                polishState.fail(token, app.localizedString(R.string.ai_status_organize_failed))
+            } finally {
+                polishState.finish(token)
+            }
+        }
     }
 
     fun organizeDestination(): String? = saved?.let { runCatching { organizeService.destination(it) }.getOrNull() }

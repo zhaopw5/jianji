@@ -22,7 +22,8 @@ fun NotePolishPreviewDialog(
     note: PolishedNote,
     mode: String = "polish",
     onCancel: () -> Unit,
-    onSave: (title: String, body: String) -> Unit
+    onSave: (title: String, body: String) -> Unit,
+    onRefine: (title: String, body: String) -> Unit
 ) {
     var title by remember(note) { mutableStateOf(note.title) }
     var body by remember(note) { mutableStateOf(note.body) }
@@ -59,6 +60,10 @@ fun NotePolishPreviewDialog(
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) }
+                    TextButton(
+                        onClick = { onRefine(title, body) },
+                        enabled = body.isNotBlank()
+                    ) { Text(stringResource(R.string.ai_refine)) }
                     TextButton(
                         onClick = { onSave(title, body) },
                         enabled = body.isNotBlank()

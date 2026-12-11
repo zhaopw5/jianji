@@ -32,6 +32,25 @@ class NotePolishServiceTest {
 
     private fun service() = NotePolishService(AiClient(allowHttpForTests = true), allowHttpForTests = true)
 
+    @Test fun refineSendsPreviousResultAndInstruction() = runBlocking {
+        MockWebServer().use { server ->
+            val refined = """{"title":"周末安排","body":"买牛奶。"}"""
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody(refined)))
+            val result = service().refine(
+                saved(server), entry(),
+                consentConfirmed = true,
+                previous = com.zpw.jianji.core.ai.PolishedNote("周末", "买牛奶；周末读论文。"),
+                instruction = "字数还是太多了，再短一点",
+                condense = true
+            )
+            assertTrue(result is PolishResult.Success)
+            val body = server.takeRequest().body.readUtf8()
+            assertTrue(body.contains("refine_condense"))
+            assertTrue(body.contains("字数还是太多了，再短一点"))
+            assertTrue(body.contains("previousBody"))
+        }
+    }
+
     @Test fun condenseUsesCondenseTaskAndReturnsShorterBody() = runBlocking {
         MockWebServer().use { server ->
             val condensed = """{"title":"周末安排","body":"买牛奶；周末读论文。"}"""
