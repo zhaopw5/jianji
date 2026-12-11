@@ -266,6 +266,12 @@ private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit,
                         }
                     }
                 }
+                if (entry.title.isNotBlank()) {
+                    HorizontalDivider(
+                        color = Line.copy(alpha = 0.75f),
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
                 if (entry.locked) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         LockMark(Modifier.size(16.dp))
