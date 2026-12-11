@@ -40,6 +40,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import com.zpw.jianji.feature.settings.BackupViewModel
 import com.zpw.jianji.feature.ai.AiViewModel
 import com.zpw.jianji.feature.ai.AiOrganizePreviewDialog
+import com.zpw.jianji.feature.ai.NotePolishPreviewDialog
 import com.zpw.jianji.feature.checklist.ChecklistReadView
 import com.zpw.jianji.feature.checklist.ChecklistEditor
 import com.zpw.jianji.feature.checklist.ChecklistQueueStatus
@@ -80,15 +81,17 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
     val editingChecklist = state.draftBlocks.any { it is DocumentBlock.Checklist }
     val scope = rememberCoroutineScope()
     var aiConsent by remember { mutableStateOf(false) }
+    var aiChoice by remember { mutableStateOf(false) }
+    var aiMode by remember { mutableStateOf("polish") }
     var aiConfirmedDestination by remember { mutableStateOf<String?>(null) }
     var aiConsentSnapshot by remember { mutableStateOf<com.zpw.jianji.core.ai.AiOrganizeConsent?>(null) }
     var aiNotice by remember { mutableStateOf<String?>(null) }
     var colorMenu by remember { mutableStateOf(false) }
     val canOrganize = state.active?.date == null && state.active?.locked != true &&
         state.draftBlocks.none { it is DocumentBlock.Checklist } && !state.busy && !state.imageBusy &&
-        !ai.organizeBusy
+        !ai.organizeBusy && !ai.polishBusy
     DisposableEffect(state.active?.id) {
-        onDispose { ai.clearOrganize() }
+        onDispose { ai.clearOrganize(); ai.clearPolish() }
     }
     Column(Modifier.fillMaxSize().imePadding()) {
         PageHeader(if (editingChecklist) stringResource(R.string.editor_edit_checklist) else if (state.active?.date != null) stringResource(R.string.editor_write_diary) else stringResource(R.string.editor_write_note), state::back) {
@@ -169,7 +172,12 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                 InfoNote(stringResource(R.string.editor_ai_organizing))
                 TextButton(onClick = ai::cancelOrganize) { Text(stringResource(R.string.editor_cancel_ai)) }
             }
+            if (ai.polishBusy) {
+                InfoNote(stringResource(R.string.editor_ai_polishing))
+                TextButton(onClick = ai::cancelPolish) { Text(stringResource(R.string.editor_cancel_ai)) }
+            }
             ai.organizeError?.let { InfoNote(it); TextButton(onClick = ai::clearOrganize) { Text(stringResource(R.string.dialog_ok)) } }
+            ai.polishError?.let { InfoNote(it); TextButton(onClick = ai::clearPolish) { Text(stringResource(R.string.dialog_ok)) } }
             aiNotice?.let { InfoNote(it); TextButton(onClick = { aiNotice = null }) { Text(stringResource(R.string.dialog_ok)) } }
             if(state.active?.locked == true) InfoNote(stringResource(R.string.editor_locked_note))
         }
@@ -182,12 +190,12 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                 if (destination == null || entry == null) {
                     aiNotice = context.getString(R.string.editor_ai_need_config_short)
                 } else {
-                    ai.clearOrganize()
-                    if (ai.beginOrganizeConsent() == null) {
+                    ai.clearOrganize(); ai.clearPolish()
+                    if (ai.beginOrganizeConsent() == null || ai.beginPolishConsent() == null) {
                         aiNotice = context.getString(R.string.editor_ai_need_config_short)
                     } else {
                         aiConfirmedDestination = destination
-                        aiConsent = true
+                        aiChoice = true
                     }
                 }
             }, enabled = canOrganize, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.editor_ai)) }
@@ -243,11 +251,37 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
         }
     }
     val destination = ai.organizeDestination()
+    if (aiChoice) AlertDialog(
+        onDismissRequest = { aiChoice = false },
+        title = { Text(stringResource(R.string.editor_ai_choice_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.editor_ai_choice_hint), color = Muted)
+                OutlinedButton(onClick = {
+                    aiMode = "polish"; aiChoice = false; aiConsent = true
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+                        Text(stringResource(R.string.editor_ai_choice_polish))
+                        Text(stringResource(R.string.editor_ai_choice_polish_desc), style = MaterialTheme.typography.bodySmall, color = Muted)
+                    }
+                }
+                OutlinedButton(onClick = {
+                    aiMode = "checklist"; aiChoice = false; aiConsent = true
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+                        Text(stringResource(R.string.editor_ai_choice_checklist))
+                        Text(stringResource(R.string.editor_ai_choice_checklist_desc), style = MaterialTheme.typography.bodySmall, color = Muted)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { aiChoice = false }) { Text(stringResource(R.string.common_cancel)) } }
+    )
     if (aiConsent) AlertDialog(
         onDismissRequest = { aiConsent = false },
         title = { Text(stringResource(R.string.editor_ai_confirm_title)) },
         text = {
-            Text(stringResource(R.string.editor_ai_confirm_text, destination ?: stringResource(R.string.editor_ai_confirm_unknown)))
+            Text(stringResource(if (aiMode == "polish") R.string.editor_ai_consent_polish_text else R.string.editor_ai_confirm_text, destination ?: stringResource(R.string.editor_ai_confirm_unknown)))
         },
         confirmButton = {
             TextButton(onClick = {
@@ -258,7 +292,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                         aiNotice = context.getString(R.string.editor_ai_draft_failed)
                         return@launch
                     }
-                    val consent = ai.createConsentSnapshot(draft)
+                    val consent = if (aiMode == "polish") ai.createPolishConsentSnapshot(draft) else ai.createConsentSnapshot(draft)
                     if (consent == null) {
                         aiNotice = context.getString(R.string.editor_ai_need_config_short)
                         return@launch
@@ -266,16 +300,43 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                     val actualDestination = runCatching { ai.organizeDestination() }.getOrNull()
                     if (actualDestination != aiConfirmedDestination) {
                         aiNotice = context.getString(R.string.editor_ai_config_changed)
-                        ai.clearOrganize()
+                        ai.clearOrganize(); ai.clearPolish()
                         return@launch
                     }
                     aiConsentSnapshot = consent
-                    ai.organize(consent)
+                    if (aiMode == "polish") ai.polish(consent) else ai.organize(consent)
                 }
             }) { Text(stringResource(R.string.editor_ai_confirm_send)) }
         },
         dismissButton = { TextButton(onClick = { aiConsent = false }) { Text(stringResource(R.string.common_cancel)) } }
     )
+    ai.polishPreview?.let { note ->
+        val snapshot = aiConsentSnapshot
+        NotePolishPreviewDialog(
+            note = note,
+            onCancel = { ai.clearPolish(); aiConsentSnapshot = null },
+            onSave = { title, body ->
+                scope.launch {
+                    if (snapshot == null) {
+                        aiNotice = context.getString(R.string.ai_polish_stale)
+                        return@launch
+                    }
+                    val saved = state.applyPolishedNote(
+                        entryId = snapshot.entryId,
+                        expectedRevision = snapshot.revision,
+                        expectedLocalVersion = snapshot.localVersion,
+                        title = title,
+                        body = body
+                    )
+                    if (saved) {
+                        ai.clearPolish(); aiConsentSnapshot = null; aiNotice = context.getString(R.string.ai_polish_saved)
+                    } else {
+                        aiNotice = context.getString(R.string.ai_polish_failed)
+                    }
+                }
+            }
+        )
+    }
     ai.organizePreview?.let { preview ->
         val snapshot = aiConsentSnapshot
         AiOrganizePreviewDialog(

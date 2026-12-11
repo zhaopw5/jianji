@@ -504,6 +504,44 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         return true
     }
 
+    suspend fun applyPolishedNote(
+        entryId: String,
+        expectedRevision: Long,
+        expectedLocalVersion: Long,
+        title: String,
+        body: String
+    ): Boolean {
+        val current = active ?: return false
+        if (page != Page.EDIT || busy || imageBusy) return false
+        if (current.id != entryId || current.revision != expectedRevision || localVersion != expectedLocalVersion || current.locked) return false
+        if (body.isBlank()) return false
+        val oldTitle = titleState
+        val oldBlocks = draftBlocks
+        val oldValues = draftValues.toMap()
+        val oldVersion = localVersion
+        val oldCommitted = committedVersion
+        val oldSaved = savedVersionState
+        debounce?.cancel()
+        val pictures = oldBlocks.filterIsInstance<DocumentBlock.Picture>()
+        val newBlocks = listOf(DocumentBlock.Text(body)) + pictures
+        titleState = title.ifBlank { oldTitle }
+        draftBlocks = newBlocks
+        draftValues.clear()
+        focusedTextId = null
+        focusRequestId = null
+        changed()
+        val saved = persistNow()
+        if (!saved) {
+            titleState = oldTitle
+            draftBlocks = oldBlocks
+            draftValues.clear(); draftValues.putAll(oldValues)
+            localVersion = oldVersion; localVersionState = oldVersion
+            committedVersion = oldCommitted; savedVersionState = oldSaved
+            return false
+        }
+        return true
+    }
+
     private fun normalizeOrderedBlocks(blocks: List<DocumentBlock>): List<DocumentBlock> = blocks.normalizedOrderedParagraphs()
 
     private fun beginDraft(entry: PreviewEntry, reading: Boolean) {

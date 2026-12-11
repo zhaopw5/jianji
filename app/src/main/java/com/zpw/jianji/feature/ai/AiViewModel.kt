@@ -79,11 +79,53 @@ internal class OrganizeRequestState {
     }
 }
 
+internal class PolishRequestState {
+    var busy by mutableStateOf(false)
+        private set
+    var preview by mutableStateOf<PolishedNote?>(null)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+    private var generation = 0L
+
+    fun begin(): Long {
+        generation++; busy = true; preview = null; error = null
+        return generation
+    }
+
+    fun cancel(): Long {
+        generation++; busy = false; preview = null; error = null
+        return generation
+    }
+
+    fun clear(): Long {
+        generation++; busy = false; preview = null; error = null
+        return generation
+    }
+
+    fun reportError(message: String) { error = message }
+
+    fun isCurrent(token: Long): Boolean = token == generation
+
+    fun complete(token: Long, note: PolishedNote) {
+        if (!isCurrent(token)) return
+        preview = note; error = null; busy = false
+    }
+
+    fun fail(token: Long, message: String) {
+        if (!isCurrent(token)) return
+        error = message; busy = false
+    }
+
+    fun finish(token: Long) { if (isCurrent(token)) busy = false }
+}
+
 class AiViewModel(application: Application) : AndroidViewModel(application) {    private val app = application
     private val store = ConnectionStore(application)
     private val client = AiClient()
     private val diagnostics = DiagnosticStore(application)
     private val organizeService = ChecklistOrganizeService(client, diagnostics)
+    private val polishService = NotePolishService(client, diagnostics)
     var logStatus by mutableStateOf<String?>(null)
         private set
     var logBusy by mutableStateOf(false)
@@ -108,6 +150,12 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
     val organizeError: String? get() = organizeState.error
     private var organizeJob: Job? = null
     private var pendingOrganizeConfig: SavedConnection? = null
+    private val polishState = PolishRequestState()
+    val polishBusy: Boolean get() = polishState.busy
+    val polishPreview: PolishedNote? get() = polishState.preview
+    val polishError: String? get() = polishState.error
+    private var polishJob: Job? = null
+    private var pendingPolishConfig: SavedConnection? = null
     var chatStatus by mutableStateOf<String?>(null)
         private set
     var busy by mutableStateOf(false)
@@ -322,6 +370,82 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
         organizeJob?.cancel()
         organizeJob = null
         pendingOrganizeConfig = null
+    }
+
+    fun polishDestination(): String? = saved?.let { runCatching { polishService.destination(it) }.getOrNull() }
+
+    fun beginPolishConsent(): AiConnection? {
+        val config = saved ?: run { polishState.reportError(app.localizedString(R.string.editor_ai_need_config_short)); return null }
+        pendingPolishConfig = config
+        return config.connection
+    }
+
+    fun createPolishConsentSnapshot(draft: AiOrganizeDraft): AiOrganizeConsent? {
+        val config = saved ?: run { polishState.reportError(app.localizedString(R.string.editor_ai_need_config_short)); return null }
+        if (pendingPolishConfig != null && organizeConfigChanged(config, pendingPolishConfig)) {
+            pendingPolishConfig = null
+            polishState.reportError(app.localizedString(R.string.ai_status_config_changed))
+            return null
+        }
+        pendingPolishConfig = config
+        return AiOrganizeConsent(
+            entryId = draft.entryId,
+            revision = draft.revision,
+            localVersion = draft.localVersion,
+            title = draft.title,
+            sourceText = draft.sourceText,
+            connection = config.connection
+        )
+    }
+
+    fun polish(consent: AiOrganizeConsent, timeoutMs: Long = 60_000) {
+        if (polishBusy) return
+        val config = saved ?: run {
+            polishState.reportError(app.localizedString(R.string.editor_ai_need_config_short))
+            return
+        }
+        val pending = pendingPolishConfig
+        if (organizeConfigChanged(config, pending) || config.connection != consent.connection) {
+            pendingPolishConfig = null
+            polishState.reportError(app.localizedString(R.string.ai_status_config_changed))
+            return
+        }
+        val token = polishState.begin()
+        polishJob = viewModelScope.launch {
+            try {
+                val entry = PreviewEntry(
+                    id = consent.entryId,
+                    date = null,
+                    title = consent.title,
+                    blocks = listOf(com.zpw.jianji.prototype.DocumentBlock.Text(consent.sourceText)),
+                    revision = consent.revision
+                )
+                when (val result = polishService.polish(config, entry, consentConfirmed = true, timeoutMs = timeoutMs)) {
+                    is PolishResult.Success -> polishState.complete(token, result.note)
+                    is PolishResult.Failure -> polishState.fail(token, result.message)
+                }
+            } catch (_: CancellationException) {
+                polishState.fail(token, app.localizedString(R.string.ai_status_organize_cancelled))
+            } catch (_: Exception) {
+                polishState.fail(token, app.localizedString(R.string.ai_status_organize_failed))
+            } finally {
+                polishState.finish(token)
+            }
+        }
+    }
+
+    fun cancelPolish() {
+        polishState.cancel()
+        polishJob?.cancel()
+        polishJob = null
+        pendingPolishConfig = null
+    }
+
+    fun clearPolish() {
+        polishState.clear()
+        polishJob?.cancel()
+        polishJob = null
+        pendingPolishConfig = null
     }
 
     fun organizeDestination(): String? = saved?.let { runCatching { organizeService.destination(it) }.getOrNull() }

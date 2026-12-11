@@ -23,7 +23,7 @@ Jianji is a personal Android notebook built with Kotlin and Jetpack Compose. It 
 - Optional per-record encryption protecting titles, body and images
 - Complete JSON backup/restore with conflict preview, recovery point and readable ZIP/TXT export
 - Batch export of selected records as merged or per-record JSON/TXT
-- AI chat and “organize into checklist”; only active chat text is sent to the configured service
+- AI chat; AI organize can turn a quick note into a clearer note or a grouped checklist, with preview confirmation
 - Model discovery: after entering a server URL, search the OpenAI-compatible model list without typing an ID
 - Six light themes, including gray-white and a custom color picker
 - Read-only home-screen widget for pending checklist items
@@ -42,10 +42,10 @@ Jianji is a personal Android notebook built with Kotlin and Jetpack Compose. It 
 
 ### Download
 
-- APK: [`dist/jianji-0.7.35-preview-debug.apk`](dist/jianji-0.7.35-preview-debug.apk)
+- APK: [`dist/jianji-0.7.36-preview-debug.apk`](dist/jianji-0.7.36-preview-debug.apk)
 - Minimum Android 8 (API 26)
-- Latest release: [v0.7.35-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.35-preview)
-- SHA-256: `CE97C0B3ECE3A3011D577C85A0B5803E76451D89B9678F0BF5BAB630D6898B87`
+- Latest release: [v0.7.36-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.36-preview)
+- SHA-256: `DFADC395F45B4E0B331FC23D657F345B1CCB9FD26430C1A327DBF1583A5E14AD`
 
 This is a **preview debug build**, signed with the project’s debug key. It is not a Play Store release.
 
@@ -99,7 +99,7 @@ The debug keystore is in `.tools/android-user/debug.keystore`. Keep it for upgra
 - 逐条加密，保护标题、正文和图片
 - 完整 JSON 备份恢复、冲突预览、恢复点和可读 ZIP/TXT 导出
 - 多选批量导出，可合并或逐条导出 JSON/TXT
-- AI 聊天和“AI 整理”，只发送主动输入的聊天文字
+- AI 聊天；AI 整理可选择“整理成清晰笔记”或“整理成待办清单”，都会先预览确认
 - 模型发现：填写服务地址后可搜索/筛选模型 ID，也可不填 Key 尝试匿名模型列表
 - 6 套浅色主题，含灰白原色和自定义调色盘
 - 只读桌面小组件，显示未完成待办
@@ -121,10 +121,10 @@ The debug keystore is in `.tools/android-user/debug.keystore`. Keep it for upgra
 
 ### 下载
 
-- APK：[`dist/jianji-0.7.35-preview-debug.apk`](dist/jianji-0.7.35-preview-debug.apk)
+- APK：[`dist/jianji-0.7.36-preview-debug.apk`](dist/jianji-0.7.36-preview-debug.apk)
 - 最低 Android 8（API 26）
-- 最新 Release：[v0.7.35-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.35-preview)
-- SHA-256：`CE97C0B3ECE3A3011D577C85A0B5803E76451D89B9678F0BF5BAB630D6898B87`
+- 最新 Release：[v0.7.36-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.36-preview)
+- SHA-256：`DFADC395F45B4E0B331FC23D657F345B1CCB9FD26430C1A327DBF1583A5E14AD`
 
 这是**预览版 Debug 包**，使用项目调试签名，不是应用商店版本。
 
