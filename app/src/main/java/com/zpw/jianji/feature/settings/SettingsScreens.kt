@@ -38,6 +38,7 @@ import com.zpw.jianji.feature.editor.RecordState
 fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit) {
     val context = LocalContext.current
     var customThemeOpen by remember { mutableStateOf(false) }
+    var favoriteDialogOpen by remember { mutableStateOf(false) }
     var language by remember { mutableStateOf(AppLanguageManager.current(context)) }
     Column(Modifier.fillMaxSize()) {
         PageHeader(stringResource(R.string.settings_title), onBack)
@@ -80,8 +81,12 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
                         Modifier.weight(1f).clip(shape).background(palette.paper)
                             .border(if (selected) 2.dp else 1.dp, if (selected) palette.pine else palette.line, shape)
                             .clickable {
-                                if (choice == JianjiThemeChoice.CUSTOM) customThemeOpen = true
-                                else JianjiThemeState.select(context, choice)
+                                when (choice) {
+                                    JianjiThemeChoice.CUSTOM -> customThemeOpen = true
+                                    JianjiThemeChoice.FAVORITES ->
+                                        if (JianjiThemeState.favorites.isEmpty()) customThemeOpen = true else favoriteDialogOpen = true
+                                    else -> JianjiThemeState.select(context, choice)
+                                }
                             }
                             .padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -102,17 +107,25 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
                                 maxLines = 1
                             )
                         } else {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                listOf(palette.pine, palette.mist, palette.line).forEach { color ->
-                                    Box(Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)).background(color))
+                            if (choice == JianjiThemeChoice.FAVORITES && JianjiThemeState.favorites.isNotEmpty()) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    JianjiThemeState.favorites.take(3).forEach { color ->
+                                        Box(Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)).background(color))
+                                    }
+                                }
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    listOf(palette.pine, palette.mist, palette.line).forEach { color ->
+                                        Box(Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)).background(color))
+                                    }
                                 }
                             }
                             val themeLabel = when (choice) {
+                                JianjiThemeChoice.BLACK -> stringResource(R.string.theme_black)
                                 JianjiThemeChoice.NEUTRAL -> stringResource(R.string.theme_neutral)
                                 JianjiThemeChoice.PINE -> stringResource(R.string.theme_pine)
                                 JianjiThemeChoice.WARM -> stringResource(R.string.theme_warm)
-                                JianjiThemeChoice.MIST_BLUE -> stringResource(R.string.theme_mist)
-                                JianjiThemeChoice.SEA_SALT -> stringResource(R.string.theme_sea)
+                                JianjiThemeChoice.FAVORITES -> stringResource(R.string.theme_favorites)
                                 JianjiThemeChoice.CUSTOM -> stringResource(R.string.custom_theme_custom)
                             }
                             Text(
@@ -157,12 +170,43 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
         title = stringResource(R.string.custom_theme_title),
         initial = JianjiThemeState.customAccent,
         onDismiss = { customThemeOpen = false },
-        onApply = { color -> JianjiThemeState.selectCustom(context, color); customThemeOpen = false }
+        onApply = { color -> JianjiThemeState.selectCustom(context, color); customThemeOpen = false },
+        onFavorite = { color -> JianjiThemeState.addFavorite(context, color) }
+    )
+    if (favoriteDialogOpen) AlertDialog(
+        onDismissRequest = { favoriteDialogOpen = false },
+        title = { Text(stringResource(R.string.favorite_colors_title)) },
+        text = {
+            if (JianjiThemeState.favorites.isEmpty()) {
+                Text(stringResource(R.string.favorite_colors_empty), color = Muted)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    JianjiThemeState.favorites.chunked(4).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { color ->
+                                Box(
+                                    Modifier.size(44.dp).clip(RoundedCornerShape(10.dp))
+                                        .background(color).border(1.dp, Line, RoundedCornerShape(10.dp))
+                                        .clickable {
+                                            JianjiThemeState.selectFavorite(context, color)
+                                            favoriteDialogOpen = false
+                                        }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { favoriteDialogOpen = false }) { Text(stringResource(R.string.common_cancel)) }
+        }
     )
 }
 
 @Composable
-fun ColorPickerDialog(title: String, initial: Color, onDismiss: () -> Unit, onApply: (Color) -> Unit) {
+fun ColorPickerDialog(title: String, initial: Color, onDismiss: () -> Unit, onApply: (Color) -> Unit, onFavorite: ((Color) -> Unit)? = null) {
+    var favoriteNotice by remember { mutableStateOf(false) }
     val hsv0 = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(initial.toArgb(), it) } }
     var hue by remember { mutableStateOf(hsv0[0]) }
     var saturation by remember { mutableStateOf(hsv0[1]) }
@@ -273,6 +317,15 @@ fun ColorPickerDialog(title: String, initial: Color, onDismiss: () -> Unit, onAp
                         syncTexts()
                     }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.custom_theme_random)) }
                     Button(onClick = { onApply(current()) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.custom_theme_apply)) }
+                }
+                if (onFavorite != null) {
+                    OutlinedButton(onClick = {
+                        onFavorite(current())
+                        favoriteNotice = true
+                    }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.custom_theme_favorite)) }
+                    if (favoriteNotice) {
+                        Text(stringResource(R.string.custom_theme_favorited), color = Pine, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
                 TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.common_cancel)) }
             }

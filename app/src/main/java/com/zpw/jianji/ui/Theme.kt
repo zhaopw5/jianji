@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -25,11 +26,11 @@ data class JianjiPalette(
 )
 
 enum class JianjiThemeChoice(val label: String, val preset: JianjiPalette?) {
+    BLACK("黑色", JianjiPalette(Color(0xFFFEFEFE), Color(0xFF171717), Color(0xFF171717), Color(0xFF666666), Color(0xFFDADADA), Color(0xFFEFEFEF))),
     NEUTRAL("灰白", JianjiPalette(Color(0xFFFCFCFC), Color(0xFF2B2B2B), Color(0xFF6E6E6E), Color(0xFF737373), Color(0xFFE7E7E7), Color(0xFFF2F2F2))),
     PINE("松绿", JianjiPalette(Color(0xFFFCFBF8), Color(0xFF252923), Color(0xFF688B72), Color(0xFF7B8178), Color(0xFFEDEBE5), Color(0xFFF3F7F2))),
     WARM("暖纸", JianjiPalette(Color(0xFFFEFAF3), Color(0xFF3A322A), Color(0xFFA9794D), Color(0xFF83786A), Color(0xFFF0E7D9), Color(0xFFF8F0E4))),
-    MIST_BLUE("雾蓝", JianjiPalette(Color(0xFFFAFCFE), Color(0xFF263340), Color(0xFF5F7F9F), Color(0xFF748392), Color(0xFFE8EEF3), Color(0xFFF0F6FA))),
-    SEA_SALT("海盐", JianjiPalette(Color(0xFFF9FCFB), Color(0xFF233633), Color(0xFF54958D), Color(0xFF6C817D), Color(0xFFE3EFEC), Color(0xFFEDF7F4))),
+    FAVORITES("收藏", null),
     CUSTOM("调色盘", null)
 }
 
@@ -37,11 +38,13 @@ object JianjiThemeState {
     private const val PREFS = "record-ui"
     private const val KEY = "theme"
     private const val CUSTOM_KEY = "custom_theme_color"
+    private const val FAVORITES_KEY = "theme_favorites"
 
     var choice by mutableStateOf(JianjiThemeChoice.NEUTRAL)
         private set
     var customAccent by mutableStateOf(Color(0xFF557A60))
         private set
+    val favorites = mutableStateListOf<Color>()
 
     val palette: JianjiPalette
         get() = paletteFor(choice)
@@ -52,11 +55,36 @@ object JianjiThemeState {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         choice = JianjiThemeChoice.entries.firstOrNull { it.name == prefs.getString(KEY, null) } ?: JianjiThemeChoice.NEUTRAL
         prefs.getInt(CUSTOM_KEY, 0).takeIf { it != 0 }?.let { customAccent = Color(it) }
+        favorites.clear()
+        prefs.getString(FAVORITES_KEY, null)
+            ?.split(',')
+            ?.mapNotNull { it.toIntOrNull() }
+            ?.take(12)
+            ?.forEach { favorites.add(Color(it)) }
     }
 
     fun select(context: Context, choice: JianjiThemeChoice) {
         this.choice = choice
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, choice.name).apply()
+    }
+
+    fun addFavorite(context: Context, color: Color) {
+        val argb = color.toArgb()
+        if (favorites.any { it.toArgb() == argb }) return
+        favorites.add(0, color)
+        while (favorites.size > 12) favorites.removeAt(favorites.lastIndex)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(FAVORITES_KEY, favorites.joinToString(",") { it.toArgb().toString() })
+            .apply()
+    }
+
+    fun selectFavorite(context: Context, color: Color) {
+        customAccent = color
+        choice = JianjiThemeChoice.FAVORITES
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY, JianjiThemeChoice.FAVORITES.name)
+            .putInt(CUSTOM_KEY, color.toArgb())
+            .apply()
     }
 
     fun selectCustom(context: Context, color: Color) {

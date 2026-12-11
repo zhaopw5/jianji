@@ -432,6 +432,10 @@
     <string name="custom_theme_title">自定义主题颜色</string>
     <string name="custom_theme_random">随机颜色</string>
     <string name="custom_theme_apply">使用此颜色</string>
+    <string name="custom_theme_favorite">收藏此颜色</string>
+    <string name="custom_theme_favorited">已收藏</string>
+    <string name="favorite_colors_title">收藏的颜色</string>
+    <string name="favorite_colors_empty">还没有收藏的颜色。先在自定义里调好颜色，再点“收藏此颜色”。</string>
     <string name="custom_theme_custom">自定义</string>
     <string name="backup_preparing_share">正在准备分享文件…</string>
     <string name="backup_encrypted_share">加密记录不能通过普通分享导出</string>
@@ -540,6 +544,8 @@
     <string name="rec_reason_logs_failed">日志或引用读取失败</string>
     <string name="rec_reason_password_storage">请检查密码与存储空间</string>
     <string name="theme_neutral">灰白</string>
+    <string name="theme_black">黑色</string>
+    <string name="theme_favorites">收藏</string>
     <string name="theme_pine">松绿</string>
     <string name="theme_warm">暖纸</string>
     <string name="theme_mist">雾蓝</string>

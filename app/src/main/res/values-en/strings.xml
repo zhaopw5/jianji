@@ -432,6 +432,10 @@
     <string name="custom_theme_title">Custom theme color</string>
     <string name="custom_theme_random">Random color</string>
     <string name="custom_theme_apply">Use this color</string>
+    <string name="custom_theme_favorite">Favorite this color</string>
+    <string name="custom_theme_favorited">Saved to favorites</string>
+    <string name="favorite_colors_title">Favorite colors</string>
+    <string name="favorite_colors_empty">No favorite colors yet. Tune a color in Custom, then tap “Favorite this color”.</string>
     <string name="custom_theme_custom">Custom</string>
     <string name="backup_preparing_share">Preparing file to share…</string>
     <string name="backup_encrypted_share">Encrypted records cannot be exported through normal sharing</string>
@@ -540,6 +544,8 @@
     <string name="rec_reason_logs_failed">could not read the log or references</string>
     <string name="rec_reason_password_storage">check the password and storage</string>
     <string name="theme_neutral">Gray</string>
+    <string name="theme_black">Black</string>
+    <string name="theme_favorites">Favorites</string>
     <string name="theme_pine">Pine</string>
     <string name="theme_warm">Warm paper</string>
     <string name="theme_mist">Mist blue</string>

@@ -24,7 +24,7 @@ class ThemeSelectionTest {
             assertEquals(JianjiThemeChoice.WARM, JianjiThemeState.choice)
             JianjiThemeState.load(context)
             assertEquals(JianjiThemeChoice.WARM, JianjiThemeState.choice)
-            assertTrue(JianjiThemeChoice.entries.filter { it.preset != null }.map { it.preset!!.paper }.distinct().size == 5)
+            assertTrue(JianjiThemeChoice.entries.filter { it.preset != null }.map { it.preset!!.paper }.distinct().size == 4)
             assertEquals(6, JianjiThemeChoice.entries.size)
         } finally {
             JianjiThemeState.select(context, JianjiThemeChoice.PINE)
