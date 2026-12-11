@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import com.zpw.jianji.R
 import android.content.ClipData
@@ -40,6 +42,7 @@ import java.util.Locale
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.focus.onFocusChanged
 import com.zpw.jianji.feature.settings.BackupViewModel
@@ -281,6 +284,15 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                     }
                 }
                 TextButton(onClick = state::addDivider, enabled = !state.busy, contentPadding = PaddingValues(horizontal = 6.dp)) { Text(stringResource(R.string.editor_divider)) }
+                val strikeDescription = stringResource(R.string.editor_strike)
+                TextButton(
+                    onClick = state::toggleTextStrikethrough,
+                    enabled = !state.busy,
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    modifier = Modifier.background(if (state.typingStrike) Mist else Color.Transparent, RoundedCornerShape(8.dp)).semantics { contentDescription = strikeDescription }
+                ) {
+                    Text("S", textDecoration = TextDecoration.LineThrough, fontWeight = FontWeight.Bold)
+                }
             }
             }
         }

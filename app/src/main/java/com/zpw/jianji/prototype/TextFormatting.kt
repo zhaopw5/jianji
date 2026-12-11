@@ -22,7 +22,8 @@ data class TextSpan(
     val end: Int,
     val bold: Boolean = false,
     val highlight: Boolean = false,
-    val color: String? = null
+    val color: String? = null,
+    val strikethrough: Boolean = false
 ) {
     init { require(start in 0..end) }
 }
@@ -67,7 +68,8 @@ fun DocumentBlock.Text.annotated(): AnnotatedString = buildAnnotatedString {
             SpanStyle(
                 fontWeight = if (span.bold) FontWeight.Bold else null,
                 background = if (span.highlight) androidx.compose.ui.graphics.Color(0xFFFFF3B0) else androidx.compose.ui.graphics.Color.Transparent,
-                color = spanColor(span.color) ?: androidx.compose.ui.graphics.Color.Unspecified
+                color = spanColor(span.color) ?: androidx.compose.ui.graphics.Color.Unspecified,
+                textDecoration = if (span.strikethrough) androidx.compose.ui.text.style.TextDecoration.LineThrough else null
             ),
             span.start,
             span.end
@@ -86,6 +88,7 @@ fun DocumentBlock.Text.visualTransformation(): androidx.compose.ui.text.input.Vi
                         fontWeight = if (span.bold) FontWeight.Bold else null,
                         background = if (span.highlight) androidx.compose.ui.graphics.Color(0xFFFFF3B0) else androidx.compose.ui.graphics.Color.Transparent,
                         color = spanColor(span.color) ?: androidx.compose.ui.graphics.Color.Unspecified,
+                        textDecoration = if (span.strikethrough) androidx.compose.ui.text.style.TextDecoration.LineThrough else null,
                         fontSize = if (style == TextBlockStyle.HEADING) androidx.compose.ui.unit.TextUnit.Unspecified else androidx.compose.ui.unit.TextUnit.Unspecified,
                         fontStyle = if (style == TextBlockStyle.QUOTE) androidx.compose.ui.text.font.FontStyle.Italic else null
                     ),
@@ -124,6 +127,16 @@ fun List<TextSpan>.rangeFullyFormatted(start: Int, end: Int, bold: Boolean = fal
     return true
 }
 
+fun List<TextSpan>.rangeFullyStruck(start: Int, end: Int): Boolean {
+    if (start >= end) return false
+    var position = start
+    while (position < end) {
+        val span = firstOrNull { it.start <= position && it.end > position && it.strikethrough } ?: return false
+        position = minOf(span.end, end)
+    }
+    return true
+}
+
 /** Set bold/highlight to true for a range without toggling it off; used for typing styles. */
 fun List<TextSpan>.applySpanAttributes(
     start: Int,
@@ -132,7 +145,8 @@ fun List<TextSpan>.applySpanAttributes(
     bold: Boolean? = null,
     highlight: Boolean? = null,
     color: String? = null,
-    clearColor: Boolean = false
+    clearColor: Boolean = false,
+    strikethrough: Boolean? = null
 ): List<TextSpan> {
     if (start >= end || textLength <= 0) return this
     val from = start.coerceIn(0, textLength)
@@ -156,18 +170,20 @@ fun List<TextSpan>.applySpanAttributes(
                     else -> covering.firstNotNullOfOrNull { it.color }
                 }
             } else covering.firstNotNullOfOrNull { it.color },
+            strikethrough = if (selected && strikethrough == true) true else covering.any { it.strikethrough },
             selected = selected
         )
     }
     val rebuilt = segments.mapNotNull { segment ->
-        if (!segment.bold && !segment.highlight && segment.color == null) null
-        else TextSpan(segment.start, segment.end, segment.bold, segment.highlight, segment.color)
+        if (!segment.bold && !segment.highlight && segment.color == null && !segment.strikethrough) null
+        else TextSpan(segment.start, segment.end, segment.bold, segment.highlight, segment.color, segment.strikethrough)
     }
     val merged = mutableListOf<TextSpan>()
     rebuilt.forEach { span ->
         val previous = merged.lastOrNull()
         if (previous != null && previous.end == span.start && previous.bold == span.bold &&
-            previous.highlight == span.highlight && previous.color == span.color) {
+            previous.highlight == span.highlight && previous.color == span.color &&
+            previous.strikethrough == span.strikethrough) {
             merged[merged.lastIndex] = previous.copy(end = span.end)
         } else merged.add(span)
     }
@@ -192,29 +208,35 @@ fun List<TextSpan>.applyTextColor(start: Int, end: Int, textLength: Int, color: 
             bold = covering.any { it.bold },
             highlight = covering.any { it.highlight },
             color = if (selected) color else covering.firstNotNullOfOrNull { it.color },
+            strikethrough = covering.any { it.strikethrough },
             selected = selected
         )
     }
     val rebuilt = segments.mapNotNull { segment ->
-        if (!segment.bold && !segment.highlight && segment.color == null) null
-        else TextSpan(segment.start, segment.end, segment.bold, segment.highlight, segment.color)
+        if (!segment.bold && !segment.highlight && segment.color == null && !segment.strikethrough) null
+        else TextSpan(segment.start, segment.end, segment.bold, segment.highlight, segment.color, segment.strikethrough)
     }
     val merged = mutableListOf<TextSpan>()
     rebuilt.forEach { span ->
         val previous = merged.lastOrNull()
         if (previous != null && previous.end == span.start && previous.bold == span.bold &&
-            previous.highlight == span.highlight && previous.color == span.color) {
+            previous.highlight == span.highlight && previous.color == span.color &&
+            previous.strikethrough == span.strikethrough) {
             merged[merged.lastIndex] = previous.copy(end = span.end)
         } else merged.add(span)
     }
     return merged
 }
 
+fun List<TextSpan>.toggleStrikethrough(start: Int, end: Int, textLength: Int): List<TextSpan> =
+    toggleSpan(start, end, textLength, boldToggle = false, strikeToggle = true)
+
 private fun List<TextSpan>.toggleSpan(
     start: Int,
     end: Int,
     textLength: Int,
-    boldToggle: Boolean
+    boldToggle: Boolean,
+    strikeToggle: Boolean = false
 ): List<TextSpan> {
     if (start >= end || textLength <= 0) return this
     val from = start.coerceIn(0, textLength)
@@ -228,24 +250,29 @@ private fun List<TextSpan>.toggleSpan(
         val oldBold = covering.any { it.bold }
         val oldHighlight = covering.any { it.highlight }
         val oldColor = covering.firstNotNullOfOrNull { it.color }
+        val oldStrike = covering.any { it.strikethrough }
         val selected = a >= from && b <= to
-        Segment(a, b, oldBold, oldHighlight, oldColor, selected)
+        Segment(a, b, oldBold, oldHighlight, oldColor, oldStrike, selected)
     }
     val selectionBold = segments.filter { it.selected }.all { it.bold }
     val selectionHighlight = segments.filter { it.selected }.all { it.highlight }
+    val selectionStrike = segments.filter { it.selected }.all { it.strikethrough }
     val targetBold = if (boldToggle) !selectionBold else selectionBold
     val targetHighlight = if (boldToggle) selectionHighlight else !selectionHighlight
+    val targetStrike = if (strikeToggle) !selectionStrike else selectionStrike
     val rebuilt = segments.mapNotNull { segment ->
         val bold = if (segment.selected && boldToggle) targetBold else segment.bold
-        val highlight = if (segment.selected && !boldToggle) targetHighlight else segment.highlight
-        if (!bold && !highlight && segment.color == null) null
-        else TextSpan(segment.start, segment.end, bold, highlight, segment.color)
+        val highlight = if (segment.selected && !boldToggle && !strikeToggle) targetHighlight else segment.highlight
+        val strike = if (segment.selected && strikeToggle) targetStrike else segment.strikethrough
+        if (!bold && !highlight && segment.color == null && !strike) null
+        else TextSpan(segment.start, segment.end, bold, highlight, segment.color, strike)
     }
     val merged = mutableListOf<TextSpan>()
     rebuilt.forEach { span ->
         val previous = merged.lastOrNull()
         if (previous != null && previous.end == span.start && previous.bold == span.bold &&
-            previous.highlight == span.highlight && previous.color == span.color) {
+            previous.highlight == span.highlight && previous.color == span.color &&
+            previous.strikethrough == span.strikethrough) {
             merged[merged.lastIndex] = previous.copy(end = span.end)
         } else merged.add(span)
     }
@@ -258,6 +285,7 @@ private data class Segment(
     val bold: Boolean,
     val highlight: Boolean,
     val color: String?,
+    val strikethrough: Boolean,
     val selected: Boolean
 )
 
@@ -285,12 +313,13 @@ object TextBlockCodec {
             block.spans.forEach { span ->
                 put(JSONObject().put("start", span.start).put("end", span.end)
                     .put("bold", span.bold).put("highlight", span.highlight)
-                    .put("color", span.color ?: JSONObject.NULL))
+                    .put("color", span.color ?: JSONObject.NULL)
+                    .put("strikethrough", span.strikethrough))
             }
         }
         val raw = JSONObject()
             .put("kind", "text")
-            .put("version", 2)
+            .put("version", 3)
             .put("style", block.style.name)
             .put("spans", spans)
             .toString()
@@ -315,7 +344,7 @@ object TextBlockCodec {
                 throw ChecklistFormatException("文字格式类型无效")
             }
             val version = root.values.getValue("version").requireNumber("文字格式版本").raw
-            if (version != "1" && version != "2") {
+            if (version != "1" && version != "2" && version != "3") {
                 throw ChecklistFormatException("不支持的文字格式版本")
             }
             val styleName = root.values.getValue("style").requireString("文字样式")
@@ -325,8 +354,11 @@ object TextBlockCodec {
             if (spansJson.values.size > MAX_SPANS) throw ChecklistFormatException("文字格式片段过多")
             val spans = spansJson.values.map { value ->
                 val item = value.requireObject("文字格式片段")
-                val expected = if (version == "2") setOf("start", "end", "bold", "highlight", "color")
-                else setOf("start", "end", "bold", "highlight")
+                val expected = when (version) {
+                    "3" -> setOf("start", "end", "bold", "highlight", "color", "strikethrough")
+                    "2" -> setOf("start", "end", "bold", "highlight", "color")
+                    else -> setOf("start", "end", "bold", "highlight")
+                }
                 if (item.values.keys != expected) {
                     throw ChecklistFormatException("文字格式字段不完整或包含未知字段")
                 }
@@ -334,12 +366,13 @@ object TextBlockCodec {
                     ?: throw ChecklistFormatException("格式起点无效")
                 val end = item.values.getValue("end").requireNumber("格式终点").raw.toIntOrNull()
                     ?: throw ChecklistFormatException("格式终点无效")
-                val colorValue = if (version == "2") item.values.getValue("color") else com.zpw.jianji.core.checklist.JsonValue.Null
+                val colorValue = if (version == "2" || version == "3") item.values.getValue("color") else com.zpw.jianji.core.checklist.JsonValue.Null
                 val span = TextSpan(start, end,
                     bold = item.values.getValue("bold").requireBoolean("加粗"),
                     highlight = item.values.getValue("highlight").requireBoolean("高亮"),
                     color = if (colorValue is com.zpw.jianji.core.checklist.JsonValue.Null) null
-                    else colorValue.requireString("文字颜色"))
+                    else colorValue.requireString("文字颜色"),
+                    strikethrough = if (version == "3") item.values.getValue("strikethrough").requireBoolean("删除线") else false)
                 requireSafeSpan(span, text.length)
                 span
             }.sortedBy { it.start }

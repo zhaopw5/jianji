@@ -42,6 +42,26 @@ class RichTextTest {
         assertTrue(inherited.any { it.start <= 1 && it.end >= 3 && it.color == red })
     }
 
+    @Test fun strikethroughTogglesAndRoundTrips() {
+        val spans = emptyList<TextSpan>().toggleStrikethrough(0, 3, 10)
+        assertEquals(listOf(TextSpan(0, 3, strikethrough = true)), spans)
+        val removed = spans.toggleStrikethrough(0, 3, 10)
+        assertTrue(removed.isEmpty())
+
+        val block = DocumentBlock.Text("abc", spans = spans)
+        val decoded = TextBlockCodec.decode(TextBlockCodec.encode(block), block.id, block.text)
+        assertEquals(spans, decoded.spans)
+        val annotated = block.annotated()
+        assertEquals(androidx.compose.ui.text.style.TextDecoration.LineThrough, annotated.spanStyles.single().item.textDecoration)
+    }
+
+    @Test fun strikethroughPreservesBoldAndColor() {
+        val base = listOf(TextSpan(0, 5, bold = true, color = "#C0392B"))
+        val struck = base.toggleStrikethrough(1, 4, 10)
+        assertTrue(struck.all { it.bold && it.color == "#C0392B" })
+        assertTrue(struck.any { it.strikethrough && it.start <= 1 && it.end >= 4 })
+    }
+
     @Test fun formattedTextRoundTripsThroughRepository() = runBlocking {
         val name = "rich-${UUID.randomUUID()}.db"
         val db = Room.databaseBuilder(context, JianjiDatabase::class.java, name).allowMainThreadQueries().build()
@@ -145,7 +165,7 @@ class RichTextTest {
         val valid = TextBlockCodec.encode(DocumentBlock.Text(text, spans = listOf(TextSpan(0, 1, bold = true))))
         fun rejected(raw: String) { try { TextBlockCodec.decode(raw, "id", text); fail("非法格式必须拒绝：$raw") } catch (_: Exception) { } }
         rejected(valid.replace("\"kind\":\"text\"", "\"kind\":\"text\",\"kind\":\"text\""))
-        rejected(valid.replace("\"version\":2", "\"version\":2,\"version\":2"))
+        rejected(valid.replace("\"version\":3", "\"version\":3,\"version\":3"))
         rejected(valid.replace("\"start\":0", "\"start\":\"0\""))
         rejected(valid.replace("\"bold\":true", "\"bold\":1"))
         rejected(valid.replace("\"color\":null", "\"color\":123"))

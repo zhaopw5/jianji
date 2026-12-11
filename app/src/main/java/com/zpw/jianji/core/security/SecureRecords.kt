@@ -68,7 +68,8 @@ class SecureRecords(private val context: Context, private val repository: Record
         try { check(String(bytes, Charsets.UTF_8) == markerText) } finally { bytes.fill(0) }
     }
     private fun documentVersion(record: PreviewEntry): Int =
-        if (record.document().filterIsInstance<DocumentBlock.Text>().any { block -> block.spans.any { it.color != null } }) 4
+        if (record.document().filterIsInstance<DocumentBlock.Text>().any { block -> block.spans.any { it.strikethrough } }) 5
+        else if (record.document().filterIsInstance<DocumentBlock.Text>().any { block -> block.spans.any { it.color != null } }) 4
         else if (record.document().filterIsInstance<DocumentBlock.Text>().any { it.hasFormatting() }) 3
         else if (record.document().any { it is DocumentBlock.Checklist }) 2 else 1
     private fun document(record: PreviewEntry, version: Int = documentVersion(record)): ByteArray = JSONObject().put("title", record.title).put("blocks", JSONArray().apply {
@@ -83,6 +84,7 @@ class SecureRecords(private val context: Context, private val repository: Record
                                 val item = JSONObject().put("start", span.start).put("end", span.end)
                                     .put("bold", span.bold).put("highlight", span.highlight)
                                 if (version >= 4) item.put("color", span.color ?: JSONObject.NULL)
+                                if (version >= 5) item.put("strikethrough", span.strikethrough)
                                 put(item)
                             }
                         })
@@ -179,12 +181,16 @@ class SecureRecords(private val context: Context, private val repository: Record
                             val spans = rich.getJSONArray("spans")
                             val ranges = (0 until spans.length()).map { index ->
                                 val span = spans.getJSONObject(index)
-                                val expected = if (payload.version >= 4) setOf("start", "end", "bold", "highlight", "color")
-                                else setOf("start", "end", "bold", "highlight")
+                                val expected = when {
+                                    payload.version >= 5 -> setOf("start", "end", "bold", "highlight", "color", "strikethrough")
+                                    payload.version >= 4 -> setOf("start", "end", "bold", "highlight", "color")
+                                    else -> setOf("start", "end", "bold", "highlight")
+                                }
                                 require(span.keys().asSequence().toSet() == expected)
                                 val range = TextSpan(
                                     span.getInt("start"), span.getInt("end"), span.getBoolean("bold"), span.getBoolean("highlight"),
-                                    color = if (payload.version >= 4) span.optString("color").takeIf { it.isNotBlank() && it != "null" } else null
+                                    color = if (payload.version >= 4) span.optString("color").takeIf { it.isNotBlank() && it != "null" } else null,
+                                    strikethrough = payload.version >= 5 && span.optBoolean("strikethrough", false)
                                 )
                                 require(range.end <= text.length) { "文本格式越界" }
                                 range

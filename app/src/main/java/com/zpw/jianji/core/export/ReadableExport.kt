@@ -68,6 +68,7 @@ object ReadableExport {
                     var part = escape(block.text.substring(start, end))
                     if (span.highlight) part = "<mark>$part</mark>"
                     if (span.bold) part = "<strong>$part</strong>"
+                    if (span.strikethrough) part = "<s>$part</s>"
                     if (span.color != null) part = "<span style=\"color:${span.color}\">$part</span>"
                     append(part)
                 }
