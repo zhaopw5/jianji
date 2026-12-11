@@ -20,6 +20,7 @@ import com.zpw.jianji.ui.Pine
 @Composable
 fun NotePolishPreviewDialog(
     note: PolishedNote,
+    mode: String = "polish",
     onCancel: () -> Unit,
     onSave: (title: String, body: String) -> Unit
 ) {
@@ -31,8 +32,13 @@ fun NotePolishPreviewDialog(
                 Modifier.fillMaxWidth().fillMaxHeight(0.9f).verticalScroll(rememberScrollState()).padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(stringResource(R.string.ai_polish_preview_title), style = MaterialTheme.typography.titleLarge)
-                Text(stringResource(R.string.ai_polish_preview_hint), color = Muted, style = MaterialTheme.typography.bodySmall)
+                val condense = mode == "condense"
+                Text(stringResource(if (condense) R.string.ai_condense_preview_title else R.string.ai_polish_preview_title), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    stringResource(if (condense) R.string.ai_condense_preview_hint else R.string.ai_polish_preview_hint),
+                    color = Muted,
+                    style = MaterialTheme.typography.bodySmall
+                )
                 Text(stringResource(R.string.ai_polish_title_label), style = MaterialTheme.typography.labelMedium, color = Muted)
                 BasicTextField(
                     value = title,
@@ -56,7 +62,7 @@ fun NotePolishPreviewDialog(
                     TextButton(
                         onClick = { onSave(title, body) },
                         enabled = body.isNotBlank()
-                    ) { Text(stringResource(R.string.ai_polish_save)) }
+                    ) { Text(stringResource(if (mode == "condense") R.string.ai_condense_save else R.string.ai_polish_save)) }
                 }
             }
         }

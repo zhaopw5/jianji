@@ -32,6 +32,19 @@ class NotePolishServiceTest {
 
     private fun service() = NotePolishService(AiClient(allowHttpForTests = true), allowHttpForTests = true)
 
+    @Test fun condenseUsesCondenseTaskAndReturnsShorterBody() = runBlocking {
+        MockWebServer().use { server ->
+            val condensed = """{"title":"周末安排","body":"买牛奶；周末读论文。"}"""
+            server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody(condensed)))
+            val result = service().condense(saved(server), entry(), consentConfirmed = true)
+            assertTrue(result is PolishResult.Success)
+            assertEquals("买牛奶；周末读论文。", (result as PolishResult.Success).note.body)
+            val body = server.takeRequest().body.readUtf8()
+            assertTrue(body.contains("condense_note"))
+            assertTrue(body.contains("笔记精简器"))
+        }
+    }
+
     @Test fun returnsPolishedTitleAndBodyAndSendsOnlyBodyText() = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setHeader("Content-Type", "application/json").setBody(chatBody(contractJson)))

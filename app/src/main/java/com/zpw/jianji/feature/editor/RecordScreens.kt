@@ -209,7 +209,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                 TextButton(onClick = ai::cancelOrganize) { Text(stringResource(R.string.editor_cancel_ai)) }
             }
             if (ai.polishBusy) {
-                InfoNote(stringResource(R.string.editor_ai_polishing))
+                InfoNote(stringResource(if (ai.noteTransformMode == "condense") R.string.editor_ai_condensing else R.string.editor_ai_polishing))
                 TextButton(onClick = ai::cancelPolish) { Text(stringResource(R.string.editor_cancel_ai)) }
             }
             ai.organizeError?.let { InfoNote(it); TextButton(onClick = ai::clearOrganize) { Text(stringResource(R.string.dialog_ok)) } }
@@ -338,7 +338,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
         onDismissRequest = { aiChoice = false },
         title = { Text(stringResource(R.string.editor_ai_choice_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(stringResource(R.string.editor_ai_choice_hint), color = Muted)
                 OutlinedButton(onClick = {
                     aiMode = "polish"; aiChoice = false; aiConsent = true
@@ -346,6 +346,14 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
                         Text(stringResource(R.string.editor_ai_choice_polish))
                         Text(stringResource(R.string.editor_ai_choice_polish_desc), style = MaterialTheme.typography.bodySmall, color = Muted)
+                    }
+                }
+                OutlinedButton(onClick = {
+                    aiMode = "condense"; aiChoice = false; aiConsent = true
+                }, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
+                        Text(stringResource(R.string.editor_ai_choice_condense))
+                        Text(stringResource(R.string.editor_ai_choice_condense_desc), style = MaterialTheme.typography.bodySmall, color = Muted)
                     }
                 }
                 OutlinedButton(onClick = {
@@ -364,7 +372,14 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
         onDismissRequest = { aiConsent = false },
         title = { Text(stringResource(R.string.editor_ai_confirm_title)) },
         text = {
-            Text(stringResource(if (aiMode == "polish") R.string.editor_ai_consent_polish_text else R.string.editor_ai_confirm_text, destination ?: stringResource(R.string.editor_ai_confirm_unknown)))
+            Text(stringResource(
+                when (aiMode) {
+                    "condense" -> R.string.editor_ai_consent_condense_text
+                    "polish" -> R.string.editor_ai_consent_polish_text
+                    else -> R.string.editor_ai_confirm_text
+                },
+                destination ?: stringResource(R.string.editor_ai_confirm_unknown)
+            ))
         },
         confirmButton = {
             TextButton(onClick = {
@@ -375,7 +390,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                         aiNotice = context.getString(R.string.editor_ai_draft_failed)
                         return@launch
                     }
-                    val consent = if (aiMode == "polish") ai.createPolishConsentSnapshot(draft) else ai.createConsentSnapshot(draft)
+                    val consent = if (aiMode == "polish" || aiMode == "condense") ai.createPolishConsentSnapshot(draft) else ai.createConsentSnapshot(draft)
                     if (consent == null) {
                         aiNotice = context.getString(R.string.editor_ai_need_config_short)
                         return@launch
@@ -387,7 +402,11 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                         return@launch
                     }
                     aiConsentSnapshot = consent
-                    if (aiMode == "polish") ai.polish(consent) else ai.organize(consent)
+                    when (aiMode) {
+                        "polish" -> ai.polish(consent)
+                        "condense" -> ai.condense(consent)
+                        else -> ai.organize(consent)
+                    }
                 }
             }) { Text(stringResource(R.string.editor_ai_confirm_send)) }
         },
@@ -397,11 +416,12 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
         val snapshot = aiConsentSnapshot
         NotePolishPreviewDialog(
             note = note,
+            mode = ai.noteTransformMode,
             onCancel = { ai.clearPolish(); aiConsentSnapshot = null },
             onSave = { title, body ->
                 scope.launch {
                     if (snapshot == null) {
-                        aiNotice = context.getString(R.string.ai_polish_stale)
+                        aiNotice = context.getString(if (ai.noteTransformMode == "condense") R.string.ai_condense_stale else R.string.ai_polish_stale)
                         return@launch
                     }
                     val saved = state.applyPolishedNote(
@@ -412,9 +432,10 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                         body = body
                     )
                     if (saved) {
-                        ai.clearPolish(); aiConsentSnapshot = null; aiNotice = context.getString(R.string.ai_polish_saved)
+                        ai.clearPolish(); aiConsentSnapshot = null
+                        aiNotice = context.getString(if (ai.noteTransformMode == "condense") R.string.ai_condense_saved else R.string.ai_polish_saved)
                     } else {
-                        aiNotice = context.getString(R.string.ai_polish_failed)
+                        aiNotice = context.getString(if (ai.noteTransformMode == "condense") R.string.ai_condense_failed else R.string.ai_polish_failed)
                     }
                 }
             }

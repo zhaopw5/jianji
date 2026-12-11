@@ -174,6 +174,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
     val polishBusy: Boolean get() = polishState.busy
     val polishPreview: PolishedNote? get() = polishState.preview
     val polishError: String? get() = polishState.error
+    var noteTransformMode by mutableStateOf("polish")
+        private set
     private var polishJob: Job? = null
     private var pendingPolishConfig: SavedConnection? = null
     val attachedRecords = mutableStateListOf<AiRecordContext>()
@@ -436,6 +438,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
 
     fun polish(consent: AiOrganizeConsent, timeoutMs: Long = 60_000) {
         if (polishBusy) return
+        noteTransformMode = "polish"
         val config = saved ?: run {
             polishState.reportError(app.localizedString(R.string.editor_ai_need_config_short))
             return
@@ -475,6 +478,43 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
         polishJob?.cancel()
         polishJob = null
         pendingPolishConfig = null
+    }
+
+    fun condense(consent: AiOrganizeConsent, timeoutMs: Long = 60_000) {
+        if (polishBusy) return
+        noteTransformMode = "condense"
+        val config = saved ?: run {
+            polishState.reportError(app.localizedString(R.string.editor_ai_need_config_short))
+            return
+        }
+        val pending = pendingPolishConfig
+        if (organizeConfigChanged(config, pending) || config.connection != consent.connection) {
+            pendingPolishConfig = null
+            polishState.reportError(app.localizedString(R.string.ai_status_config_changed))
+            return
+        }
+        val token = polishState.begin()
+        polishJob = viewModelScope.launch {
+            try {
+                val entry = PreviewEntry(
+                    id = consent.entryId,
+                    date = null,
+                    title = consent.title,
+                    blocks = listOf(com.zpw.jianji.prototype.DocumentBlock.Text(consent.sourceText)),
+                    revision = consent.revision
+                )
+                when (val result = polishService.condense(config, entry, consentConfirmed = true, timeoutMs = timeoutMs)) {
+                    is PolishResult.Success -> polishState.complete(token, result.note)
+                    is PolishResult.Failure -> polishState.fail(token, result.message)
+                }
+            } catch (_: CancellationException) {
+                polishState.fail(token, app.localizedString(R.string.ai_status_organize_cancelled))
+            } catch (_: Exception) {
+                polishState.fail(token, app.localizedString(R.string.ai_status_organize_failed))
+            } finally {
+                polishState.finish(token)
+            }
+        }
     }
 
     fun clearPolish() {
