@@ -24,6 +24,7 @@ Jianji is a personal Android notebook built with Kotlin and Jetpack Compose. It 
 - Complete JSON backup/restore with conflict preview, recovery point and readable ZIP/TXT export
 - Batch export of selected records as merged or per-record JSON/TXT
 - AI chat; AI organize can turn a quick note into a clearer note or a grouped checklist, with preview confirmation
+- In AI chat you can explicitly select unencrypted quick notes or diaries as context; encrypted records are never selectable
 - Model discovery: after entering a server URL, search the OpenAI-compatible model list without typing an ID
 - Six light themes, including gray-white and a custom color picker
 - Read-only home-screen widget for pending checklist items
@@ -100,6 +101,7 @@ The debug keystore is in `.tools/android-user/debug.keystore`. Keep it for upgra
 - 完整 JSON 备份恢复、冲突预览、恢复点和可读 ZIP/TXT 导出
 - 多选批量导出，可合并或逐条导出 JSON/TXT
 - AI 聊天；AI 整理可选择“整理成清晰笔记”或“整理成待办清单”，都会先预览确认
+- AI 聊天可以明确选择未加密的随手记或日记作为上下文；加密记录始终不可选
 - 模型发现：填写服务地址后可搜索/筛选模型 ID，也可不填 Key 尝试匿名模型列表
 - 6 套浅色主题，含灰白原色和自定义调色盘
 - 只读桌面小组件，显示未完成待办

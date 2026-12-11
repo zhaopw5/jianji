@@ -19,8 +19,9 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun AiScreen(ai: AiViewModel, onBack: () -> Unit, onConfig: () -> Unit, onHistory: () -> Unit) {
+fun AiScreen(ai: AiViewModel, state: com.zpw.jianji.feature.editor.RecordState, onBack: () -> Unit, onConfig: () -> Unit, onHistory: () -> Unit) {
     var confirmNew by remember { mutableStateOf(false) }
+    var recordPickerOpen by remember { mutableStateOf(false) }
     val scroll = rememberScrollState()
     LaunchedEffect(ai.current.id, ai.current.turns.size, ai.busy, ai.chatStatus) {
         // A completed reply is shown at once; keep its start and status reachable from the composer.
@@ -32,6 +33,13 @@ fun AiScreen(ai: AiViewModel, onBack: () -> Unit, onConfig: () -> Unit, onHistor
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = onHistory, enabled = !ai.busy) { Text(stringResource(R.string.ai_history)) }
             TextButton(onClick = { if (ai.prompt.isNotBlank()) confirmNew = true else ai.newChat() }, enabled = !ai.busy) { Text(stringResource(R.string.ai_new_chat)) }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { recordPickerOpen = true }, enabled = !ai.busy) { Text(stringResource(R.string.ai_records_button)) }
+            if (ai.attachedRecords.isNotEmpty()) {
+                Text(stringResource(R.string.ai_records_selected, ai.attachedRecords.size), style = MaterialTheme.typography.bodySmall, color = Muted)
+                TextButton(onClick = ai::clearAttachedRecords, enabled = !ai.busy) { Text(stringResource(R.string.ai_records_clear)) }
+            }
         }
         HorizontalDivider(color = Line)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -67,6 +75,13 @@ fun AiScreen(ai: AiViewModel, onBack: () -> Unit, onConfig: () -> Unit, onHistor
         text = { Text(stringResource(R.string.ai_new_chat_text)) },
         confirmButton = { TextButton(onClick = { confirmNew = false; ai.newChat() }) { Text(stringResource(R.string.ai_new_chat_action)) } },
         dismissButton = { TextButton(onClick = { confirmNew = false }) { Text(stringResource(R.string.common_cancel)) } })
+    if (recordPickerOpen) {
+        AiRecordPickerDialog(
+            state = state,
+            onDismiss = { recordPickerOpen = false },
+            onAttach = { ai.setAttachedRecords(it) }
+        )
+    }
 }
 
 @Composable

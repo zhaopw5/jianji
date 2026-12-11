@@ -163,7 +163,7 @@
     <string name="privacy_no_recovery_title">Passwords cannot be recovered</string>
     <string name="privacy_no_recovery_text">A forgotten password cannot be recovered. Keep it safe; Jianji provides no password recovery.</string>
     <string name="privacy_ai_title">You decide what AI can read</string>
-    <string name="privacy_ai_text">Diaries and notes are authorized separately, with the destination and source stated before sending. Encrypted records are always excluded from AI retrieval. Current AI only sends chat you type; it does not read records.</string>
+    <string name="privacy_ai_text">Diaries and notes are authorized separately, with the destination and source stated before sending. Encrypted records are always excluded from AI retrieval. Current AI only sends chat you type by default; when you explicitly select records in the chat screen, their unencrypted text is sent with that request.</string>
     <string name="privacy_boundary_title">Boundaries</string>
     <string name="privacy_boundary_text">Normal records remain plaintext; only records you encrypt are protected. Old exports are not encrypted automatically. Imported records require their original password; if a record uses a different password, unlock it and choose “Use current unified password” before batch changing passwords. An unlocked record can authorize a one-time plaintext TXT export; authorization expires after one export and the file cannot be recalled once it leaves the app.</string>
     <string name="trash_title">Trash</string>
@@ -267,7 +267,18 @@
     <string name="ai_empty_title">Leave a little space,\nand talk with yourself.</string>
     <string name="ai_empty_hint">Connect the model you choose and start with a question.</string>
     <string name="ai_not_configured">AI is not configured. Add a server URL, model and key first.</string>
-    <string name="ai_send_to">Sending to: %1$s\nOnly this chat is sent; diaries and notes are never read.</string>
+    <string name="ai_send_to">Sending to: %1$s\nOnly this chat and the records you explicitly selected are sent; unselected records are never read.</string>
+    <string name="ai_records_button">Read records</string>
+    <string name="ai_records_selected">%1$d selected</string>
+    <string name="ai_records_clear">Clear</string>
+    <string name="ai_records_title">Select records to read</string>
+    <string name="ai_records_hint">Only unencrypted quick notes and diaries are listed; selected text is sent to the current service with this chat.</string>
+    <string name="ai_records_consent">I confirm sending the selected record text.</string>
+    <string name="ai_records_empty">No unencrypted records are available.</string>
+    <string name="ai_records_limit">Up to %1$d records and 20,000 characters total.</string>
+    <string name="ai_records_apply">Attach to chat</string>
+    <string name="ai_records_too_long">Selected records exceed 20,000 characters. Select fewer.</string>
+    <string name="ai_records_ready">%1$d records attached</string>
     <string name="ai_you">You</string>
     <string name="ai_waiting">Waiting for the model…</string>
     <string name="ai_history_note">Chat history lasts only for this run and is cleared when the process exits.</string>
@@ -310,7 +321,7 @@
     <string name="ai_clear_logs">Clear diagnostic logs</string>
     <string name="ai_clear_connection">Clear saved connection and key</string>
     <string name="ai_record_access">Record access</string>
-    <string name="ai_record_access_text">Only pure chat is supported; diaries and notes are not read. Future record access requires separate consent, and encrypted records are always excluded.</string>
+    <string name="ai_record_access_text">Pure chat does not read records by default. In the chat screen you can explicitly select unencrypted quick notes or diaries to send to AI. Encrypted records are always excluded, and selected text is sent to the current service.</string>
     <string name="ai_clear_logs_title">Clear diagnostic logs?</string>
     <string name="ai_clear_logs_text">Only local diagnostic records are deleted; connections, keys and chats are unaffected.</string>
     <string name="ai_clear_logs_confirm">Clear logs</string>

@@ -163,7 +163,7 @@
     <string name="privacy_no_recovery_title">密码无法找回</string>
     <string name="privacy_no_recovery_text">忘记密码将无法恢复加密记录。请自行妥善保管密码，简记不会提供密码找回入口。</string>
     <string name="privacy_ai_title">由你决定 AI 能读什么</string>
-    <string name="privacy_ai_text">普通日记与随手记将分别授权，发送前说明目的地址与引用来源。加密日记和加密随手记始终排除在 AI 检索之外。当前 AI 仅发送主动输入的聊天，不读取记录。</string>
+    <string name="privacy_ai_text">普通日记与随手记将分别授权，发送前说明目的地址与引用来源。加密日记和加密随手记始终排除在 AI 检索之外。当前 AI 默认只发送主动输入的聊天；你在聊天页明确选择记录时，所选未加密记录正文会随本次请求发送。</string>
     <string name="privacy_boundary_title">使用边界</string>
     <string name="privacy_boundary_text">普通记录仍是明文，只有主动加密的记录受到保护。旧导出文件不会自动加密。导入的记录需原密码；若导入记录使用其他密码，先打开记录解锁并选择“改用当前统一密码”，再批量改密。解锁记录可单次授权导出明文 TXT，授权一次即失效，导出文件离开应用保护范围后无法收回。</string>
     <string name="trash_title">回收站</string>
@@ -267,7 +267,18 @@
     <string name="ai_empty_title">留一点空间，\n和自己聊聊。</string>
     <string name="ai_empty_hint">连接你选择的模型，从一个问题开始。</string>
     <string name="ai_not_configured">尚未配置 AI。请先添加服务地址、模型和密钥。</string>
-    <string name="ai_send_to">发送到：%1$s\n只发送本次聊天，不读取日记或随手记。</string>
+    <string name="ai_send_to">发送到：%1$s\n只发送本次聊天和你明确选择的记录；不会读取未选择的记录。</string>
+    <string name="ai_records_button">读取记录</string>
+    <string name="ai_records_selected">已选 %1$d 条</string>
+    <string name="ai_records_clear">清除</string>
+    <string name="ai_records_title">选择要读取的记录</string>
+    <string name="ai_records_hint">只显示未加密的随手记和日记；所选正文会随本次聊天发送到当前服务。</string>
+    <string name="ai_records_consent">我确认发送所选记录的正文。</string>
+    <string name="ai_records_empty">没有可选择的未加密记录。</string>
+    <string name="ai_records_limit">最多选择 %1$d 条，正文合计不超过 20000 字。</string>
+    <string name="ai_records_apply">附加到聊天</string>
+    <string name="ai_records_too_long">所选记录正文合计超过 20000 字，请减少选择。</string>
+    <string name="ai_records_ready">将附上 %1$d 条记录</string>
     <string name="ai_you">你</string>
     <string name="ai_waiting">正在等待模型回复…</string>
     <string name="ai_history_note">对话历史仅本次运行保留，退出进程后清空。</string>
@@ -310,7 +321,7 @@
     <string name="ai_clear_logs">清除诊断日志</string>
     <string name="ai_clear_connection">清除保存的连接和密钥</string>
     <string name="ai_record_access">记录访问</string>
-    <string name="ai_record_access_text">当前只支持纯聊天，不读取日记或随手记。后续记录访问需单独授权，所有加密记录均排除。</string>
+    <string name="ai_record_access_text">纯聊天默认不读取记录；你可以在聊天页明确选择未加密的随手记或日记发给 AI。加密记录始终排除，所选内容会发送到当前服务。</string>
     <string name="ai_clear_logs_title">清除诊断日志？</string>
     <string name="ai_clear_logs_text">仅删除本机诊断记录，不影响连接、密钥或聊天。</string>
     <string name="ai_clear_logs_confirm">确认清除日志</string>
