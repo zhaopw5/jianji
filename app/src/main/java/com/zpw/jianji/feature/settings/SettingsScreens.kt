@@ -153,7 +153,8 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
         InfoNote(stringResource(R.string.settings_about_text))
     }
     }
-    if (customThemeOpen) CustomThemeDialog(
+    if (customThemeOpen) ColorPickerDialog(
+        title = stringResource(R.string.custom_theme_title),
         initial = JianjiThemeState.customAccent,
         onDismiss = { customThemeOpen = false },
         onApply = { color -> JianjiThemeState.selectCustom(context, color); customThemeOpen = false }
@@ -161,7 +162,7 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
 }
 
 @Composable
-private fun CustomThemeDialog(initial: Color, onDismiss: () -> Unit, onApply: (Color) -> Unit) {
+fun ColorPickerDialog(title: String, initial: Color, onDismiss: () -> Unit, onApply: (Color) -> Unit) {
     val hsv0 = remember { FloatArray(3).also { android.graphics.Color.colorToHSV(initial.toArgb(), it) } }
     var hue by remember { mutableStateOf(hsv0[0]) }
     var saturation by remember { mutableStateOf(hsv0[1]) }
@@ -191,7 +192,7 @@ private fun CustomThemeDialog(initial: Color, onDismiss: () -> Unit, onApply: (C
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(20.dp), color = Paper, tonalElevation = 4.dp) {
             Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(R.string.custom_theme_title), style = MaterialTheme.typography.titleLarge)
+                Text(title, style = MaterialTheme.typography.titleLarge)
                 Canvas(
                     Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(14.dp))
                         .pointerInput(Unit) {

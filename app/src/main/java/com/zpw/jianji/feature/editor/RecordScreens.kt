@@ -41,6 +41,7 @@ import com.zpw.jianji.feature.settings.BackupViewModel
 import com.zpw.jianji.feature.ai.AiViewModel
 import com.zpw.jianji.feature.ai.AiOrganizePreviewDialog
 import com.zpw.jianji.feature.ai.NotePolishPreviewDialog
+import com.zpw.jianji.feature.settings.ColorPickerDialog
 import com.zpw.jianji.feature.checklist.ChecklistReadView
 import com.zpw.jianji.feature.checklist.ChecklistEditor
 import com.zpw.jianji.feature.checklist.ChecklistQueueStatus
@@ -87,6 +88,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
     var aiConsentSnapshot by remember { mutableStateOf<com.zpw.jianji.core.ai.AiOrganizeConsent?>(null) }
     var aiNotice by remember { mutableStateOf<String?>(null) }
     var colorMenu by remember { mutableStateOf(false) }
+    var customColorOpen by remember { mutableStateOf(false) }
     val canOrganize = state.active?.date == null && state.active?.locked != true &&
         state.draftBlocks.none { it is DocumentBlock.Checklist } && !state.busy && !state.imageBusy &&
         !ai.organizeBusy && !ai.polishBusy
@@ -242,6 +244,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                                 onClick = { colorMenu = false; state.toggleTextColor(hex) }
                             )
                         }
+                        DropdownMenuItem(text = { Text(stringResource(R.string.editor_custom_color)) }, onClick = { colorMenu = false; customColorOpen = true })
                         DropdownMenuItem(text = { Text(stringResource(R.string.editor_default_color)) }, onClick = { colorMenu = false; state.toggleTextColor(null) })
                     }
                 }
@@ -251,6 +254,25 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
         }
     }
     val destination = ai.organizeDestination()
+    if (customColorOpen) {
+        val initialColor = state.typingColor?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: Ink
+        ColorPickerDialog(
+            title = stringResource(R.string.editor_color_picker_title),
+            initial = initialColor,
+            onDismiss = { customColorOpen = false },
+            onApply = { color ->
+                customColorOpen = false
+                val hex = String.format(
+                    Locale.US,
+                    "#%02X%02X%02X",
+                    (color.red * 255).toInt(),
+                    (color.green * 255).toInt(),
+                    (color.blue * 255).toInt()
+                )
+                state.toggleTextColor(hex)
+            }
+        )
+    }
     if (aiChoice) AlertDialog(
         onDismissRequest = { aiChoice = false },
         title = { Text(stringResource(R.string.editor_ai_choice_title)) },

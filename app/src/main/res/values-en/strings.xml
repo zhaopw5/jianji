@@ -93,6 +93,8 @@
     <string name="editor_highlight">Highlight</string>
     <string name="editor_color">Text color</string>
     <string name="editor_default_color">Default color</string>
+    <string name="editor_custom_color">Custom color…</string>
+    <string name="editor_color_picker_title">Choose text color</string>
     <string name="editor_divider">Divider</string>
     <string name="reader_edit">Edit</string>
     <string name="reader_more">More</string>
