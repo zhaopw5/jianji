@@ -242,6 +242,7 @@ private fun EntryList(state: RecordState, diary: Boolean, activePage: Boolean) {
 private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit, onTogglePin: () -> Unit, onTrash: () -> Unit, onPermanentDelete: () -> Unit) {
     var pinMenu by remember { mutableStateOf(false) }
     var confirmPermanentDelete by remember { mutableStateOf(false) }
+    val checklist = if (!entry.locked) entry.document().filterIsInstance<DocumentBlock.Checklist>().firstOrNull() else null
     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth().combinedClickable(onClick = onOpen, onLongClick = { pinMenu = true })) {
         Box(Modifier.fillMaxWidth()) {
@@ -249,8 +250,21 @@ private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit,
                 Modifier.padding(start = 14.dp, top = 10.dp, end = 44.dp, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                if (entry.title.isNotBlank()) {
-                    Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (checklist != null || entry.title.isNotBlank()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (checklist != null) {
+                            Text(
+                                stringResource(R.string.home_checklist_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Pine,
+                                modifier = Modifier.background(Mist, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                            if (entry.title.isNotBlank()) Spacer(Modifier.width(8.dp))
+                        }
+                        if (entry.title.isNotBlank()) {
+                            Text(entry.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        }
+                    }
                 }
                 if (entry.locked) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -259,7 +273,6 @@ private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit,
                         Text(stringResource(if (entry.date != null) R.string.home_locked_diary else R.string.home_locked_note), color = Muted, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                     }
                 } else {
-                    val checklist = entry.document().filterIsInstance<DocumentBlock.Checklist>().firstOrNull()
                     if (checklist != null) {
                         ChecklistCardSummary(checklist)
                     } else {

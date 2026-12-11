@@ -25,6 +25,7 @@
     <string name="home_type_diary">Diary</string>
     <string name="home_type_quick">Note</string>
     <string name="home_type_checklist">Checklist</string>
+    <string name="home_checklist_badge">☑ Checklist</string>
     <string name="home_loading">Loading local records…</string>
     <string name="home_reload">Reload</string>
     <string name="home_prev_month">Previous month</string>

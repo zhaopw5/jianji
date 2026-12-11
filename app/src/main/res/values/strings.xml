@@ -25,6 +25,7 @@
     <string name="home_type_diary">日记</string>
     <string name="home_type_quick">随手记</string>
     <string name="home_type_checklist">待办清单</string>
+    <string name="home_checklist_badge">☑ 待办</string>
     <string name="home_loading">正在读取本地记录…</string>
     <string name="home_reload">重新读取</string>
     <string name="home_prev_month">上个月</string>
