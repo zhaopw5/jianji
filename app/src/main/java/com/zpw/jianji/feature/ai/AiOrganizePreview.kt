@@ -89,7 +89,7 @@ fun AiOrganizePreviewContent(
                 ChecklistEditor(
                     checklist = checklist,
                     enabled = true,
-                    onAddGroup = { checklist = checklist.copy(groups = checklist.groups + ChecklistGroup(id = UUID.randomUUID().toString())) },
+                    onAddGroup = { color -> checklist = checklist.copy(groups = checklist.groups + ChecklistGroup(id = UUID.randomUUID().toString(), color = color)) },
                     onDeleteGroup = { id -> checklist = checklist.copy(groups = checklist.groups.filterNot { it.id == id }) },
                     onRenameGroup = { id, value ->
                         checklist = checklist.copy(groups = checklist.groups.map { if (it.id == id) it.copy(title = value) else it })

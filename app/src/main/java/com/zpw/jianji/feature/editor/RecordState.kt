@@ -370,11 +370,11 @@ class RecordState(context: Context, val repository: RecordRepository, private va
             checklist.copy(groups = checklist.groups.map { if (it.id == groupId) it.copy(title = title) else it })
         }
     }
-    fun addChecklistGroup(blockId: String) {
+    fun addChecklistGroup(blockId: String, color: String? = null) {
         updateChecklist(blockId) { checklist ->
             if (checklist.groups.size >= ChecklistLimits.MAX_GROUPS) {
                 saveError = localized(R.string.rec_groups_limit); checklist
-            } else checklist.copy(groups = checklist.groups + ChecklistGroup())
+            } else checklist.copy(groups = checklist.groups + ChecklistGroup(color = color))
         }
     }
     fun removeChecklistGroup(blockId: String, groupId: String) {

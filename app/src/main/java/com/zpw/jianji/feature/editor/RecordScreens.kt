@@ -181,7 +181,7 @@ fun EditorScreen(state: RecordState, ai: AiViewModel, onPickPicture: () -> Unit)
                         is DocumentBlock.Checklist -> ChecklistEditor(
                             checklist = block,
                             enabled = !state.busy && !state.imageBusy,
-                            onAddGroup = { state.addChecklistGroup(block.id) },
+                            onAddGroup = { state.addChecklistGroup(block.id, it) },
                             onDeleteGroup = { state.removeChecklistGroup(block.id, it) },
                             onRenameGroup = { groupId, title -> state.renameChecklistGroup(block.id, groupId, title) },
                             onSetGroupColor = { groupId, color -> state.setChecklistGroupColor(block.id, groupId, color) },

@@ -35,7 +35,7 @@ import com.zpw.jianji.ui.Pine
 fun ChecklistEditor(
     checklist: DocumentBlock.Checklist,
     enabled: Boolean,
-    onAddGroup: () -> Unit,
+    onAddGroup: (String?) -> Unit,
     onDeleteGroup: (String) -> Unit,
     onRenameGroup: (String, String) -> Unit,
     onSetGroupColor: (String, String?) -> Unit,
@@ -46,6 +46,8 @@ fun ChecklistEditor(
 ) {
     var sourceExpanded by remember(checklist.id) { mutableStateOf(false) }
     var limitMessage by remember(checklist.id) { mutableStateOf<String?>(null) }
+    var addGroupColor by remember(checklist.id) { mutableStateOf<String?>(null) }
+    var addGroupColorMenu by remember { mutableStateOf(false) }
     val reportLimit: (String) -> Unit = { limitMessage = it }
     val groupLimitMessage = stringResource(R.string.checklist_group_limit, ChecklistLimits.MAX_GROUP_TITLE_CHARS)
     val itemLimitMessage = stringResource(R.string.checklist_item_limit, ChecklistLimits.MAX_ITEM_TEXT_CHARS)
@@ -80,8 +82,43 @@ fun ChecklistEditor(
                 )
             }
         }
-        TextButton(onClick = onAddGroup, enabled = enabled, modifier = Modifier.testTag("checklist-add-group")) {
-            Text(stringResource(R.string.checklist_add_group))
+        Row(
+            Modifier.fillMaxWidth().background(checklistGroupColor(ChecklistGroup(color = addGroupColor)))
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(
+                onClick = { onAddGroup(addGroupColor); addGroupColor = null },
+                enabled = enabled,
+                modifier = Modifier.weight(1f).testTag("checklist-add-group")
+            ) { Text(stringResource(R.string.checklist_add_group)) }
+            val addGroupColorDesc = stringResource(R.string.checklist_group_color_desc)
+            Box {
+                IconButton(
+                    onClick = { addGroupColorMenu = true },
+                    enabled = enabled,
+                    modifier = Modifier.size(34.dp).testTag("checklist-add-group-color")
+                        .semantics { contentDescription = addGroupColorDesc }
+                ) {
+                    com.zpw.jianji.ui.ColorButtonIcon(
+                        com.zpw.jianji.ui.ColorButtonStyleState.style,
+                        Modifier.size(22.dp)
+                    )
+                }
+                DropdownMenu(expanded = addGroupColorMenu, onDismissRequest = { addGroupColorMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.checklist_group_bg), style = MaterialTheme.typography.labelSmall, color = Muted) },
+                        onClick = { addGroupColorMenu = false }
+                    )
+                    ChecklistGroupPalette.forEach { hex ->
+                        DropdownMenuItem(
+                            text = { Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(20.dp).background(Color(android.graphics.Color.parseColor(hex)), RoundedCornerShape(4.dp)).border(1.dp, Muted, RoundedCornerShape(4.dp))); Spacer(Modifier.width(8.dp)); Text(hex) } },
+                            onClick = { addGroupColorMenu = false; addGroupColor = hex }
+                        )
+                    }
+                    DropdownMenuItem(text = { Text(stringResource(R.string.checklist_restore_default)) }, onClick = { addGroupColorMenu = false; addGroupColor = null })
+                }
+            }
         }
         checklist.sourceText?.takeIf { it.isNotBlank() }?.let { source ->
             TextButton(
