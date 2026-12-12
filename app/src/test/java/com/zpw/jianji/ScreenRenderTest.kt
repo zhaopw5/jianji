@@ -85,7 +85,7 @@ class ScreenRenderTest {
         screenshot("06-quicknotes")
         compose.onNodeWithText("AI 助手").performClick()
         screenshot("07-ai")
-        compose.onNodeWithText("连接配置").performClick()
+        compose.onNodeWithText("AI 配置").performClick()
         screenshot("08-config")
         compose.onNodeWithText("API Key").performScrollTo().assertExists()
         compose.onNodeWithContentDescription("返回").performClick()

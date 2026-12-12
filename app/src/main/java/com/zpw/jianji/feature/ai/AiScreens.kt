@@ -31,7 +31,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 
 @Composable
-fun AiScreen(ai: AiViewModel, state: com.zpw.jianji.feature.editor.RecordState, onBack: () -> Unit, onConfig: () -> Unit, onHistory: () -> Unit, onMemory: () -> Unit) {
+fun AiScreen(ai: AiViewModel, state: com.zpw.jianji.feature.editor.RecordState, onBack: () -> Unit, onConfig: () -> Unit, onHistory: () -> Unit) {
     var confirmNew by remember { mutableStateOf(false) }
     var recordPickerOpen by remember { mutableStateOf(false) }
     var plusMenu by remember { mutableStateOf(false) }
@@ -48,13 +48,20 @@ fun AiScreen(ai: AiViewModel, state: com.zpw.jianji.feature.editor.RecordState, 
         if (copiedTurn != null) { delay(1600); copiedTurn = null }
     }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "返回" }) { Text("‹", fontSize = 26.sp) }
             Text(stringResource(R.string.ai_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f), maxLines = 1)
-            TextButton(onClick = { if (ai.prompt.isNotBlank()) confirmNew = true else ai.newChat() }, enabled = !ai.busy) { Text(stringResource(R.string.ai_new_chat), style = MaterialTheme.typography.bodySmall) }
-            TextButton(onClick = onHistory, enabled = !ai.busy) { Text(stringResource(R.string.ai_history), style = MaterialTheme.typography.bodySmall) }
-            TextButton(onClick = onMemory, enabled = !ai.busy) { Text(stringResource(R.string.ai_memory), style = MaterialTheme.typography.bodySmall) }
-            TextButton(onClick = onConfig) { Text("⚙", fontSize = 20.sp) }
+            TextButton(onClick = onConfig) { Text(stringResource(R.string.ai_config_short), style = MaterialTheme.typography.bodyLarge) }
+        }
+        Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 6.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onHistory, enabled = !ai.busy) { Text(stringResource(R.string.ai_history), style = MaterialTheme.typography.bodyMedium) }
+            Spacer(Modifier.weight(1f))
+            val newChatLabel = stringResource(R.string.ai_new_chat)
+            TextButton(
+                onClick = { if (ai.prompt.isNotBlank()) confirmNew = true else ai.newChat() },
+                enabled = !ai.busy,
+                modifier = Modifier.semantics { contentDescription = newChatLabel }
+            ) { Text("＋", fontSize = 24.sp) }
         }
         HorizontalDivider(color = Line)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -198,7 +205,7 @@ fun AiScreen(ai: AiViewModel, state: com.zpw.jianji.feature.editor.RecordState, 
 }
 
 @Composable
-fun AiConfigScreen(ai: AiViewModel, onBack: () -> Unit) {
+fun AiConfigScreen(ai: AiViewModel, onBack: () -> Unit, onMemory: () -> Unit) {
     var clear by remember { mutableStateOf(false) }
     var clearLogs by remember { mutableStateOf(false) }
     var modelQuery by remember { mutableStateOf("") }
@@ -214,6 +221,7 @@ fun AiConfigScreen(ai: AiViewModel, onBack: () -> Unit) {
             }) { Text(stringResource(R.string.ai_export_log)) }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            OutlinedButton(onClick = onMemory, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.ai_memory_title)) }
             Text(stringResource(R.string.ai_choose_preset), style = MaterialTheme.typography.titleLarge)
             Text(stringResource(R.string.ai_preset_hint), color = Muted, style = MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

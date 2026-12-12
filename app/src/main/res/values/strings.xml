@@ -352,6 +352,7 @@
     <string name="ai_new_chat_text">当前尚未发送的输入会清空，已有对话仍可在历史中查看。</string>
     <string name="ai_new_chat_action">开始新对话</string>
     <string name="ai_config_title">连接配置</string>
+    <string name="ai_config_short">AI 配置</string>
     <string name="ai_export_log">导出日志</string>
     <string name="ai_choose_preset">选择连接方式</string>
     <string name="ai_preset_hint">预设帮助填写地址与协议。切换预设会清空当前表单的密钥，已保存连接不变。</string>

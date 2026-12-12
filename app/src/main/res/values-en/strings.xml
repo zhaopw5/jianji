@@ -352,6 +352,7 @@
     <string name="ai_new_chat_text">Unsent input will be cleared; existing chats remain available in history.</string>
     <string name="ai_new_chat_action">Start new chat</string>
     <string name="ai_config_title">Connection settings</string>
+    <string name="ai_config_short">AI settings</string>
     <string name="ai_export_log">Export log</string>
     <string name="ai_choose_preset">Choose connection type</string>
     <string name="ai_preset_hint">Presets fill in the URL and protocol. Switching presets clears the key in this form; saved connections are unchanged.</string>

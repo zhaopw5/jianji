@@ -255,7 +255,13 @@ private fun EntryCard(entry: PreviewEntry, today: LocalDate, onOpen: () -> Unit,
                 if (checklist != null || entry.title.isNotBlank()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (entry.isPinned) {
-                            Text("📌", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(end = 6.dp))
+                            Icon(
+                                painterResource(R.drawable.ic_pin),
+                                contentDescription = null,
+                                tint = Pine,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
                         }
                         if (checklist != null) {
                             Text(

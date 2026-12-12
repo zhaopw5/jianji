@@ -61,8 +61,8 @@ fun JianjiApp(state: RecordState = viewModel(factory = RecordState.factory(Local
                 Page.EDIT -> SensitiveContentGate(state.active?.locked == true && state.sensitiveHidden) {
                     EditorScreen(state, ai) { picturePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                 }
-                Page.AI -> AiScreen(ai, state, state::back, { ai.editConfig(); state.page = Page.AI_CONFIG }, { state.page = Page.AI_HISTORY }, { state.page = Page.AI_MEMORY })
-                Page.AI_CONFIG -> AiConfigScreen(ai, state::back)
+                Page.AI -> AiScreen(ai, state, state::back, { ai.editConfig(); state.page = Page.AI_CONFIG }, { state.page = Page.AI_HISTORY })
+                Page.AI_CONFIG -> AiConfigScreen(ai, state::back, { state.page = Page.AI_MEMORY })
                 Page.AI_HISTORY -> AiHistoryScreen(ai, state::back)
                 Page.AI_MEMORY -> AiMemoryScreen(ai, state::back)
                 Page.SETTINGS -> SettingsScreen(state::back, { state.page = Page.DATA }, { state.page = Page.PRIVACY })
