@@ -297,7 +297,13 @@
     <string name="ai_attach_records">读取记录</string>
     <string name="ai_attach_image_soon">图片（即将支持）</string>
     <string name="ai_attach_file_soon">文件（即将支持）</string>
-    <string name="ai_memory">记忆</string>
+    <string name="ai_history_search">搜索历史对话</string>
+    <string name="ai_history_search_hint">输入关键词，检索本机历史会话</string>
+    <string name="ai_history_search_empty">没有匹配的历史片段。</string>
+    <string name="ai_reference_history">引用历史会话</string>
+    <string name="ai_reference_history_hint">发送消息时自动检索相关历史片段并作为参考资料交给 AI。默认关闭，不会发送完整历史。</string>
+    <string name="ai_history_hit_user">你</string>
+    <string name="ai_history_hit_assistant">AI</string>    <string name="ai_memory">记忆</string>
     <string name="ai_memory_title">AI 记忆</string>
     <string name="ai_memory_hint">记忆只保存在本机应用私有目录，用于让 AI 了解你的长期偏好和约定。当前为手动记忆；加密记录不会进入记忆。</string>
     <string name="ai_memory_user">用户画像</string>

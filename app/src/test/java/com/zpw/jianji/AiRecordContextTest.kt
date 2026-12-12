@@ -7,6 +7,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AiRecordContextTest {
+    @Test fun chatSystemPromptIncludesHistorySnippet() {
+        val prompt = buildChatSystemPrompt("", emptyList(), "【会话：论文】用户：上次讨论过 FTS 检索")
+        assertTrue(prompt.contains("FTS 检索"))
+        assertTrue(prompt.contains("参考资料"))
+    }
+
     @Test fun chatSystemPromptIncludesMemoryAndRecords() {
         val memory = "用户画像（USER）：\n- 回答先给结论"
         val prompt = buildChatSystemPrompt(memory, listOf(AiRecordContext("r", "标题", null, "正文")))

@@ -308,30 +308,75 @@ fun AiConfigScreen(ai: AiViewModel, onBack: () -> Unit) {
 @Composable
 fun AiHistoryScreen(ai: AiViewModel, onBack: () -> Unit) {
     var deleteTarget by remember { mutableStateOf<ChatSession?>(null) }
+    var query by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize()) {
         PageHeader(stringResource(R.string.ai_history), onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(stringResource(R.string.ai_history_search_hint)) },
+                singleLine = true,
+                label = { Text(stringResource(R.string.ai_history_search)) }
+            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.ai_reference_history), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.ai_reference_history_hint), color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = ai.referenceHistory, onCheckedChange = ai::updateReferenceHistory)
+            }
             Text(stringResource(R.string.ai_history_hint), color = Muted, style = MaterialTheme.typography.bodySmall)
             Text(stringResource(R.string.ai_chat_persist_note), color = Muted, style = MaterialTheme.typography.bodySmall)
-            val history = ai.sessions.filter { it.turns.isNotEmpty() }.reversed()
-            if (history.isEmpty()) {
-                Text(stringResource(R.string.ai_no_history), style = MaterialTheme.typography.headlineMedium)
-                Text(stringResource(R.string.ai_history_empty_hint), color = Muted)
-            }
-            history.forEach { session ->
-                Surface(
-                    color = CardSurface,
-                    shape = RoundedCornerShape(14.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Line),
-                    modifier = Modifier.fillMaxWidth().clickable(enabled = !ai.busy) { ai.select(session); onBack() }
-                ) {
-                    Row(Modifier.fillMaxWidth().padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(session.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(stringResource(R.string.ai_messages_count, session.turns.size), color = Muted, style = MaterialTheme.typography.bodySmall)
+            if (query.isNotBlank()) {
+                val hits = ai.searchHistory(query)
+                if (hits.isEmpty()) {
+                    Text(stringResource(R.string.ai_history_search_empty), color = Muted)
+                } else {
+                    hits.forEach { hit ->
+                        Surface(
+                            color = CardSurface,
+                            shape = RoundedCornerShape(14.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+                            modifier = Modifier.fillMaxWidth().clickable(enabled = !ai.busy) {
+                                ai.select(hit.session); onBack()
+                            }
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(hit.session.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    stringResource(if (hit.role == "user") R.string.ai_history_hit_user else R.string.ai_history_hit_assistant) + "：" + hit.snippet,
+                                    color = Muted,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                        TextButton(onClick = { deleteTarget = session }, enabled = !ai.busy) {
-                            Text(stringResource(R.string.ai_delete_chat), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            } else {
+                val history = ai.sessions.filter { it.turns.isNotEmpty() }.reversed()
+                if (history.isEmpty()) {
+                    Text(stringResource(R.string.ai_no_history), style = MaterialTheme.typography.headlineMedium)
+                    Text(stringResource(R.string.ai_history_empty_hint), color = Muted)
+                }
+                history.forEach { session ->
+                    Surface(
+                        color = CardSurface,
+                        shape = RoundedCornerShape(14.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+                        modifier = Modifier.fillMaxWidth().clickable(enabled = !ai.busy) { ai.select(session); onBack() }
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(session.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(stringResource(R.string.ai_messages_count, session.turns.size), color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                            TextButton(onClick = { deleteTarget = session }, enabled = !ai.busy) {
+                                Text(stringResource(R.string.ai_delete_chat), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
