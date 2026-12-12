@@ -51,7 +51,7 @@ class AiMemoryStore(context: Context) {
         drafts.forEach { draft ->
             val text = normalize(draft.text) ?: return@forEach
             if (current.any { it.kind == draft.kind && it.text.equals(text, ignoreCase = true) }) return@forEach
-            if (existing.any { it.equals(text, ignoreCase = true) }) return@forEach
+            if (existing.any { it.equals(text, ignoreCase = true) || similarity(it, text) >= SIMILARITY_THRESHOLD }) return@forEach
             current.add(AiMemoryCandidate(UUID.randomUUID().toString(), draft.kind, text, source, System.currentTimeMillis()))
             added++
         }
@@ -108,7 +108,19 @@ class AiMemoryStore(context: Context) {
     fun add(kind: AiMemoryKind, text: String): Boolean {
         val value = normalize(text) ?: return false
         val current = entries(kind).toMutableList()
-        if (current.any { it.equals(value, ignoreCase = true) }) return false
+        if (current.any { it.equals(value, ignoreCase = true) }) return true
+        val similarIndex = current.indexOfFirst { similarity(it, value) >= SIMILARITY_THRESHOLD }
+        if (similarIndex >= 0) {
+            val existing = current[similarIndex]
+            val merged = when {
+                existing.contains(value, ignoreCase = true) -> existing
+                value.contains(existing, ignoreCase = true) -> value
+                else -> (existing + "；" + value).take(MAX_ENTRY_CHARS)
+            }
+            if (merged == existing) return true
+            current[similarIndex] = merged
+            return write(kind, current)
+        }
         current.add(value)
         return write(kind, current)
     }
@@ -189,9 +201,25 @@ class AiMemoryStore(context: Context) {
         return value.take(MAX_ENTRY_CHARS)
     }
 
+    /** Conservative bigram Jaccard plus containment; avoids merging unrelated facts. */
+    private fun similarity(a: String, b: String): Double {
+        fun clean(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+        val left = clean(a)
+        val right = clean(b)
+        if (left.isEmpty() || right.isEmpty()) return 0.0
+        if (left == right) return 1.0
+        if (left.contains(right) || right.contains(left)) return 1.0
+        fun grams(s: String): Set<String> =
+            if (s.length < 2) setOf(s) else (0..s.length - 2).map { s.substring(it, it + 2) }.toSet()
+        val x = grams(left)
+        val y = grams(right)
+        return x.intersect(y).size.toDouble() / x.union(y).size.toDouble()
+    }
+
     companion object {
         const val USER_LIMIT = 1_500
         const val MEMORY_LIMIT = 2_200
         const val MAX_ENTRY_CHARS = 500
+        private const val SIMILARITY_THRESHOLD = 0.72
     }
 }

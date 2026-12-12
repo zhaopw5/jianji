@@ -63,6 +63,18 @@ class AiClientTest {
             assertFalse(body.has("input")); assertTrue(body.getBoolean("stream"))
         }
     }
+    @Test fun nullDeltaIsNotRenderedAsNullText() {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(
+                "data: {\"choices\":[{\"delta\":{\"content\":null}}]}\n\n" +
+                    "data: {\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}\n\ndata: [DONE]\n\n"
+            ))
+            val client = AiClient(allowHttpForTests = true)
+            val call = client.newCall(AiConnection(server.url("/v1").toString(), "m", AiProtocol.CHAT_COMPLETIONS), "test-key", listOf(ChatTurn("user", "hi")))
+            assertEquals("你好", client.readReply(call.execute()))
+        }
+    }
+
     @Test fun jsonResponsesAndFailuresAreHandledWithoutEchoingSecrets() {
         MockWebServer().use { server ->
             val client = AiClient(allowHttpForTests = true)

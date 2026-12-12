@@ -17,6 +17,21 @@ import org.robolectric.annotation.Config
 class AiMemoryStoreTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
+    @Test fun similarMemoryIsMergedInsteadOfDuplicated() {
+        val dir = java.io.File(context.filesDir, "ai-memory")
+        dir.deleteRecursively()
+        try {
+            val store = AiMemoryStore(context)
+            store.add(AiMemoryKind.USER, "回答先给结论，再给步骤")
+            store.add(AiMemoryKind.USER, "回答先给结论再给步骤")
+            val entries = store.entries(AiMemoryKind.USER)
+            assertEquals(1, entries.size)
+            assertTrue(entries.single().contains("回答先给结论"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun memoryPersistsAndRendersForPrompt() {
         val dir = java.io.File(context.filesDir, "ai-memory")
         dir.deleteRecursively()
@@ -24,7 +39,7 @@ class AiMemoryStoreTest {
             val store = AiMemoryStore(context)
             assertTrue(store.add(AiMemoryKind.USER, "回答先给结论，再给步骤"))
             assertTrue(store.add(AiMemoryKind.MEMORY, "用户常用 DeepSeek"))
-            assertFalse(store.add(AiMemoryKind.USER, "回答先给结论，再给步骤"))
+            assertTrue(store.add(AiMemoryKind.USER, "回答先给结论，再给步骤"))
 
             val reloaded = AiMemoryStore(context)
             assertEquals(listOf("回答先给结论，再给步骤"), reloaded.entries(AiMemoryKind.USER))

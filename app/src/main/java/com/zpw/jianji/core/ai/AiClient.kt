@@ -127,7 +127,7 @@ class AiClient(client: OkHttpClient = OkHttpClient(), private val allowHttpForTe
             if (choice.optString("finish_reason") in setOf("length", "content_filter")) throw AiFailure("生成被长度限制或内容过滤中断。", "generation_limit_or_filter")
             val msg = choice.optJSONObject("message") ?: choice.optJSONObject("delta") ?: continue
             if (!msg.isNull("refusal")) throw AiFailure("模型拒绝了本次请求。", "model_refusal")
-            out.append(msg.optString("content", ""))
+            out.append(msg.stringOrEmpty("content"))
         }
         val output = obj.optJSONArray("output")
         if (output != null) for (i in 0 until output.length()) {
@@ -135,10 +135,15 @@ class AiClient(client: OkHttpClient = OkHttpClient(), private val allowHttpForTe
             for (j in 0 until parts.length()) {
                 val part = parts.getJSONObject(j)
                 if (part.optString("type") == "refusal") throw AiFailure("模型拒绝了本次请求。", "model_refusal")
-                if (part.optString("type") == "output_text") out.append(part.optString("text"))
+                if (part.optString("type") == "output_text") out.append(part.stringOrEmpty("text"))
             }
         }
         return out.toString()
+    }
+
+    private fun JSONObject.stringOrEmpty(key: String): String {
+        val value = opt(key) ?: return ""
+        return if (value === JSONObject.NULL) "" else value.toString()
     }
 
     private fun parseEvents(text: String, trace: DiagnosticTrace? = null): String {
@@ -163,7 +168,7 @@ class AiClient(client: OkHttpClient = OkHttpClient(), private val allowHttpForTe
             if (type in setOf("error", "response.failed", "response.incomplete") || type.contains("refusal") || obj.has("error"))
                 throw AiFailure("服务返回失败事件，请导出诊断日志。", "server_event_failure")
             when (type) {
-                "response.output_text.delta" -> out.append(obj.optString("delta"))
+                "response.output_text.delta" -> out.append(obj.stringOrEmpty("delta"))
                 "response.completed" -> {
                     val fallback = extract(obj.getJSONObject("response"))
                     if (out.isEmpty()) out.append(fallback)

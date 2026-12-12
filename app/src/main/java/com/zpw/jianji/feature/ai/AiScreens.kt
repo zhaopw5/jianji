@@ -3,6 +3,7 @@ package com.zpw.jianji.feature.ai
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -11,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
@@ -19,6 +21,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zpw.jianji.R
@@ -36,7 +39,6 @@ fun AiScreen(ai: AiViewModel, state: com.zpw.jianji.feature.editor.RecordState, 
     var recordPickerOpen by remember { mutableStateOf(false) }
     var plusMenu by remember { mutableStateOf(false) }
     var copiedTurn by remember { mutableStateOf<String?>(null) }
-    var rememberTarget by remember { mutableStateOf<String?>(null) }
     val scroll = rememberScrollState()
     val clipboard = LocalClipboardManager.current
     val suggestionSummary = stringResource(R.string.ai_suggestion_summary)
@@ -58,11 +60,18 @@ fun AiScreen(ai: AiViewModel, state: com.zpw.jianji.feature.editor.RecordState, 
             TextButton(onClick = onHistory, enabled = !ai.busy) { Text(stringResource(R.string.ai_history), style = MaterialTheme.typography.bodyMedium) }
             Spacer(Modifier.weight(1f))
             val newChatLabel = stringResource(R.string.ai_new_chat)
-            TextButton(
+            FilledIconButton(
                 onClick = { if (ai.prompt.isNotBlank()) confirmNew = true else ai.newChat() },
                 enabled = !ai.busy,
-                modifier = Modifier.semantics { contentDescription = newChatLabel }
-            ) { Text("＋", fontSize = 24.sp) }
+                shape = CircleShape,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = Pine,
+                    contentColor = OnPine,
+                    disabledContainerColor = Mist,
+                    disabledContentColor = Muted
+                ),
+                modifier = Modifier.size(40.dp).semantics { contentDescription = newChatLabel }
+            ) { Text("＋", fontSize = 22.sp, fontWeight = FontWeight.Medium) }
         }
         HorizontalDivider(color = Line)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -84,33 +93,38 @@ fun AiScreen(ai: AiViewModel, state: com.zpw.jianji.feature.editor.RecordState, 
                 if (turn.role == "user") {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
                         Surface(
-                            color = Pine,
-                            contentColor = OnPine,
+                            color = Color.Transparent,
+                            contentColor = Ink,
                             shape = RoundedCornerShape(18.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, Pine.copy(alpha = 0.55f)),
                             modifier = Modifier.widthIn(max = 320.dp)
                         ) {
                             Text(turn.content, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyLarge)
                         }
                     }
                 } else {
-                    Column(Modifier.fillMaxWidth()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("AI", style = MaterialTheme.typography.labelLarge, color = Pine, modifier = Modifier.weight(1f))
-                            if (ai.memoryEnabled) {
-                                TextButton(onClick = { rememberTarget = turn.content }) { Text(stringResource(R.string.ai_remember), style = MaterialTheme.typography.bodySmall) }
+                    Surface(
+                        color = Color.Transparent,
+                        shape = RoundedCornerShape(14.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Line.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("AI", style = MaterialTheme.typography.labelLarge, color = Pine, modifier = Modifier.weight(1f))
+                                TextButton(onClick = {
+                                    clipboard.setText(AnnotatedString(turn.content))
+                                    copiedTurn = turn.content
+                                }) {
+                                    Text(
+                                        if (copiedTurn == turn.content) stringResource(R.string.ai_copied) else stringResource(R.string.ai_copy_answer),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
                             }
-                            TextButton(onClick = {
-                                clipboard.setText(AnnotatedString(turn.content))
-                                copiedTurn = turn.content
-                            }) {
-                                Text(
-                                    if (copiedTurn == turn.content) stringResource(R.string.ai_copied) else stringResource(R.string.ai_copy_answer),
-                                    style = MaterialTheme.typography.bodySmall
-                                )
+                            SelectionContainer {
+                                AiMarkdownText(turn.content, Modifier.fillMaxWidth())
                             }
-                        }
-                        SelectionContainer {
-                            AiMarkdownText(turn.content, Modifier.fillMaxWidth())
                         }
                     }
                 }
@@ -223,16 +237,6 @@ fun AiScreen(ai: AiViewModel, state: com.zpw.jianji.feature.editor.RecordState, 
             state = state,
             onDismiss = { recordPickerOpen = false },
             onAttach = { ai.setAttachedRecords(it) }
-        )
-    }
-    rememberTarget?.let { content ->
-        AiRememberDialog(
-            initial = content,
-            onDismiss = { rememberTarget = null },
-            onSave = { kind, text ->
-                ai.addMemory(kind, text)
-                rememberTarget = null
-            }
         )
     }
 }
