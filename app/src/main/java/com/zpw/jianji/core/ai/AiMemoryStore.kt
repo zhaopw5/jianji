@@ -1,9 +1,20 @@
 package com.zpw.jianji.core.ai
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 
 enum class AiMemoryKind { USER, MEMORY }
+
+data class AiMemoryCandidate(
+    val id: String,
+    val kind: AiMemoryKind,
+    val text: String,
+    val source: String,
+    val createdAt: Long
+)
 
 /**
  * Bounded, hand-curated memory inspired by Hermes Agent's USER.md / MEMORY.md.
@@ -13,6 +24,74 @@ class AiMemoryStore(context: Context) {
     private val dir = File(context.filesDir, "ai-memory").apply { mkdirs() }
     private val userFile = File(dir, "USER.md")
     private val memoryFile = File(dir, "MEMORY.md")
+    private val pendingFile = File(dir, "pending.json")
+
+    fun pending(): List<AiMemoryCandidate> = runCatching {
+        if (!pendingFile.exists()) return emptyList()
+        val array = JSONArray(pendingFile.readText())
+        (0 until array.length()).mapNotNull { index ->
+            val obj = array.optJSONObject(index) ?: return@mapNotNull null
+            val kind = runCatching { AiMemoryKind.valueOf(obj.optString("kind")) }.getOrNull() ?: return@mapNotNull null
+            val text = obj.optString("text").trim().takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            AiMemoryCandidate(
+                id = obj.optString("id", UUID.randomUUID().toString()),
+                kind = kind,
+                text = text,
+                source = obj.optString("source"),
+                createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    fun addPending(drafts: List<AiMemoryDraft>, source: String): Int {
+        if (drafts.isEmpty()) return 0
+        val current = pending().toMutableList()
+        val existing = AiMemoryKind.entries.flatMap { entries(it) }
+        var added = 0
+        drafts.forEach { draft ->
+            val text = normalize(draft.text) ?: return@forEach
+            if (current.any { it.kind == draft.kind && it.text.equals(text, ignoreCase = true) }) return@forEach
+            if (existing.any { it.equals(text, ignoreCase = true) }) return@forEach
+            current.add(AiMemoryCandidate(UUID.randomUUID().toString(), draft.kind, text, source, System.currentTimeMillis()))
+            added++
+        }
+        writePending(current.takeLast(50))
+        return added
+    }
+
+    fun approvePending(id: String): Boolean {
+        val candidate = pending().firstOrNull { it.id == id } ?: return false
+        add(candidate.kind, candidate.text)
+        removePending(id)
+        return true
+    }
+
+    fun rejectPending(id: String): Boolean = removePending(id)
+
+    fun removePending(id: String): Boolean {
+        val current = pending()
+        val next = current.filterNot { it.id == id }
+        if (next.size == current.size) return false
+        writePending(next)
+        return true
+    }
+
+    fun clearPending(): Boolean = writePending(emptyList())
+
+    private fun writePending(items: List<AiMemoryCandidate>): Boolean = runCatching {
+        val array = JSONArray()
+        items.forEach { item ->
+            array.put(JSONObject().apply {
+                put("id", item.id)
+                put("kind", item.kind.name)
+                put("text", item.text)
+                put("source", item.source)
+                put("createdAt", item.createdAt)
+            })
+        }
+        pendingFile.writeText(array.toString())
+        true
+    }.getOrDefault(false)
 
     fun entries(kind: AiMemoryKind): List<String> = read(fileFor(kind))
 

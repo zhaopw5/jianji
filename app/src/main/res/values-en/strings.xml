@@ -303,7 +303,15 @@
     <string name="ai_reference_history">Reference chat history</string>
     <string name="ai_reference_history_hint">When sending a message, retrieve a few relevant snippets as reference for AI. Off by default; full history is never sent.</string>
     <string name="ai_history_hit_user">You</string>
-    <string name="ai_history_hit_assistant">AI</string>    <string name="ai_memory">Memory</string>
+    <string name="ai_history_hit_assistant">AI</string>    <string name="ai_memory_auto">Auto-extract candidates</string>
+    <string name="ai_memory_auto_hint">After each AI reply, make one extra AI call to propose memory candidates. Candidates are not saved until you confirm them here. Off by default.</string>
+    <string name="ai_memory_pending">Pending memories</string>
+    <string name="ai_memory_pending_hint">Candidates extracted from recent chats. Confirm to save them above, or ignore to discard.</string>
+    <string name="ai_memory_pending_empty">No pending memory candidates.</string>
+    <string name="ai_memory_approve">Save</string>
+    <string name="ai_memory_reject">Ignore</string>
+    <string name="ai_memory_candidates_added">%1$d memory candidate(s) added. Confirm them in Memory.</string>
+    <string name="ai_memory_source">Source: %1$s</string>    <string name="ai_memory">Memory</string>
     <string name="ai_memory_title">AI memory</string>
     <string name="ai_memory_hint">Memory is stored only in the app private directory and helps AI remember your long-term preferences and conventions. Memory is manual in this version; encrypted records never enter memory.</string>
     <string name="ai_memory_user">User profile</string>

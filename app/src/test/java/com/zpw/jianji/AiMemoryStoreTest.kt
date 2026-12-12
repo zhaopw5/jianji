@@ -38,6 +38,29 @@ class AiMemoryStoreTest {
         }
     }
 
+    @Test fun pendingCandidatesCanBeApprovedOrRejected() {
+        val dir = java.io.File(context.filesDir, "ai-memory")
+        dir.deleteRecursively()
+        try {
+            val store = AiMemoryStore(context)
+            val drafts = listOf(
+                com.zpw.jianji.core.ai.AiMemoryDraft(AiMemoryKind.USER, "喜欢先看结论"),
+                com.zpw.jianji.core.ai.AiMemoryDraft(AiMemoryKind.MEMORY, "正在做简记 App")
+            )
+            assertEquals(2, store.addPending(drafts, "测试会话"))
+            val pending = store.pending()
+            assertEquals(2, pending.size)
+
+            assertTrue(store.approvePending(pending.first { it.kind == AiMemoryKind.USER }.id))
+            assertTrue(store.rejectPending(pending.first { it.kind == AiMemoryKind.MEMORY }.id))
+            assertTrue(store.pending().isEmpty())
+            assertEquals(listOf("喜欢先看结论"), store.entries(AiMemoryKind.USER))
+            assertTrue(store.entries(AiMemoryKind.MEMORY).isEmpty())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun editDeleteAndClearPersist() {
         val dir = java.io.File(context.filesDir, "ai-memory")
         dir.deleteRecursively()

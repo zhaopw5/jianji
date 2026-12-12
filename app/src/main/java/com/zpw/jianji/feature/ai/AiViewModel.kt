@@ -222,9 +222,13 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
     private var job: Job? = null
     private val historyFile = File(app.filesDir, "ai_chat_history.json")
     private val memoryStore = AiMemoryStore(app)
+    private val memoryExtraction = AiMemoryExtractionService(client)
     private val chatPrefs = app.getSharedPreferences("ai-chat", android.content.Context.MODE_PRIVATE)
     var referenceHistory by mutableStateOf(chatPrefs.getBoolean("reference_history", false))
         private set
+    var autoMemory by mutableStateOf(chatPrefs.getBoolean("auto_memory", false))
+        private set
+    val pendingMemories = mutableStateListOf<AiMemoryCandidate>()
     var memoryPrompt by mutableStateOf("")
         private set
     val userMemories = mutableStateListOf<String>()
@@ -305,7 +309,37 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
     fun refreshMemory() {
         userMemories.clear(); userMemories.addAll(memoryStore.entries(AiMemoryKind.USER))
         assistantMemories.clear(); assistantMemories.addAll(memoryStore.entries(AiMemoryKind.MEMORY))
+        pendingMemories.clear(); pendingMemories.addAll(memoryStore.pending())
         memoryPrompt = memoryStore.renderPrompt()
+    }
+
+    fun updateAutoMemory(enabled: Boolean) {
+        autoMemory = enabled
+        chatPrefs.edit().putBoolean("auto_memory", enabled).apply()
+    }
+
+    fun approveMemoryCandidate(id: String) {
+        memoryStore.approvePending(id)
+        refreshMemory()
+    }
+
+    fun rejectMemoryCandidate(id: String) {
+        memoryStore.rejectPending(id)
+        refreshMemory()
+    }
+
+    private fun extractMemoryCandidates(target: ChatSession, userText: String, assistantText: String) {
+        viewModelScope.launch {
+            val config = saved ?: return@launch
+            when (val result = memoryExtraction.extract(config, userText, assistantText)) {
+                is MemoryExtractionResult.Success -> {
+                    val added = memoryStore.addPending(result.candidates, target.title)
+                    refreshMemory()
+                    if (added > 0) memoryStatus = app.localizedString(R.string.ai_memory_candidates_added, added)
+                }
+                is MemoryExtractionResult.Failure -> Unit
+            }
+        }
     }
 
     fun addMemory(kind: AiMemoryKind, text: String) {
@@ -489,7 +523,14 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
                 val result = withContext(Dispatchers.IO) { client.readReply(newCall.execute()) }
                 if (id != requestId) return@launch
                 if (testing) configStatus = app.localizedString(R.string.ai_status_test_success)
-                else { target.turns.add(ChatTurn("assistant", result)); saveHistory() }
+                else {
+                    target.turns.add(ChatTurn("assistant", result))
+                    saveHistory()
+                    if (autoMemory) {
+                        val userText = target.turns.lastOrNull { it.role == "user" }?.content.orEmpty()
+                        extractMemoryCandidates(target, userText, result)
+                    }
+                }
             } catch (_: CancellationException) { }
             catch (e: Exception) {
                 trace.failure(e, newCall.isCanceled())

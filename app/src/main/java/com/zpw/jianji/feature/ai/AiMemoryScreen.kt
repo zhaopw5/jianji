@@ -32,6 +32,42 @@ fun AiMemoryScreen(ai: AiViewModel, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             InfoNote(stringResource(R.string.ai_memory_hint))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.ai_memory_auto), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.ai_memory_auto_hint), color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = ai.autoMemory, onCheckedChange = ai::updateAutoMemory)
+            }
+            Text(stringResource(R.string.ai_memory_pending), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.ai_memory_pending_hint), color = Muted, style = MaterialTheme.typography.bodySmall)
+            if (ai.pendingMemories.isEmpty()) {
+                Text(stringResource(R.string.ai_memory_pending_empty), color = Muted, style = MaterialTheme.typography.bodyMedium)
+            } else {
+                ai.pendingMemories.forEach { candidate ->
+                    Surface(
+                        color = CardSurface,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Pine.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(candidate.text, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                stringResource(if (candidate.kind == AiMemoryKind.USER) R.string.ai_memory_user else R.string.ai_memory_assistant) +
+                                    " · " + stringResource(R.string.ai_memory_source, candidate.source.ifBlank { "—" }),
+                                color = Muted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { ai.rejectMemoryCandidate(candidate.id) }) { Text(stringResource(R.string.ai_memory_reject)) }
+                                TextButton(onClick = { ai.approveMemoryCandidate(candidate.id) }) { Text(stringResource(R.string.ai_memory_approve), color = Pine) }
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(color = Line)
             MemorySection(
                 title = stringResource(R.string.ai_memory_user),
                 hint = stringResource(R.string.ai_memory_user_hint),
