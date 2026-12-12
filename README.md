@@ -26,7 +26,7 @@ Jianji is a personal Android notebook built with Kotlin and Jetpack Compose. It 
 - AI chat; AI organize can turn a quick note into a clearer note, a condensed note or a grouped checklist, with preview confirmation
 - In AI chat you can explicitly select unencrypted quick notes or diaries as context; encrypted records are never selectable
 - DeepSeek-style AI assistant screen: persistent local chat history, Markdown-rendered answers, copy as raw Markdown, and a + menu in the composer for reading records
-- Local AI memory: bounded USER/MEMORY files, a memory management screen, system-prompt injection, and opt-in auto-extracted candidates with approve/ignore, a master switch, and Remember from chat
+- Local AI memory: bounded USER/MEMORY files, a memory management screen, system-prompt injection, and opt-in auto-extracted candidates with approve/ignore, a master switch, and conservative similar-memory merging
 - Local chat history search with an opt-in switch that sends only a few relevant snippets, never the full history
 - Optional separate AI data export/import for memories, pending candidates and chat history; the record backup format is unchanged
 - Model discovery: after entering a server URL, search the OpenAI-compatible model list without typing an ID
@@ -47,10 +47,10 @@ Jianji is a personal Android notebook built with Kotlin and Jetpack Compose. It 
 
 ### Download
 
-- APK: [`dist/jianji-0.7.63-preview-debug.apk`](dist/jianji-0.7.63-preview-debug.apk)
+- APK: [`dist/jianji-0.7.64-preview-debug.apk`](dist/jianji-0.7.64-preview-debug.apk)
 - Minimum Android 8 (API 26)
-- Latest release: [v0.7.63-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.63-preview)
-- SHA-256: `12602837F0788B717A7DC7C492DC44AC9F0B62D213C0470E9C58DF32F53CEA9A`
+- Latest release: [v0.7.64-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.64-preview)
+- SHA-256: `E113AC30C00FB7A1598EDBA3FD4EA5B4BC34BB55965757C0FAADFE522F4A4373`
 
 This is a **preview debug build**, signed with the project’s debug key. It is not a Play Store release.
 
@@ -107,7 +107,7 @@ The debug keystore is in `.tools/android-user/debug.keystore`. Keep it for upgra
 - AI 聊天；AI 整理可选择“精简”“条理清晰”或“待办事项”，都会先预览确认
 - AI 聊天可以明确选择未加密的随手记或日记作为上下文；加密记录始终不可选
 - DeepSeek 风格 AI 助手界面：本机会话持久化、回答 Markdown 渲染、复制得到 Markdown 原文、聊天框 ＋ 中读取记录
-- 本地 AI 记忆：有上限的 USER/MEMORY 文件、记忆管理页、注入聊天系统提示；可选的自动提取候选 + 确认/忽略、记忆总开关、聊天中“记住”
+- 本地 AI 记忆：有上限的 USER/MEMORY 文件、记忆管理页、注入聊天系统提示；可选的自动提取候选 + 确认/忽略、记忆总开关、相似记忆自动合并
 - 本地历史会话关键词检索；可选开关只把少量相关片段交给 AI，不发送完整历史
 - 可选的 AI 数据单独导出/导入：记忆、待确认候选和聊天历史；不改变记录备份格式
 - 模型发现：填写服务地址后可搜索/筛选模型 ID，也可不填 Key 尝试匿名模型列表
@@ -131,10 +131,10 @@ The debug keystore is in `.tools/android-user/debug.keystore`. Keep it for upgra
 
 ### 下载
 
-- APK：[`dist/jianji-0.7.63-preview-debug.apk`](dist/jianji-0.7.63-preview-debug.apk)
+- APK：[`dist/jianji-0.7.64-preview-debug.apk`](dist/jianji-0.7.64-preview-debug.apk)
 - 最低 Android 8（API 26）
-- 最新 Release：[v0.7.63-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.63-preview)
-- SHA-256：`12602837F0788B717A7DC7C492DC44AC9F0B62D213C0470E9C58DF32F53CEA9A`
+- 最新 Release：[v0.7.64-preview](https://github.com/zhaopw5/jianji/releases/tag/v0.7.64-preview)
+- SHA-256：`E113AC30C00FB7A1598EDBA3FD4EA5B4BC34BB55965757C0FAADFE522F4A4373`
 
 这是**预览版 Debug 包**，使用项目调试签名，不是应用商店版本。
 
