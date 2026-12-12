@@ -50,11 +50,14 @@ class AiMemoryStoreTest {
             assertEquals(2, store.addPending(drafts, "测试会话"))
             val pending = store.pending()
             assertEquals(2, pending.size)
+            val userCandidate = pending.first { it.kind == AiMemoryKind.USER }
+            assertTrue(store.updatePending(userCandidate.id, "更喜欢先看结论"))
+            assertEquals("更喜欢先看结论", store.pending().first { it.kind == AiMemoryKind.USER }.text)
 
             assertTrue(store.approvePending(pending.first { it.kind == AiMemoryKind.USER }.id))
             assertTrue(store.rejectPending(pending.first { it.kind == AiMemoryKind.MEMORY }.id))
             assertTrue(store.pending().isEmpty())
-            assertEquals(listOf("喜欢先看结论"), store.entries(AiMemoryKind.USER))
+            assertEquals(listOf("更喜欢先看结论"), store.entries(AiMemoryKind.USER))
             assertTrue(store.entries(AiMemoryKind.MEMORY).isEmpty())
         } finally {
             dir.deleteRecursively()

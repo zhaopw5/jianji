@@ -303,7 +303,14 @@
     <string name="ai_reference_history">Reference chat history</string>
     <string name="ai_reference_history_hint">When sending a message, retrieve a few relevant snippets as reference for AI. Off by default; full history is never sent.</string>
     <string name="ai_history_hit_user">You</string>
-    <string name="ai_history_hit_assistant">AI</string>    <string name="ai_memory_auto">Auto-extract candidates</string>
+    <string name="ai_history_hit_assistant">AI</string>    <string name="ai_remember">Remember</string>
+    <string name="ai_remember_title">Remember this</string>
+    <string name="ai_remember_hint">Choose whether this belongs in the user profile or assistant notes.</string>
+    <string name="ai_memory_enable">Enable AI memory</string>
+    <string name="ai_memory_enable_hint">When off, memory is not read, injected or auto-extracted. Existing files stay on disk but are unused.</string>
+    <string name="ai_memory_disabled_hint">AI memory is off. Turn it on above to view and manage memories.</string>
+    <string name="ai_memory_pending_badge">%1$d pending memories</string>
+    <string name="ai_memory_go_confirm">Review</string>    <string name="ai_memory_auto">Auto-extract candidates</string>
     <string name="ai_memory_auto_hint">After each AI reply, make one extra AI call to propose memory candidates. Candidates are not saved until you confirm them here. Off by default.</string>
     <string name="ai_memory_pending">Pending memories</string>
     <string name="ai_memory_pending_hint">Candidates extracted from recent chats. Confirm to save them above, or ignore to discard.</string>

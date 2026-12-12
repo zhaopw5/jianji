@@ -25,6 +25,7 @@ fun AiMemoryScreen(ai: AiViewModel, onBack: () -> Unit) {
     var editingKind by remember { mutableStateOf<AiMemoryKind?>(null) }
     var editingIndex by remember { mutableStateOf<Int?>(null) }
     var clearKind by remember { mutableStateOf<AiMemoryKind?>(null) }
+    var editingCandidate by remember { mutableStateOf<com.zpw.jianji.core.ai.AiMemoryCandidate?>(null) }
     Column(Modifier.fillMaxSize()) {
         PageHeader(stringResource(R.string.ai_memory_title), onBack)
         Column(
@@ -32,6 +33,16 @@ fun AiMemoryScreen(ai: AiViewModel, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             InfoNote(stringResource(R.string.ai_memory_hint))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.ai_memory_enable), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.ai_memory_enable_hint), color = Muted, style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = ai.memoryEnabled, onCheckedChange = ai::updateMemoryEnabled)
+            }
+            if (!ai.memoryEnabled) {
+                InfoNote(stringResource(R.string.ai_memory_disabled_hint))
+            } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.ai_memory_auto), style = MaterialTheme.typography.titleMedium)
@@ -60,6 +71,7 @@ fun AiMemoryScreen(ai: AiViewModel, onBack: () -> Unit) {
                                 style = MaterialTheme.typography.bodySmall
                             )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(onClick = { editingCandidate = candidate }) { Text(stringResource(R.string.ai_memory_edit)) }
                                 TextButton(onClick = { ai.rejectMemoryCandidate(candidate.id) }) { Text(stringResource(R.string.ai_memory_reject)) }
                                 TextButton(onClick = { ai.approveMemoryCandidate(candidate.id) }) { Text(stringResource(R.string.ai_memory_approve), color = Pine) }
                             }
@@ -90,6 +102,7 @@ fun AiMemoryScreen(ai: AiViewModel, onBack: () -> Unit) {
                 onDelete = { index -> ai.deleteMemory(AiMemoryKind.MEMORY, index) },
                 onClear = { clearKind = AiMemoryKind.MEMORY }
             )
+            }
             InfoNote(stringResource(R.string.ai_memory_manual_note))
             ai.memoryStatus?.let { InfoNote(it) }
         }
@@ -106,6 +119,17 @@ fun AiMemoryScreen(ai: AiViewModel, onBack: () -> Unit) {
             onSave = { text ->
                 if (index == null) ai.addMemory(kind, text) else ai.updateMemory(kind, index, text)
                 editingKind = null; editingIndex = null
+            }
+        )
+    }
+    editingCandidate?.let { candidate ->
+        MemoryEditDialog(
+            initial = candidate.text,
+            isEdit = true,
+            onDismiss = { editingCandidate = null },
+            onSave = { text ->
+                ai.updateMemoryCandidate(candidate.id, text)
+                editingCandidate = null
             }
         )
     }

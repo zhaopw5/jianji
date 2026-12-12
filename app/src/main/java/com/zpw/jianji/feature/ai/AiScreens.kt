@@ -31,11 +31,12 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 
 @Composable
-fun AiScreen(ai: AiViewModel, state: com.zpw.jianji.feature.editor.RecordState, onBack: () -> Unit, onConfig: () -> Unit, onHistory: () -> Unit) {
+fun AiScreen(ai: AiViewModel, state: com.zpw.jianji.feature.editor.RecordState, onBack: () -> Unit, onConfig: () -> Unit, onHistory: () -> Unit, onMemory: () -> Unit) {
     var confirmNew by remember { mutableStateOf(false) }
     var recordPickerOpen by remember { mutableStateOf(false) }
     var plusMenu by remember { mutableStateOf(false) }
     var copiedTurn by remember { mutableStateOf<String?>(null) }
+    var rememberTarget by remember { mutableStateOf<String?>(null) }
     val scroll = rememberScrollState()
     val clipboard = LocalClipboardManager.current
     val suggestionSummary = stringResource(R.string.ai_suggestion_summary)
@@ -95,6 +96,9 @@ fun AiScreen(ai: AiViewModel, state: com.zpw.jianji.feature.editor.RecordState, 
                     Column(Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("AI", style = MaterialTheme.typography.labelLarge, color = Pine, modifier = Modifier.weight(1f))
+                            if (ai.memoryEnabled) {
+                                TextButton(onClick = { rememberTarget = turn.content }) { Text(stringResource(R.string.ai_remember), style = MaterialTheme.typography.bodySmall) }
+                            }
                             TextButton(onClick = {
                                 clipboard.setText(AnnotatedString(turn.content))
                                 copiedTurn = turn.content
@@ -119,6 +123,25 @@ fun AiScreen(ai: AiViewModel, state: com.zpw.jianji.feature.editor.RecordState, 
                 }
             }
             ai.chatStatus?.let { InfoNote(it) }
+            if (ai.memoryEnabled && (ai.pendingMemories.isNotEmpty() || ai.memoryStatus != null)) {
+                Surface(
+                    color = Mist,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            ai.memoryStatus ?: stringResource(R.string.ai_memory_pending_badge, ai.pendingMemories.size),
+                            color = Muted,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (ai.pendingMemories.isNotEmpty()) {
+                            TextButton(onClick = onMemory) { Text(stringResource(R.string.ai_memory_go_confirm)) }
+                        }
+                    }
+                }
+            }
             if (ai.saved == null) {
                 InfoNote(stringResource(R.string.ai_not_configured))
                 TextButton(onClick = onConfig) { Text(stringResource(R.string.ai_config_title)) }
@@ -200,6 +223,16 @@ fun AiScreen(ai: AiViewModel, state: com.zpw.jianji.feature.editor.RecordState, 
             state = state,
             onDismiss = { recordPickerOpen = false },
             onAttach = { ai.setAttachedRecords(it) }
+        )
+    }
+    rememberTarget?.let { content ->
+        AiRememberDialog(
+            initial = content,
+            onDismiss = { rememberTarget = null },
+            onSave = { kind, text ->
+                ai.addMemory(kind, text)
+                rememberTarget = null
+            }
         )
     }
 }

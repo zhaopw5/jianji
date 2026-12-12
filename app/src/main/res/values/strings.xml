@@ -303,7 +303,14 @@
     <string name="ai_reference_history">引用历史会话</string>
     <string name="ai_reference_history_hint">发送消息时自动检索相关历史片段并作为参考资料交给 AI。默认关闭，不会发送完整历史。</string>
     <string name="ai_history_hit_user">你</string>
-    <string name="ai_history_hit_assistant">AI</string>    <string name="ai_memory_auto">自动提取候选记忆</string>
+    <string name="ai_history_hit_assistant">AI</string>    <string name="ai_remember">记住</string>
+    <string name="ai_remember_title">记住这句话</string>
+    <string name="ai_remember_hint">选择保存到用户画像或助手笔记；保存后会出现在 AI 记忆里。</string>
+    <string name="ai_memory_enable">启用 AI 记忆</string>
+    <string name="ai_memory_enable_hint">关闭后不再读取、注入或自动提取记忆；已有记忆文件保留但不会使用。</string>
+    <string name="ai_memory_disabled_hint">AI 记忆已关闭。打开上方开关后才能查看和管理记忆。</string>
+    <string name="ai_memory_pending_badge">有 %1$d 条待确认记忆</string>
+    <string name="ai_memory_go_confirm">去确认</string>    <string name="ai_memory_auto">自动提取候选记忆</string>
     <string name="ai_memory_auto_hint">每次 AI 回答后额外调用一次 AI，提取候选记忆。候选不会直接保存，必须在这里确认。默认关闭。</string>
     <string name="ai_memory_pending">待确认记忆</string>
     <string name="ai_memory_pending_hint">这些是 AI 从最近聊天中提取的候选。确认后才会写入上面的记忆；忽略会直接丢弃。</string>

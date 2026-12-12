@@ -68,6 +68,16 @@ class AiMemoryStore(context: Context) {
 
     fun rejectPending(id: String): Boolean = removePending(id)
 
+    fun updatePending(id: String, text: String): Boolean {
+        val value = normalize(text) ?: return false
+        val current = pending()
+        val index = current.indexOfFirst { it.id == id }
+        if (index < 0) return false
+        if (current.withIndex().any { (i, item) -> i != index && item.text.equals(value, ignoreCase = true) }) return false
+        val next = current.toMutableList().also { it[index] = it[index].copy(text = value) }
+        return writePending(next)
+    }
+
     fun removePending(id: String): Boolean {
         val current = pending()
         val next = current.filterNot { it.id == id }

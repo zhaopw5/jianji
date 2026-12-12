@@ -228,6 +228,8 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
         private set
     var autoMemory by mutableStateOf(chatPrefs.getBoolean("auto_memory", false))
         private set
+    var memoryEnabled by mutableStateOf(chatPrefs.getBoolean("memory_enabled", true))
+        private set
     val pendingMemories = mutableStateListOf<AiMemoryCandidate>()
     var memoryPrompt by mutableStateOf("")
         private set
@@ -307,10 +309,21 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
     }
 
     fun refreshMemory() {
+        if (!memoryEnabled) {
+            userMemories.clear(); assistantMemories.clear(); pendingMemories.clear()
+            memoryPrompt = ""
+            return
+        }
         userMemories.clear(); userMemories.addAll(memoryStore.entries(AiMemoryKind.USER))
         assistantMemories.clear(); assistantMemories.addAll(memoryStore.entries(AiMemoryKind.MEMORY))
         pendingMemories.clear(); pendingMemories.addAll(memoryStore.pending())
         memoryPrompt = memoryStore.renderPrompt()
+    }
+
+    fun updateMemoryEnabled(enabled: Boolean) {
+        memoryEnabled = enabled
+        chatPrefs.edit().putBoolean("memory_enabled", enabled).apply()
+        refreshMemory()
     }
 
     fun updateAutoMemory(enabled: Boolean) {
@@ -328,7 +341,15 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
         refreshMemory()
     }
 
+    fun updateMemoryCandidate(id: String, text: String) {
+        if (!memoryEnabled) return
+        memoryStatus = if (memoryStore.updatePending(id, text)) null
+        else app.localizedString(R.string.ai_memory_add_failed)
+        refreshMemory()
+    }
+
     private fun extractMemoryCandidates(target: ChatSession, userText: String, assistantText: String) {
+        if (!memoryEnabled) return
         viewModelScope.launch {
             val config = saved ?: return@launch
             when (val result = memoryExtraction.extract(config, userText, assistantText)) {
@@ -337,30 +358,34 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
                     refreshMemory()
                     if (added > 0) memoryStatus = app.localizedString(R.string.ai_memory_candidates_added, added)
                 }
-                is MemoryExtractionResult.Failure -> Unit
+                is MemoryExtractionResult.Failure -> memoryStatus = result.message
             }
         }
     }
 
     fun addMemory(kind: AiMemoryKind, text: String) {
+        if (!memoryEnabled) return
         memoryStatus = if (memoryStore.add(kind, text)) null
         else app.localizedString(R.string.ai_memory_add_failed)
         refreshMemory()
     }
 
     fun updateMemory(kind: AiMemoryKind, index: Int, text: String) {
+        if (!memoryEnabled) return
         memoryStatus = if (memoryStore.update(kind, index, text)) null
         else app.localizedString(R.string.ai_memory_add_failed)
         refreshMemory()
     }
 
     fun deleteMemory(kind: AiMemoryKind, index: Int) {
+        if (!memoryEnabled) return
         memoryStore.delete(kind, index)
         memoryStatus = null
         refreshMemory()
     }
 
     fun clearMemory(kind: AiMemoryKind) {
+        if (!memoryEnabled) return
         memoryStore.clear(kind)
         memoryStatus = null
         refreshMemory()
@@ -526,7 +551,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
                 else {
                     target.turns.add(ChatTurn("assistant", result))
                     saveHistory()
-                    if (autoMemory) {
+                    if (autoMemory && memoryEnabled) {
                         val userText = target.turns.lastOrNull { it.role == "user" }?.content.orEmpty()
                         extractMemoryCandidates(target, userText, result)
                     }
