@@ -64,6 +64,22 @@ class AiMemoryStoreTest {
         }
     }
 
+    @Test fun replaceAllRestoresMemoryAndPending() {
+        val dir = java.io.File(context.filesDir, "ai-memory")
+        dir.deleteRecursively()
+        try {
+            val store = AiMemoryStore(context)
+            val candidate = com.zpw.jianji.core.ai.AiMemoryCandidate("c1", AiMemoryKind.MEMORY, "候选", "会话", 0L)
+            assertTrue(store.replaceAll(listOf("用户偏好"), listOf("助手笔记"), listOf(candidate)))
+            val reloaded = AiMemoryStore(context)
+            assertEquals(listOf("用户偏好"), reloaded.entries(AiMemoryKind.USER))
+            assertEquals(listOf("助手笔记"), reloaded.entries(AiMemoryKind.MEMORY))
+            assertEquals("候选", reloaded.pending().single().text)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun editDeleteAndClearPersist() {
         val dir = java.io.File(context.filesDir, "ai-memory")
         dir.deleteRecursively()

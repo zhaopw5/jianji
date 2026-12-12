@@ -131,6 +131,13 @@ class AiMemoryStore(context: Context) {
 
     fun clear(kind: AiMemoryKind): Boolean = write(kind, emptyList())
 
+    fun replaceAll(user: List<String>, memory: List<String>, pending: List<AiMemoryCandidate>): Boolean {
+        val okUser = write(AiMemoryKind.USER, user)
+        val okMemory = write(AiMemoryKind.MEMORY, memory)
+        val okPending = writePending(pending.take(50))
+        return okUser && okMemory && okPending
+    }
+
     fun renderPrompt(): String {
         val user = entries(AiMemoryKind.USER)
         val memory = entries(AiMemoryKind.MEMORY)

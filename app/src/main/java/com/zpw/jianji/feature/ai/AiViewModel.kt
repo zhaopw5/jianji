@@ -237,6 +237,11 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
     val assistantMemories = mutableStateListOf<String>()
     var memoryStatus by mutableStateOf<String?>(null)
         private set
+    var aiDataStatus by mutableStateOf<String?>(null)
+        private set
+    var aiImportPending by mutableStateOf(false)
+        private set
+    private var pendingAiImport: AiImportData? = null
 
     init {
         restoreHistory()
@@ -346,6 +351,155 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
         memoryStatus = if (memoryStore.updatePending(id, text)) null
         else app.localizedString(R.string.ai_memory_add_failed)
         refreshMemory()
+    }
+
+    fun exportAiData(uri: Uri?) {
+        if (uri == null) { aiDataStatus = app.localizedString(R.string.ai_data_export_cancelled); return }
+        aiDataStatus = app.localizedString(R.string.ai_data_exporting)
+        viewModelScope.launch {
+            val snapshot = JSONObject().apply {
+                put("version", 1)
+                put("exportedAt", System.currentTimeMillis())
+                put("user", JSONArray(memoryStore.entries(AiMemoryKind.USER)))
+                put("memory", JSONArray(memoryStore.entries(AiMemoryKind.MEMORY)))
+                put("pending", JSONArray().apply {
+                    memoryStore.pending().forEach { candidate ->
+                        put(JSONObject().apply {
+                            put("id", candidate.id); put("kind", candidate.kind.name)
+                            put("text", candidate.text); put("source", candidate.source)
+                            put("createdAt", candidate.createdAt)
+                        })
+                    }
+                })
+                put("sessions", JSONArray().apply {
+                    sessions.filter { it.turns.isNotEmpty() }.takeLast(30).forEach { session ->
+                        put(JSONObject().apply {
+                            put("id", session.id); put("title", session.title)
+                            put("turns", JSONArray().apply {
+                                session.turns.takeLast(80).forEach { turn ->
+                                    put(JSONObject().put("role", turn.role).put("content", turn.content))
+                                }
+                            })
+                        })
+                    }
+                })
+            }.toString()
+            try {
+                withContext(Dispatchers.IO) {
+                    app.contentResolver.openOutputStream(uri, "wt")?.use { it.write(snapshot.toByteArray(Charsets.UTF_8)) }
+                        ?: error("open failed")
+                }
+                aiDataStatus = app.localizedString(R.string.ai_data_export_success)
+            } catch (_: Exception) {
+                aiDataStatus = app.localizedString(R.string.ai_data_operation_failed)
+            }
+        }
+    }
+
+    fun prepareAiImport(uri: Uri?) {
+        if (uri == null) { aiDataStatus = app.localizedString(R.string.ai_data_import_cancelled); return }
+        aiDataStatus = app.localizedString(R.string.ai_data_validating)
+        viewModelScope.launch {
+            try {
+                val text = withContext(Dispatchers.IO) {
+                    app.contentResolver.openInputStream(uri)?.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            out.write(buffer, 0, n)
+                            if (out.size() > 5 * 1024 * 1024) error("too large")
+                        }
+                        String(out.toByteArray(), Charsets.UTF_8)
+                    } ?: error("open failed")
+                }
+                pendingAiImport = parseAiImport(text)
+                aiImportPending = true
+                aiDataStatus = app.localizedString(R.string.ai_data_import_ready)
+            } catch (_: Exception) {
+                aiDataStatus = app.localizedString(R.string.ai_data_import_invalid)
+            }
+        }
+    }
+
+    fun cancelAiImport() {
+        pendingAiImport = null
+        aiImportPending = false
+        aiDataStatus = app.localizedString(R.string.ai_data_import_cancelled)
+    }
+
+    fun applyAiImport() {
+        val data = pendingAiImport ?: return
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val sessionsJson = JSONArray().apply {
+                        data.sessions.forEach { session ->
+                            put(JSONObject().apply {
+                                put("id", session.id); put("title", session.title)
+                                put("turns", JSONArray().apply {
+                                    session.turns.forEach { turn -> put(JSONObject().put("role", turn.role).put("content", turn.content)) }
+                                })
+                            })
+                        }
+                    }
+                    historyFile.writeText(JSONObject().put("version", 1).put("sessions", sessionsJson).toString())
+                    memoryStore.replaceAll(data.user, data.memory, data.pending)
+                }
+                restoreHistory()
+                refreshMemory()
+                pendingAiImport = null
+                aiImportPending = false
+                aiDataStatus = app.localizedString(R.string.ai_data_import_success)
+            } catch (_: Exception) {
+                pendingAiImport = null
+                aiImportPending = false
+                aiDataStatus = app.localizedString(R.string.ai_data_operation_failed)
+            }
+        }
+    }
+
+    private data class AiImportData(
+        val user: List<String>,
+        val memory: List<String>,
+        val pending: List<AiMemoryCandidate>,
+        val sessions: List<ChatSession>
+    )
+
+    private fun parseAiImport(text: String): AiImportData {
+        val root = JSONObject(text)
+        require(root.optInt("version") == 1)
+        fun strings(key: String): List<String> {
+            val array = root.optJSONArray(key) ?: return emptyList()
+            return (0 until array.length()).mapNotNull { array.optString(it).trim().takeIf { s -> s.isNotBlank() } }
+        }
+        val pending = mutableListOf<AiMemoryCandidate>()
+        root.optJSONArray("pending")?.let { array ->
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val kind = runCatching { AiMemoryKind.valueOf(obj.optString("kind")) }.getOrNull() ?: continue
+                val content = obj.optString("text").trim().takeIf { it.isNotBlank() } ?: continue
+                pending.add(AiMemoryCandidate(obj.optString("id", UUID.randomUUID().toString()), kind, content, obj.optString("source"), obj.optLong("createdAt", System.currentTimeMillis())))
+            }
+        }
+        val sessions = mutableListOf<ChatSession>()
+        root.optJSONArray("sessions")?.let { array ->
+            for (i in 0 until array.length().coerceAtMost(30)) {
+                val obj = array.optJSONObject(i) ?: continue
+                val turns = mutableListOf<ChatTurn>()
+                obj.optJSONArray("turns")?.let { turnArray ->
+                    for (j in 0 until turnArray.length().coerceAtMost(80)) {
+                        val turn = turnArray.optJSONObject(j) ?: continue
+                        val role = turn.optString("role")
+                        val content = turn.optString("content").take(50_000)
+                        if ((role == "user" || role == "assistant") && content.isNotBlank()) turns.add(ChatTurn(role, content))
+                    }
+                }
+                if (turns.isNotEmpty()) sessions.add(ChatSession(obj.optString("id", UUID.randomUUID().toString()), obj.optString("title", "对话").take(120), turns))
+            }
+        }
+        return AiImportData(strings("user"), strings("memory"), pending.take(50), sessions)
     }
 
     private fun extractMemoryCandidates(target: ChatSession, userText: String, assistantText: String) {

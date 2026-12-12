@@ -310,7 +310,22 @@
     <string name="ai_memory_enable_hint">When off, memory is not read, injected or auto-extracted. Existing files stay on disk but are unused.</string>
     <string name="ai_memory_disabled_hint">AI memory is off. Turn it on above to view and manage memories.</string>
     <string name="ai_memory_pending_badge">%1$d pending memories</string>
-    <string name="ai_memory_go_confirm">Review</string>    <string name="ai_memory_auto">Auto-extract candidates</string>
+    <string name="ai_memory_go_confirm">Review</string>    <string name="ai_data_title">AI data (optional)</string>
+    <string name="ai_data_hint">Export/import AI memories, pending candidates and chat history separately. Record backups are unchanged; the file is plaintext JSON, so keep it safe.</string>
+    <string name="ai_data_export">Export AI memories and chats</string>
+    <string name="ai_data_import">Import AI data</string>
+    <string name="ai_data_exporting">Exporting AI data…</string>
+    <string name="ai_data_export_success">AI data exported.</string>
+    <string name="ai_data_export_cancelled">Export cancelled.</string>
+    <string name="ai_data_validating">Validating AI data…</string>
+    <string name="ai_data_import_ready">AI data is valid. Confirm to import.</string>
+    <string name="ai_data_import_invalid">Invalid AI data; nothing imported.</string>
+    <string name="ai_data_import_cancelled">Import cancelled.</string>
+    <string name="ai_data_import_success">AI data imported and reloaded.</string>
+    <string name="ai_data_operation_failed">AI data operation failed.</string>
+    <string name="ai_data_import_confirm_title">Import AI data?</string>
+    <string name="ai_data_import_confirm_text">This replaces AI memories, pending candidates and chat history. It cannot be undone. Records are not affected.</string>
+    <string name="ai_data_import_confirm_action">Replace and import</string>    <string name="ai_memory_auto">Auto-extract candidates</string>
     <string name="ai_memory_auto_hint">After each AI reply, make one extra AI call to propose memory candidates. Candidates are not saved until you confirm them here. Off by default.</string>
     <string name="ai_memory_pending">Pending memories</string>
     <string name="ai_memory_pending_hint">Candidates extracted from recent chats. Confirm to save them above, or ignore to discard.</string>

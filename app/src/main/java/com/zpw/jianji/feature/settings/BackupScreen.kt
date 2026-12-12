@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.zpw.jianji.R
 import com.zpw.jianji.core.export.*
+import com.zpw.jianji.feature.ai.AiViewModel
 import com.zpw.jianji.feature.editor.RecordState
 import com.zpw.jianji.ui.*
 import java.time.Instant
@@ -24,11 +25,13 @@ import java.time.format.DateTimeFormatter
 import java.time.LocalDateTime
 
 @Composable
-fun BackupScreen(state: RecordState, backup: BackupViewModel, onBack: () -> Unit) {
+fun BackupScreen(state: RecordState, backup: BackupViewModel, ai: AiViewModel, onBack: () -> Unit) {
     val json = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { backup.export(it, "json") }
     val zip = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { backup.export(it, "zip") }
     val recovery = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { backup.export(it, "recovery") }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), backup::prepare)
+    val aiExport = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { ai.exportAiData(it) }
+    val aiOpen = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { ai.prepareAiImport(it) }
     var confirm by remember { mutableStateOf(false) }
     var undo by remember { mutableStateOf(false) }
     var batchOpen by remember { mutableStateOf(false) }
@@ -64,6 +67,16 @@ fun BackupScreen(state: RecordState, backup: BackupViewModel, onBack: () -> Unit
                 InfoNote(stringResource(R.string.data_import_hint))
                 backup.status?.let { InfoNote(it) }
                 if (backup.cancellable) TextButton(onClick = backup::cancel) { Text(stringResource(R.string.data_cancel_operation)) }
+                HorizontalDivider(color = Line)
+                Text(stringResource(R.string.ai_data_title), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.ai_data_hint), color = Muted)
+                Button(onClick = { aiExport.launch(name() + "_ai-data.json") }, enabled = !backup.busy && state.ready, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.ai_data_export))
+                }
+                OutlinedButton(onClick = { aiOpen.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, enabled = !backup.busy && state.ready, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.ai_data_import))
+                }
+                ai.aiDataStatus?.let { InfoNote(it) }
                 HorizontalDivider(color = Line)
                 Text(stringResource(R.string.data_readable_title), style = MaterialTheme.typography.titleLarge)
                 Text(stringResource(R.string.data_readable_hint), color = Muted)
@@ -171,6 +184,19 @@ fun BackupScreen(state: RecordState, backup: BackupViewModel, onBack: () -> Unit
                 }
             },
             dismissButton = { TextButton(onClick = { batchOpen = false }) { Text(stringResource(R.string.common_cancel)) } }
+        )
+    }
+    if (ai.aiImportPending) {
+        AlertDialog(
+            onDismissRequest = ai::cancelAiImport,
+            title = { Text(stringResource(R.string.ai_data_import_confirm_title)) },
+            text = { Text(stringResource(R.string.ai_data_import_confirm_text)) },
+            confirmButton = {
+                TextButton(onClick = ai::applyAiImport) {
+                    Text(stringResource(R.string.ai_data_import_confirm_action), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = ai::cancelAiImport) { Text(stringResource(R.string.common_cancel)) } }
         )
     }
 }

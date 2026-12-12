@@ -310,7 +310,22 @@
     <string name="ai_memory_enable_hint">关闭后不再读取、注入或自动提取记忆；已有记忆文件保留但不会使用。</string>
     <string name="ai_memory_disabled_hint">AI 记忆已关闭。打开上方开关后才能查看和管理记忆。</string>
     <string name="ai_memory_pending_badge">有 %1$d 条待确认记忆</string>
-    <string name="ai_memory_go_confirm">去确认</string>    <string name="ai_memory_auto">自动提取候选记忆</string>
+    <string name="ai_memory_go_confirm">去确认</string>    <string name="ai_data_title">AI 数据（可选）</string>
+    <string name="ai_data_hint">单独导出/导入 AI 记忆、待确认记忆和聊天历史。与记录备份分开，不改变现有备份格式；文件是明文 JSON，请妥善保管。</string>
+    <string name="ai_data_export">导出 AI 记忆与聊天</string>
+    <string name="ai_data_import">导入 AI 数据</string>
+    <string name="ai_data_exporting">正在导出 AI 数据…</string>
+    <string name="ai_data_export_success">AI 数据已导出。</string>
+    <string name="ai_data_export_cancelled">已取消导出。</string>
+    <string name="ai_data_validating">正在校验 AI 数据…</string>
+    <string name="ai_data_import_ready">AI 数据校验通过，请确认导入。</string>
+    <string name="ai_data_import_invalid">AI 数据格式无效，未导入。</string>
+    <string name="ai_data_import_cancelled">已取消导入。</string>
+    <string name="ai_data_import_success">AI 数据已导入并重新加载。</string>
+    <string name="ai_data_operation_failed">AI 数据操作失败。</string>
+    <string name="ai_data_import_confirm_title">导入 AI 数据？</string>
+    <string name="ai_data_import_confirm_text">这会覆盖当前 AI 记忆、待确认候选和聊天历史，且无法撤销。记录本身不受影响。</string>
+    <string name="ai_data_import_confirm_action">确认覆盖</string>    <string name="ai_memory_auto">自动提取候选记忆</string>
     <string name="ai_memory_auto_hint">每次 AI 回答后额外调用一次 AI，提取候选记忆。候选不会直接保存，必须在这里确认。默认关闭。</string>
     <string name="ai_memory_pending">待确认记忆</string>
     <string name="ai_memory_pending_hint">这些是 AI 从最近聊天中提取的候选。确认后才会写入上面的记忆；忽略会直接丢弃。</string>
