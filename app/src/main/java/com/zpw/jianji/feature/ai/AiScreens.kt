@@ -31,7 +31,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 
 @Composable
-fun AiScreen(ai: AiViewModel, state: com.zpw.jianji.feature.editor.RecordState, onBack: () -> Unit, onConfig: () -> Unit, onHistory: () -> Unit) {
+fun AiScreen(ai: AiViewModel, state: com.zpw.jianji.feature.editor.RecordState, onBack: () -> Unit, onConfig: () -> Unit, onHistory: () -> Unit, onMemory: () -> Unit) {
     var confirmNew by remember { mutableStateOf(false) }
     var recordPickerOpen by remember { mutableStateOf(false) }
     var plusMenu by remember { mutableStateOf(false) }
@@ -53,6 +53,7 @@ fun AiScreen(ai: AiViewModel, state: com.zpw.jianji.feature.editor.RecordState, 
             Text(stringResource(R.string.ai_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f), maxLines = 1)
             TextButton(onClick = { if (ai.prompt.isNotBlank()) confirmNew = true else ai.newChat() }, enabled = !ai.busy) { Text(stringResource(R.string.ai_new_chat), style = MaterialTheme.typography.bodySmall) }
             TextButton(onClick = onHistory, enabled = !ai.busy) { Text(stringResource(R.string.ai_history), style = MaterialTheme.typography.bodySmall) }
+            TextButton(onClick = onMemory, enabled = !ai.busy) { Text(stringResource(R.string.ai_memory), style = MaterialTheme.typography.bodySmall) }
             TextButton(onClick = onConfig) { Text("⚙", fontSize = 20.sp) }
         }
         HorizontalDivider(color = Line)

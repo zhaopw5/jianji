@@ -1,0 +1,58 @@
+package com.zpw.jianji
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.zpw.jianji.core.ai.AiMemoryKind
+import com.zpw.jianji.core.ai.AiMemoryStore
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class AiMemoryStoreTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+
+    @Test fun memoryPersistsAndRendersForPrompt() {
+        val dir = java.io.File(context.filesDir, "ai-memory")
+        dir.deleteRecursively()
+        try {
+            val store = AiMemoryStore(context)
+            assertTrue(store.add(AiMemoryKind.USER, "回答先给结论，再给步骤"))
+            assertTrue(store.add(AiMemoryKind.MEMORY, "用户常用 DeepSeek"))
+            assertFalse(store.add(AiMemoryKind.USER, "回答先给结论，再给步骤"))
+
+            val reloaded = AiMemoryStore(context)
+            assertEquals(listOf("回答先给结论，再给步骤"), reloaded.entries(AiMemoryKind.USER))
+            val prompt = reloaded.renderPrompt()
+            assertTrue(prompt.contains("用户画像"))
+            assertTrue(prompt.contains("回答先给结论"))
+            assertTrue(prompt.contains("助手笔记"))
+            assertTrue(prompt.contains("DeepSeek"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test fun editDeleteAndClearPersist() {
+        val dir = java.io.File(context.filesDir, "ai-memory")
+        dir.deleteRecursively()
+        try {
+            val store = AiMemoryStore(context)
+            store.add(AiMemoryKind.USER, "旧偏好")
+            assertTrue(store.update(AiMemoryKind.USER, 0, "新偏好"))
+            assertEquals("新偏好", store.entries(AiMemoryKind.USER).single())
+            store.delete(AiMemoryKind.USER, 0)
+            assertTrue(store.entries(AiMemoryKind.USER).isEmpty())
+            store.add(AiMemoryKind.MEMORY, "笔记")
+            store.clear(AiMemoryKind.MEMORY)
+            assertTrue(AiMemoryStore(context).entries(AiMemoryKind.MEMORY).isEmpty())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+}

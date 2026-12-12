@@ -1162,7 +1162,7 @@ class RecordState(context: Context, val repository: RecordRepository, private va
         if (unlocked && page == Page.READ) { lockSensitive { page = Page.HOME }; return }
         when (page) {
             Page.EDIT -> finishEditing()
-            Page.AI_CONFIG, Page.AI_HISTORY -> page = Page.AI
+            Page.AI_CONFIG, Page.AI_HISTORY, Page.AI_MEMORY -> page = Page.AI
             Page.DATA, Page.PRIVACY -> page = Page.SETTINGS
             Page.TRASH -> page = Page.DATA
             Page.READ -> {

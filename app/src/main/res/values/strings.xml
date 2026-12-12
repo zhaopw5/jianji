@@ -50,6 +50,7 @@
     <string name="home_delete_message">永久删除后无法恢复，图片和密文也会按规则清理。只想暂时移除请选“放入回收站”。</string>
     <string name="home_confirm_delete">确认永久删除</string>
     <string name="common_cancel">取消</string>
+    <string name="common_save">保存</string>
     <string name="home_pinned_prefix">已置顶 · </string>
     <string name="home_today_prefix">今天 · </string>
     <string name="date_day_month">MM月dd日</string>
@@ -296,7 +297,26 @@
     <string name="ai_attach_records">读取记录</string>
     <string name="ai_attach_image_soon">图片（即将支持）</string>
     <string name="ai_attach_file_soon">文件（即将支持）</string>
-    <string name="ai_chat_persist_note">聊天记录保存在本机应用私有目录，退出进程后仍会保留。</string>
+    <string name="ai_memory">记忆</string>
+    <string name="ai_memory_title">AI 记忆</string>
+    <string name="ai_memory_hint">记忆只保存在本机应用私有目录，用于让 AI 了解你的长期偏好和约定。当前为手动记忆；加密记录不会进入记忆。</string>
+    <string name="ai_memory_user">用户画像</string>
+    <string name="ai_memory_assistant">助手笔记</string>
+    <string name="ai_memory_user_hint">稳定的偏好、身份、习惯和长期约定。</string>
+    <string name="ai_memory_assistant_hint">助手总结的环境事实、约定和做事经验。</string>
+    <string name="ai_memory_empty">还没有记忆。</string>
+    <string name="ai_memory_add">添加记忆</string>
+    <string name="ai_memory_edit">编辑</string>
+    <string name="ai_memory_delete">删除</string>
+    <string name="ai_memory_clear">清空</string>
+    <string name="ai_memory_clear_confirm_title">清空这类记忆？</string>
+    <string name="ai_memory_clear_confirm_text">清空后无法恢复。</string>
+    <string name="ai_memory_add_failed">无法添加：内容为空、重复、超过单条 500 字或已达到本类记忆上限。</string>
+    <string name="ai_memory_count">%1$d / %2$d 字符</string>
+    <string name="ai_memory_edit_title">编辑记忆</string>
+    <string name="ai_memory_add_title">添加记忆</string>
+    <string name="ai_memory_placeholder">例如：回答时先给结论，再给步骤。</string>
+    <string name="ai_memory_manual_note">自动提取记忆会在后续版本提供；现在是可查看、可编辑、可删除的手动记忆。</string>    <string name="ai_chat_persist_note">聊天记录保存在本机应用私有目录，退出进程后仍会保留。</string>
     <string name="ai_messages_count">%1$d 条消息</string>
     <string name="ai_delete_chat">删除对话</string>
     <string name="ai_history_hint">选择一段继续对话；删除后不可恢复。</string>    <string name="ai_history">历史对话</string>

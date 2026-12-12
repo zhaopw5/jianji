@@ -50,6 +50,7 @@
     <string name="home_delete_message">This cannot be undone. Photos and ciphertext will be cleaned up when no longer referenced. To remove it temporarily, choose “Move to trash”.</string>
     <string name="home_confirm_delete">Permanently delete</string>
     <string name="common_cancel">Cancel</string>
+    <string name="common_save">Save</string>
     <string name="home_pinned_prefix">Pinned · </string>
     <string name="home_today_prefix">Today · </string>
     <string name="date_day_month">MMM d</string>
@@ -296,7 +297,26 @@
     <string name="ai_attach_records">Read records</string>
     <string name="ai_attach_image_soon">Images (coming soon)</string>
     <string name="ai_attach_file_soon">Files (coming soon)</string>
-    <string name="ai_chat_persist_note">Chats are stored in the app private directory and persist after the process exits.</string>
+    <string name="ai_memory">Memory</string>
+    <string name="ai_memory_title">AI memory</string>
+    <string name="ai_memory_hint">Memory is stored only in the app private directory and helps AI remember your long-term preferences and conventions. Memory is manual in this version; encrypted records never enter memory.</string>
+    <string name="ai_memory_user">User profile</string>
+    <string name="ai_memory_assistant">Assistant notes</string>
+    <string name="ai_memory_user_hint">Stable preferences, identity, habits and long-term conventions.</string>
+    <string name="ai_memory_assistant_hint">Environment facts, conventions and lessons summarized by the assistant.</string>
+    <string name="ai_memory_empty">No memories yet.</string>
+    <string name="ai_memory_add">Add memory</string>
+    <string name="ai_memory_edit">Edit</string>
+    <string name="ai_memory_delete">Delete</string>
+    <string name="ai_memory_clear">Clear</string>
+    <string name="ai_memory_clear_confirm_title">Clear this memory type?</string>
+    <string name="ai_memory_clear_confirm_text">This cannot be undone.</string>
+    <string name="ai_memory_add_failed">Cannot add: empty, duplicate, over 500 characters, or the memory type is full.</string>
+    <string name="ai_memory_count">%1$d / %2$d characters</string>
+    <string name="ai_memory_edit_title">Edit memory</string>
+    <string name="ai_memory_add_title">Add memory</string>
+    <string name="ai_memory_placeholder">For example: give the conclusion first, then the steps.</string>
+    <string name="ai_memory_manual_note">Automatic extraction will arrive in a later version; this is manual memory you can view, edit and delete.</string>    <string name="ai_chat_persist_note">Chats are stored in the app private directory and persist after the process exits.</string>
     <string name="ai_messages_count">%1$d messages</string>
     <string name="ai_delete_chat">Delete chat</string>
     <string name="ai_history_hint">Pick a chat to continue; deletion cannot be undone.</string>    <string name="ai_history">Chat history</string>
