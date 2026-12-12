@@ -25,6 +25,8 @@ Jianji is a personal Android notebook built with Kotlin and Jetpack Compose. It 
 - Batch export of selected records as merged or per-record JSON/TXT
 - AI chat; AI organize can turn a quick note into a clearer note, a condensed note or a grouped checklist, with preview confirmation
 - In AI chat you can explicitly select unencrypted quick notes or diaries as context; encrypted records are never selectable
+- DeepSeek-style AI assistant screen: persistent local chat history, Markdown-rendered answers, copy as raw Markdown, and a + menu in the composer for reading records
+- AI long-term memory plan based on layered USER/MEMORY files and session search: docs/ai-memory-design.md (design only, not implemented yet)
 - Model discovery: after entering a server URL, search the OpenAI-compatible model list without typing an ID
 - Six color themes: Black, Gray, Pine, Warm paper, Favorites, Custom, plus a persisted Day/Night mode
 - Read-only home-screen widget for pending checklist items
@@ -100,8 +102,10 @@ The debug keystore is in `.tools/android-user/debug.keystore`. Keep it for upgra
 - 逐条加密，保护标题、正文和图片
 - 完整 JSON 备份恢复、冲突预览、恢复点和可读 ZIP/TXT 导出
 - 多选批量导出，可合并或逐条导出 JSON/TXT
-- AI 聊天；AI 整理可选择“更条理清晰”“精简”或“整理成待办清单”，都会先预览确认
+- AI 聊天；AI 整理可选择“精简”“条理清晰”或“待办事项”，都会先预览确认
 - AI 聊天可以明确选择未加密的随手记或日记作为上下文；加密记录始终不可选
+- DeepSeek 风格 AI 助手界面：本机会话持久化、回答 Markdown 渲染、复制得到 Markdown 原文、聊天框 ＋ 中读取记录
+- 参考 Hermes Agent 的 AI 长期记忆方案：docs/ai-memory-design.md（目前是设计，尚未实现）
 - 模型发现：填写服务地址后可搜索/筛选模型 ID，也可不填 Key 尝试匿名模型列表
 - 6 套主题：黑色、灰白、松绿、暖纸、收藏、自定义，并支持持久化的白天/黑夜模式
 - 只读桌面小组件，显示未完成待办

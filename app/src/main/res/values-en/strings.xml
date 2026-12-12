@@ -286,7 +286,20 @@
     <string name="trash_confirm_action">Move to trash</string>
     <string name="notice_title">Notice</string>
     <string name="ai_title">AI assistant</string>
-    <string name="ai_history">Chat history</string>
+    <string name="ai_copy_answer">Copy answer</string>
+    <string name="ai_copied">Copied</string>
+    <string name="ai_assistant_empty_title">How can I help?</string>
+    <string name="ai_assistant_empty_hint">Ask anything, or tap + in the composer to read a record as context.</string>
+    <string name="ai_attach">+</string>
+    <string name="ai_suggestion_summary">Summarize today records</string>
+    <string name="ai_suggestion_todo">Turn this into a to-do list</string>
+    <string name="ai_attach_records">Read records</string>
+    <string name="ai_attach_image_soon">Images (coming soon)</string>
+    <string name="ai_attach_file_soon">Files (coming soon)</string>
+    <string name="ai_chat_persist_note">Chats are stored in the app private directory and persist after the process exits.</string>
+    <string name="ai_messages_count">%1$d messages</string>
+    <string name="ai_delete_chat">Delete chat</string>
+    <string name="ai_history_hint">Pick a chat to continue; deletion cannot be undone.</string>    <string name="ai_history">Chat history</string>
     <string name="ai_new_chat">＋ New chat</string>
     <string name="ai_empty_title">Leave a little space,\nand talk with yourself.</string>
     <string name="ai_empty_hint">Connect the model you choose and start with a question.</string>

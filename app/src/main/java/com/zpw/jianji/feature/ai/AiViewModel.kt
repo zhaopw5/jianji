@@ -8,6 +8,9 @@ import com.zpw.jianji.core.ai.*
 import com.zpw.jianji.prototype.PreviewEntry
 import kotlinx.coroutines.*
 import okhttp3.Call
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 import android.net.Uri
 import android.os.Build
@@ -15,9 +18,13 @@ import com.zpw.jianji.BuildConfig
 import com.zpw.jianji.R
 import com.zpw.jianji.core.settings.localizedString
 
-class ChatSession(val id: String = UUID.randomUUID().toString(), initialTitle: String = "新对话") {
+class ChatSession(
+    val id: String = UUID.randomUUID().toString(),
+    initialTitle: String = "新对话",
+    initialTurns: List<ChatTurn> = emptyList()
+) {
     var title by mutableStateOf(initialTitle)
-    val turns = mutableStateListOf<ChatTurn>()
+    val turns = mutableStateListOf<ChatTurn>().apply { addAll(initialTurns) }
 }
 
 data class AiRecordContext(
@@ -198,15 +205,75 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
     private var call: Call? = null
     private var requestId = 0
     private var job: Job? = null
+    private val historyFile = File(app.filesDir, "ai_chat_history.json")
 
     init {
-        sessions.add(current)
+        restoreHistory()
+        if (sessions.isEmpty()) sessions.add(current)
         viewModelScope.launch {
             configBusy = true
             try { saved = withContext(Dispatchers.IO) { store.load() }; editConfig() }
             catch (e: IllegalStateException) { configStatus = e.message }
             finally { configBusy = false }
         }
+    }
+
+    private fun restoreHistory() {
+        runCatching {
+            if (!historyFile.exists()) return
+            val root = JSONObject(historyFile.readText())
+            val array = root.optJSONArray("sessions") ?: return
+            val loaded = mutableListOf<ChatSession>()
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val turns = mutableListOf<ChatTurn>()
+                val turnArray = obj.optJSONArray("turns") ?: continue
+                for (j in 0 until turnArray.length()) {
+                    val turn = turnArray.optJSONObject(j) ?: continue
+                    val role = turn.optString("role")
+                    val content = turn.optString("content")
+                    if ((role == "user" || role == "assistant") && content.isNotBlank()) {
+                        turns.add(ChatTurn(role, content))
+                    }
+                }
+                if (turns.isEmpty()) continue
+                loaded.add(ChatSession(obj.optString("id", UUID.randomUUID().toString()), obj.optString("title", "对话"), turns))
+            }
+            sessions.clear()
+            sessions.addAll(loaded.takeLast(30))
+            current = sessions.lastOrNull() ?: ChatSession(initialTitle = app.localizedString(R.string.ai_status_new_chat))
+            if (sessions.isEmpty()) sessions.add(current)
+        }
+    }
+
+    private fun saveHistory() {
+        val snapshot = sessions.filter { it.turns.isNotEmpty() }.takeLast(30)
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val array = JSONArray()
+                snapshot.forEach { session ->
+                    array.put(JSONObject().apply {
+                        put("id", session.id)
+                        put("title", session.title)
+                        put("turns", JSONArray().apply {
+                            session.turns.takeLast(80).forEach { turn ->
+                                put(JSONObject().put("role", turn.role).put("content", turn.content))
+                            }
+                        })
+                    })
+                }
+                historyFile.writeText(JSONObject().put("version", 1).put("sessions", array).toString())
+            }
+        }
+    }
+
+    fun deleteSession(session: ChatSession) {
+        if (busy || configBusy) return
+        sessions.remove(session)
+        if (current === session) {
+            current = sessions.lastOrNull() ?: ChatSession(initialTitle = app.localizedString(R.string.ai_status_new_chat)).also { sessions.add(it) }
+        }
+        saveHistory()
     }
     fun editConfig() {
         val config = saved
@@ -294,6 +361,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
         current.turns.add(user)
         if (current.turns.size == 1) current.title = prompt.take(24)
         prompt = ""
+        saveHistory()
         val turns = buildList {
             if (records.isNotEmpty()) add(ChatTurn("system", buildRecordContextMessage(records)))
             addAll(current.turns)
@@ -314,7 +382,7 @@ class AiViewModel(application: Application) : AndroidViewModel(application) {   
                 val result = withContext(Dispatchers.IO) { client.readReply(newCall.execute()) }
                 if (id != requestId) return@launch
                 if (testing) configStatus = app.localizedString(R.string.ai_status_test_success)
-                else target.turns.add(ChatTurn("assistant", result))
+                else { target.turns.add(ChatTurn("assistant", result)); saveHistory() }
             } catch (_: CancellationException) { }
             catch (e: Exception) {
                 trace.failure(e, newCall.isCanceled())

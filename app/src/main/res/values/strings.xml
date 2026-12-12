@@ -286,7 +286,20 @@
     <string name="trash_confirm_action">确认放入回收站</string>
     <string name="notice_title">提示</string>
     <string name="ai_title">AI 助手</string>
-    <string name="ai_history">历史对话</string>
+    <string name="ai_copy_answer">复制回答</string>
+    <string name="ai_copied">已复制</string>
+    <string name="ai_assistant_empty_title">有什么可以帮你？</string>
+    <string name="ai_assistant_empty_hint">可以随便问，也可以从聊天框的 ＋ 里读取一条记录作为上下文。</string>
+    <string name="ai_attach">＋</string>
+    <string name="ai_suggestion_summary">帮我总结一下今天的记录</string>
+    <string name="ai_suggestion_todo">把这件事整理成待办</string>
+    <string name="ai_attach_records">读取记录</string>
+    <string name="ai_attach_image_soon">图片（即将支持）</string>
+    <string name="ai_attach_file_soon">文件（即将支持）</string>
+    <string name="ai_chat_persist_note">聊天记录保存在本机应用私有目录，退出进程后仍会保留。</string>
+    <string name="ai_messages_count">%1$d 条消息</string>
+    <string name="ai_delete_chat">删除对话</string>
+    <string name="ai_history_hint">选择一段继续对话；删除后不可恢复。</string>    <string name="ai_history">历史对话</string>
     <string name="ai_new_chat">＋ 新建对话</string>
     <string name="ai_empty_title">留一点空间，\n和自己聊聊。</string>
     <string name="ai_empty_hint">连接你选择的模型，从一个问题开始。</string>

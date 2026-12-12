@@ -1,6 +1,7 @@
 package com.zpw.jianji.feature.settings
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -84,9 +85,19 @@ fun SettingsScreen(onBack: () -> Unit, onData: () -> Unit, onPrivacy: () -> Unit
                     val selected = JianjiThemeState.choice == choice
                     val palette = JianjiThemeState.dayPaletteFor(choice)
                     val shape = RoundedCornerShape(12.dp)
+                    val rainbow = Brush.horizontalGradient(
+                        listOf(Color(0xFFE57373), Color(0xFFFFB74D), Color(0xFF81C784), Color(0xFF64B5F6), Color(0xFFBA68C8))
+                    )
+                    val cardBorder = when {
+                        choice == JianjiThemeChoice.CUSTOM ->
+                            BorderStroke(if (selected) 2.dp else 1.dp, rainbow)
+                        choice == JianjiThemeChoice.FAVORITES ->
+                            BorderStroke(if (selected) 2.dp else 1.dp, if (selected) palette.ink else palette.line)
+                        else -> BorderStroke(if (selected) 2.dp else 1.dp, if (selected) palette.pine else palette.line)
+                    }
                     Column(
                         Modifier.weight(1f).clip(shape).background(palette.paper)
-                            .border(if (selected) 2.dp else 1.dp, if (selected) palette.pine else palette.line, shape)
+                            .border(cardBorder, shape)
                             .clickable {
                                 when (choice) {
                                     JianjiThemeChoice.CUSTOM -> customThemeOpen = true

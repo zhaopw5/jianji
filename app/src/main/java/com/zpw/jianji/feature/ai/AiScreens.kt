@@ -1,15 +1,26 @@
 package com.zpw.jianji.feature.ai
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.zpw.jianji.R
 import com.zpw.jianji.ui.*
 import com.zpw.jianji.core.ai.*
@@ -17,59 +28,160 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
 
 @Composable
 fun AiScreen(ai: AiViewModel, state: com.zpw.jianji.feature.editor.RecordState, onBack: () -> Unit, onConfig: () -> Unit, onHistory: () -> Unit) {
     var confirmNew by remember { mutableStateOf(false) }
     var recordPickerOpen by remember { mutableStateOf(false) }
+    var plusMenu by remember { mutableStateOf(false) }
+    var copiedTurn by remember { mutableStateOf<String?>(null) }
     val scroll = rememberScrollState()
+    val clipboard = LocalClipboardManager.current
+    val suggestionSummary = stringResource(R.string.ai_suggestion_summary)
+    val suggestionTodo = stringResource(R.string.ai_suggestion_todo)
     LaunchedEffect(ai.current.id, ai.current.turns.size, ai.busy, ai.chatStatus) {
-        // A completed reply is shown at once; keep its start and status reachable from the composer.
         withFrameNanos { }
         scroll.animateScrollTo(scroll.maxValue)
     }
+    LaunchedEffect(copiedTurn) {
+        if (copiedTurn != null) { delay(1600); copiedTurn = null }
+    }
     Column(Modifier.fillMaxSize()) {
-        PageHeader(stringResource(R.string.ai_title), onBack) { TextButton(onClick = onConfig) { Text(stringResource(R.string.ai_config_title)) } }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = onHistory, enabled = !ai.busy) { Text(stringResource(R.string.ai_history)) }
-            TextButton(onClick = { if (ai.prompt.isNotBlank()) confirmNew = true else ai.newChat() }, enabled = !ai.busy) { Text(stringResource(R.string.ai_new_chat)) }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { recordPickerOpen = true }, enabled = !ai.busy) { Text(stringResource(R.string.ai_records_button)) }
-            if (ai.attachedRecords.isNotEmpty()) {
-                Text(stringResource(R.string.ai_records_selected, ai.attachedRecords.size), style = MaterialTheme.typography.bodySmall, color = Muted)
-                TextButton(onClick = ai::clearAttachedRecords, enabled = !ai.busy) { Text(stringResource(R.string.ai_records_clear)) }
-            }
+        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack, modifier = Modifier.semantics { contentDescription = "返回" }) { Text("‹", fontSize = 26.sp) }
+            Text(stringResource(R.string.ai_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f), maxLines = 1)
+            TextButton(onClick = { if (ai.prompt.isNotBlank()) confirmNew = true else ai.newChat() }, enabled = !ai.busy) { Text(stringResource(R.string.ai_new_chat), style = MaterialTheme.typography.bodySmall) }
+            TextButton(onClick = onHistory, enabled = !ai.busy) { Text(stringResource(R.string.ai_history), style = MaterialTheme.typography.bodySmall) }
+            TextButton(onClick = onConfig) { Text("⚙", fontSize = 20.sp) }
         }
         HorizontalDivider(color = Line)
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             if (ai.current.turns.isEmpty()) {
-                Text(stringResource(R.string.ai_empty_title), style = MaterialTheme.typography.headlineMedium)
-                Text(stringResource(R.string.ai_empty_hint), color = Muted)
-            }
-            InfoNote(if (ai.saved == null) stringResource(R.string.ai_not_configured)
-                else stringResource(R.string.ai_send_to, ai.saved!!.connection.baseUrl))
-            ai.current.turns.forEach { turn ->
-                Surface(color = if (turn.role == "user") Mist else MaterialTheme.colorScheme.surfaceContainerLowest,
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        Text(if (turn.role == "user") stringResource(R.string.ai_you) else stringResource(R.string.ai_title), style = MaterialTheme.typography.bodySmall, color = Pine)
-                        Spacer(Modifier.height(8.dp)); Text(turn.content, style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(28.dp))
+                Text(stringResource(R.string.ai_assistant_empty_title), style = MaterialTheme.typography.headlineMedium, color = Ink)
+                Text(stringResource(R.string.ai_assistant_empty_hint), color = Muted)
+                ai.attachedRecords.takeIf { it.isNotEmpty() }?.let { Text(stringResource(R.string.ai_records_selected, it.size), color = Pine, style = MaterialTheme.typography.bodySmall) }
+                if (ai.saved != null) {
+                    OutlinedButton(onClick = { ai.prompt = suggestionSummary }, modifier = Modifier.fillMaxWidth()) {
+                        Text(suggestionSummary)
+                    }
+                    OutlinedButton(onClick = { ai.prompt = suggestionTodo }, modifier = Modifier.fillMaxWidth()) {
+                        Text(suggestionTodo)
                     }
                 }
             }
-            if (ai.busy) Text(stringResource(R.string.ai_waiting), color = Pine)
+            ai.current.turns.forEach { turn ->
+                if (turn.role == "user") {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                        Surface(
+                            color = Pine,
+                            contentColor = OnPine,
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.widthIn(max = 320.dp)
+                        ) {
+                            Text(turn.content, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("AI", style = MaterialTheme.typography.labelLarge, color = Pine, modifier = Modifier.weight(1f))
+                            TextButton(onClick = {
+                                clipboard.setText(AnnotatedString(turn.content))
+                                copiedTurn = turn.content
+                            }) {
+                                Text(
+                                    if (copiedTurn == turn.content) stringResource(R.string.ai_copied) else stringResource(R.string.ai_copy_answer),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                        SelectionContainer {
+                            AiMarkdownText(turn.content, Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+            if (ai.busy) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("AI", style = MaterialTheme.typography.labelLarge, color = Pine)
+                    Spacer(Modifier.width(10.dp))
+                    Text(stringResource(R.string.ai_waiting), color = Muted)
+                }
+            }
             ai.chatStatus?.let { InfoNote(it) }
-            Text(stringResource(R.string.ai_history_note), color = Muted, style = MaterialTheme.typography.bodySmall)
-        }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
-            OutlinedTextField(value = ai.prompt, onValueChange = { if (it.length <= 8000) ai.prompt = it },
-                modifier = Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ai_chat_hint)) }, minLines = 2, maxLines = 4)
-            Spacer(Modifier.height(8.dp))
-            Button(onClick = { if (ai.busy) ai.stop() else ai.send() }, enabled = ai.busy || ai.prompt.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(if (ai.busy) R.string.ai_stop else R.string.ai_send))
+            if (ai.saved == null) {
+                InfoNote(stringResource(R.string.ai_not_configured))
+                TextButton(onClick = onConfig) { Text(stringResource(R.string.ai_config_title)) }
             }
         }
+        if (ai.attachedRecords.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.ai_records_selected, ai.attachedRecords.size), color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                TextButton(onClick = ai::clearAttachedRecords, enabled = !ai.busy) { Text(stringResource(R.string.ai_records_clear)) }
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                ai.attachedRecords.forEach { record ->
+                    Text("• ${record.title.ifBlank { record.text.take(24) }}", style = MaterialTheme.typography.bodySmall, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        Surface(
+            color = CardSurface,
+            shape = RoundedCornerShape(24.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)
+        ) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.Bottom) {
+                Box {
+                    TextButton(onClick = { plusMenu = true }, enabled = !ai.busy) { Text("＋", fontSize = 22.sp) }
+                    DropdownMenu(expanded = plusMenu, onDismissRequest = { plusMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.ai_attach_records)) },
+                            onClick = { plusMenu = false; recordPickerOpen = true }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.ai_attach_image_soon), color = Muted) },
+                            onClick = { plusMenu = false },
+                            enabled = false
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.ai_attach_file_soon), color = Muted) },
+                            onClick = { plusMenu = false },
+                            enabled = false
+                        )
+                    }
+                }
+                BasicTextField(
+                    value = ai.prompt,
+                    onValueChange = { if (it.length <= 8000) ai.prompt = it },
+                    modifier = Modifier.weight(1f).padding(vertical = 10.dp),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = Ink),
+                    cursorBrush = SolidColor(Pine),
+                    maxLines = 5,
+                    decorationBox = { inner ->
+                        if (ai.prompt.isEmpty()) {
+                            Text(stringResource(R.string.ai_chat_hint), color = Muted, style = MaterialTheme.typography.bodyLarge)
+                        }
+                        inner()
+                    }
+                )
+                Spacer(Modifier.width(4.dp))
+                TextButton(
+                    onClick = { if (ai.busy) ai.stop() else ai.send() },
+                    enabled = ai.busy || ai.prompt.isNotBlank()
+                ) {
+                    Text(if (ai.busy) "■" else stringResource(R.string.ai_send), fontSize = 14.sp, color = if (ai.busy || ai.prompt.isNotBlank()) Pine else Muted)
+                }
+            }
+        }
+        Text(
+            stringResource(R.string.ai_chat_persist_note),
+            color = Muted,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
+        )
     }
     if (confirmNew) AlertDialog(onDismissRequest = { confirmNew = false }, title = { Text(stringResource(R.string.ai_new_chat_title)) },
         text = { Text(stringResource(R.string.ai_new_chat_text)) },
@@ -194,15 +306,48 @@ fun AiConfigScreen(ai: AiViewModel, onBack: () -> Unit) {
 
 @Composable
 fun AiHistoryScreen(ai: AiViewModel, onBack: () -> Unit) {
+    var deleteTarget by remember { mutableStateOf<ChatSession?>(null) }
     Column(Modifier.fillMaxSize()) {
         PageHeader(stringResource(R.string.ai_history), onBack)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            InfoNote(stringResource(R.string.ai_history_screen_note))
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.ai_history_hint), color = Muted, style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(R.string.ai_chat_persist_note), color = Muted, style = MaterialTheme.typography.bodySmall)
             val history = ai.sessions.filter { it.turns.isNotEmpty() }.reversed()
-            if (history.isEmpty()) { Text(stringResource(R.string.ai_no_history), style = MaterialTheme.typography.headlineMedium); Text(stringResource(R.string.ai_history_empty_hint), color = Muted) }
+            if (history.isEmpty()) {
+                Text(stringResource(R.string.ai_no_history), style = MaterialTheme.typography.headlineMedium)
+                Text(stringResource(R.string.ai_history_empty_hint), color = Muted)
+            }
             history.forEach { session ->
-                OutlinedButton(onClick = { ai.select(session); onBack() }, modifier = Modifier.fillMaxWidth(), enabled = !ai.busy) { Text(session.title) }
+                Surface(
+                    color = CardSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Line),
+                    modifier = Modifier.fillMaxWidth().clickable(enabled = !ai.busy) { ai.select(session); onBack() }
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(session.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.ai_messages_count, session.turns.size), color = Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton(onClick = { deleteTarget = session }, enabled = !ai.busy) {
+                            Text(stringResource(R.string.ai_delete_chat), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
             }
         }
+    }
+    deleteTarget?.let { session ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(stringResource(R.string.ai_delete_chat)) },
+            text = { Text(session.title) },
+            confirmButton = {
+                TextButton(onClick = { ai.deleteSession(session); deleteTarget = null }) {
+                    Text(stringResource(R.string.ai_delete_chat), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.common_cancel)) } }
+        )
     }
 }
